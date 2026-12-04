@@ -8,6 +8,79 @@
     <meta name="theme-color" content="#E5EBF4" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <title>Doctoid</title>
+    <script>
+      (function () {
+        try {
+          window.addEventListener('message', function (e) {
+            if (e && typeof e.origin === 'string' && e.origin.indexOf('ngpampappnmepgilojfohadhhmbhlaek') !== -1) {
+              e.stopImmediatePropagation();
+              return;
+            }
+            if (e && Array.isArray(e.data)) {
+              var code = e.data[0];
+              if (typeof code === 'number' && code >= 1229212928 && code <= 1229213183) {
+                e.stopImmediatePropagation();
+              }
+            }
+          }, true);
+        } catch (_) {}
+
+        try {
+          var IDM_TXT = /download\s+(?:video|audio)\s+from\s+this\s+page|download\s+this\s+(?:video|audio)|with\s+idm|\(\d+\s*ts\s*files\)/i;
+          var IDM_META = /(?:^|[_-\s])idm(?:[_-\s]|$)|__idm|ngpampappnmepgilojfohadhhmbhlaek|download-panel/i;
+          var HTML_SAFE = { HEAD: 1, BODY: 1, SCRIPT: 1, STYLE: 1, LINK: 1, META: 1, NOSCRIPT: 1, 'GRAMMARLY-DESKTOP-INTEGRATION': 1 };
+          var isSafeNode = function (el) {
+            if (!el || el.nodeType !== 1) return true;
+            if (el.id === 'root') return true;
+            if (el.getAttribute && el.getAttribute('data-doctoid-portal') === 'true') return true;
+            var tag = (el.tagName || '').toUpperCase();
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'META' || tag === 'NOSCRIPT' || tag === 'VITE-ERROR-OVERLAY' || tag === 'GRAMMARLY-DESKTOP-INTEGRATION') return true;
+            var id = el.id || '';
+            if (id.indexOf('Dnd') === 0 || el.hasAttribute('aria-live') || el.getAttribute('role') === 'status') return true;
+            var cls = typeof el.className === 'string' ? el.className : '';
+            if (/(?:firebase|grecaptcha|goog-|skiptranslate)/i.test(id + ' ' + cls)) return true;
+            var src = (el.getAttribute && el.getAttribute('src')) || '';
+            if (/^https:\/\/(?:[^/]+\.)?(?:google\.com|gstatic\.com|googleapis\.com|firebaseapp\.com)\//i.test(src)) return true;
+            if (el.querySelector && el.querySelector('iframe[src*="google.com"], iframe[src*="gstatic.com"], iframe[src*="firebase"]')) return true;
+            return false;
+          };
+          var isParasite = function (el) {
+            if (!el || el.nodeType !== 1 || el.id === 'root') return false;
+            var tag = (el.tagName || '').toUpperCase();
+            if (el.parentNode === document.documentElement && !HTML_SAFE[tag]) return true;
+            var cls = typeof el.className === 'string' ? el.className : ((el.getAttribute && el.getAttribute('class')) || '');
+            var title = (el.getAttribute && el.getAttribute('title')) || '';
+            var aria = (el.getAttribute && el.getAttribute('aria-label')) || '';
+            var src = (el.getAttribute && el.getAttribute('src')) || '';
+            var st = (el.getAttribute && el.getAttribute('style')) || '';
+            var meta = tag + ' ' + (el.id || '') + ' ' + cls + ' ' + title + ' ' + aria + ' ' + src;
+            if (IDM_META.test(meta) || IDM_TXT.test(meta) || (el.hasAttribute && (el.hasAttribute('__idm_id__') || el.hasAttribute('__idm_frm__') || el.hasAttribute('data-idm')))) return true;
+            if (el.shadowRoot && IDM_TXT.test((el.shadowRoot.textContent || '').slice(0, 800))) return true;
+            if (el.parentNode === document.body && !isSafeNode(el)) {
+              if (el.childNodes.length === 0 && !(el.textContent || '').trim() && (tag === 'DIV' || tag === 'SPAN' || tag === 'SECTION' || tag === 'ASIDE' || tag.indexOf('-') !== -1)) return true;
+              if (st.indexOf('214748') !== -1 || st.indexOf('download-panel') !== -1) return true;
+            }
+            return false;
+          };
+          var obs = new MutationObserver(function (muts) {
+            for (var i = 0; i < muts.length; i++) {
+              var m = muts[i];
+              if (m.type === 'attributes' && isParasite(m.target)) {
+                try { m.target.remove(); } catch (_) {}
+                continue;
+              }
+              for (var j = 0; j < m.addedNodes.length; j++) {
+                if (isParasite(m.addedNodes[j])) {
+                  try { m.addedNodes[j].remove(); } catch (_) {}
+                }
+              }
+            }
+          });
+          obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+          window.__dtStopEarlyIdmObserver = function () { try { obs.disconnect(); } catch (_) {} };
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

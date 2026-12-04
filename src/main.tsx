@@ -6,6 +6,10 @@ import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { Capacitor } from '@capacitor/core'
 import { CapacitorUpdater } from '@capgo/capacitor-updater'
+import { initAntiIdmGuard } from './utils/antiIdm.ts'
+
+// Aktifkan penjaga DOM pasif terhadap ekstensi downloader pihak ketiga (IDM)
+initAntiIdmGuard()
 
 // Konfirmasi ke Capgo bahwa bundle berhasil di-boot agar tidak terjadi rollback otomatis
 if (Capacitor.isNativePlatform()) {

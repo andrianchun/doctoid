@@ -5,12 +5,36 @@ import { PushNotifications } from '@capacitor/push-notifications'
 import { db } from '../db'
 import { triggerCloudSync, autoRepairMissingAttachmentMedia } from '../sync'
 import { extractDemografi } from '../parser'
+import { getFirebaseAuth, ensureFirebaseAuthSession } from '../auth'
 
-async function fetchHttpJson(url: string, timeoutMs = 10000): Promise<any> {
+const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
+const DEFAULT_GATEWAY_URL = 'http://35.255.95.161:3001'
+
+function getGatewayUrl(): string {
+  return localStorage.getItem('doctoid_wa_gateway_url') || DEFAULT_GATEWAY_URL
+}
+
+export async function getFirestoreAuthHeaders(): Promise<Record<string, string>> {
+  try {
+    const auth = getFirebaseAuth()
+    let user = auth.currentUser
+    if (!user) {
+      user = await ensureFirebaseAuthSession()
+    }
+    if (user) {
+      const token = await user.getIdToken()
+      if (token) return { Authorization: `Bearer ${token}` }
+    }
+  } catch {}
+  return {}
+}
+
+async function fetchHttpJson(url: string, timeoutMs = 10000, headers?: Record<string, string>): Promise<any> {
   if (Capacitor.isNativePlatform()) {
     try {
       const res = await CapacitorHttp.get({
         url,
+        headers,
         connectTimeout: timeoutMs,
         readTimeout: timeoutMs,
       })
@@ -23,9 +47,53 @@ async function fetchHttpJson(url: string, timeoutMs = 10000): Promise<any> {
     }
   }
 
-  const fRes = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
+  const fRes = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) })
   if (!fRes.ok) throw new Error(`Fetch error: ${fRes.status}`)
   return await fRes.json()
+}
+
+async function postToGateway(path: string, data: unknown, timeoutMs = 4000): Promise<void> {
+  const url = `${getGatewayUrl()}${path}`
+  if (Capacitor.isNativePlatform()) {
+    await CapacitorHttp.post({
+      url,
+      headers: { 'Content-Type': 'application/json' },
+      data,
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+    })
+    return
+  }
+  await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+}
+
+async function removeInboxItemFromFirestore(idOrCreatedAt: number | string): Promise<void> {
+  const headers = await getFirestoreAuthHeaders()
+  if (!headers.Authorization) return
+  const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
+  const fRes = await fetch(`${firestoreUrl}?t=${Date.now()}`, { headers })
+  if (!fRes.ok) return
+  const fData = await fRes.json()
+  const vals = fData.fields?.items?.arrayValue?.values || []
+  const filtered = vals.filter((v: any) => {
+    const item = fromFirestoreMap(v.mapValue?.fields || {})
+    return String(item.id) !== String(idOrCreatedAt) && item.created_at !== String(idOrCreatedAt)
+  })
+  await fetch(firestoreUrl, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({
+      fields: {
+        items: { arrayValue: { values: filtered } },
+        updatedAt: { integerValue: String(Date.now()) },
+      },
+    }),
+  }).catch(() => {})
 }
 
 let notifPermissionRequested = false
@@ -180,20 +248,16 @@ export async function registerFcmTokenToServer(token: string) {
 
   // 1. Kirim langsung ke Gateway VM Port 3001
   try {
-    const gatewayUrl = localStorage.getItem('doctoid_wa_gateway_url') || 'http://35.255.95.161:3001'
-    await fetch(`${gatewayUrl}/api/register-fcm-token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, registered_at: new Date().toISOString() }),
-      signal: AbortSignal.timeout(4000),
-    })
+    await postToGateway('/api/register-fcm-token', { token, registered_at: new Date().toISOString() })
   } catch {}
 
   // 2. Simpan juga ke Cloud Firestore doctoid/fcm_tokens (Port 443 HTTPS, selalu tembus seluler)
   try {
+    const authHeaders = await getFirestoreAuthHeaders()
+    if (!authHeaders.Authorization) return
     const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/fcm_tokens`
     let existingTokens: string[] = []
-    const getRes = await fetch(`${firestoreUrl}?t=${Date.now()}`)
+    const getRes = await fetch(`${firestoreUrl}?t=${Date.now()}`, { headers: authHeaders })
     if (getRes.ok) {
       const gData = await getRes.json()
       const vals = gData.fields?.tokens?.arrayValue?.values || []
@@ -219,7 +283,7 @@ export async function registerFcmTokenToServer(token: string) {
 
       await fetch(firestoreUrl, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify(payload),
       })
     }
@@ -296,46 +360,11 @@ export async function dismissInboxItem(idOrCreatedAt: number | string) {
   triggerCloudSync(100)
 
   // 1. Hubungi Gateway VM (Port 3001)
-  try {
-    const gatewayUrl = localStorage.getItem('doctoid_wa_gateway_url') || 'http://35.255.95.161:3001'
-    if (Capacitor.isNativePlatform()) {
-      CapacitorHttp.post({
-        url: `${gatewayUrl}/api/inbox/dismiss`,
-        headers: { 'Content-Type': 'application/json' },
-        data: { id: idOrCreatedAt },
-      }).catch(() => {})
-    } else {
-      fetch(`${gatewayUrl}/api/inbox/dismiss`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: idOrCreatedAt }),
-      }).catch(() => {})
-    }
-  } catch {}
+  postToGateway('/api/inbox/dismiss', { id: idOrCreatedAt }).catch(() => {})
 
   // 2. Hubungi Firestore doctoid/inbox_${USER_UID}
   try {
-    const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
-    const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
-    const fRes = await fetch(firestoreUrl)
-    if (fRes.ok) {
-      const fData = await fRes.json()
-      const vals = fData.fields?.items?.arrayValue?.values || []
-      const filtered = vals.filter((v: any) => {
-        const item = fromFirestoreMap(v.mapValue?.fields || {})
-        return String(item.id) !== String(idOrCreatedAt) && item.created_at !== String(idOrCreatedAt)
-      })
-      await fetch(firestoreUrl, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fields: {
-            items: { arrayValue: { values: filtered } },
-            updatedAt: { integerValue: String(Date.now()) },
-          },
-        }),
-      }).catch(() => {})
-    }
+    await removeInboxItemFromFirestore(idOrCreatedAt)
   } catch {}
 }
 
@@ -357,45 +386,10 @@ export async function markInboxItemImported(idOrCreatedAt: number | string) {
   triggerCloudSync(100)
 
   // Hapus dari antrean server gateway agar tidak muncul di device lain
-  try {
-    const gatewayUrl = localStorage.getItem('doctoid_wa_gateway_url') || 'http://35.255.95.161:3001'
-    if (Capacitor.isNativePlatform()) {
-      CapacitorHttp.post({
-        url: `${gatewayUrl}/api/inbox/dismiss`,
-        headers: { 'Content-Type': 'application/json' },
-        data: { id: idOrCreatedAt },
-      }).catch(() => {})
-    } else {
-      fetch(`${gatewayUrl}/api/inbox/dismiss`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: idOrCreatedAt }),
-      }).catch(() => {})
-    }
-  } catch {}
+  postToGateway('/api/inbox/dismiss', { id: idOrCreatedAt }).catch(() => {})
 
   try {
-    const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
-    const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
-    const fRes = await fetch(firestoreUrl)
-    if (fRes.ok) {
-      const fData = await fRes.json()
-      const vals = fData.fields?.items?.arrayValue?.values || []
-      const filtered = vals.filter((v: any) => {
-        const item = fromFirestoreMap(v.mapValue?.fields || {})
-        return String(item.id) !== String(idOrCreatedAt) && item.created_at !== String(idOrCreatedAt)
-      })
-      await fetch(firestoreUrl, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fields: {
-            items: { arrayValue: { values: filtered } },
-            updatedAt: { integerValue: String(Date.now()) },
-          },
-        }),
-      }).catch(() => {})
-    }
+    await removeInboxItemFromFirestore(idOrCreatedAt)
   } catch {}
 }
 
@@ -411,30 +405,16 @@ export async function dismissAllInboxItems() {
   triggerCloudSync(100)
 
   // 1. Hubungi Gateway VM
-  try {
-    const gatewayUrl = localStorage.getItem('doctoid_wa_gateway_url') || 'http://35.255.95.161:3001'
-    if (Capacitor.isNativePlatform()) {
-      CapacitorHttp.post({
-        url: `${gatewayUrl}/api/inbox/clear`,
-        headers: { 'Content-Type': 'application/json' },
-        data: { all: true },
-      }).catch(() => {})
-    } else {
-      fetch(`${gatewayUrl}/api/inbox/clear`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ all: true }),
-      }).catch(() => {})
-    }
-  } catch {}
+  postToGateway('/api/inbox/clear', { all: true }).catch(() => {})
 
   // 2. Kosongkan Firestore doctoid/inbox_${USER_UID}
   try {
-    const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
+    const authHeaders = await getFirestoreAuthHeaders()
+    if (!authHeaders.Authorization) return
     const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
     await fetch(firestoreUrl, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({
         fields: {
           items: { arrayValue: { values: [] } },
@@ -595,12 +575,13 @@ export async function syncWaInboxToDexie() {
 
     // Rute Cepat Paralel: Coba Firestore HTTPS (Port 443) & Gateway VM secara simultan
     // Siapa yang pertama selesai (<200ms) langsung dipakai tanpa jeda tunggu timeout!
-    const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
     const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}?t=${Date.now()}`
-    const gatewayUrl = localStorage.getItem('doctoid_wa_gateway_url') || 'http://35.255.95.161:3001'
+    const gatewayUrl = getGatewayUrl()
 
     const fetchFirestore = async (): Promise<any[]> => {
-      const fData = await fetchHttpJson(firestoreUrl, 8000)
+      const headers = await getFirestoreAuthHeaders()
+      if (!headers.Authorization) throw new Error('No Firebase auth token')
+      const fData = await fetchHttpJson(firestoreUrl, 8000, headers)
       const vals = fData?.fields?.items?.arrayValue?.values || []
       return vals.map((v: any) => fromFirestoreMap(v.mapValue?.fields || {}))
     }

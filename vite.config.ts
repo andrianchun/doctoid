@@ -14,6 +14,16 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   plugins: [
+    {
+      name: 'anti-idm-headers',
+      configureServer(server) {
+        server.middlewares.use((_req, res, next) => {
+          res.setHeader('Accept-Ranges', 'none')
+          res.setHeader('X-Content-Type-Options', 'nosniff')
+          next()
+        })
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({

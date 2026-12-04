@@ -1,12 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
-import {
-  ShieldCheck, RefreshCw, Lock as LockIcon, Trash2, Loader2, Fingerprint,
-  KeyRound, Download, Upload, Database, CheckCircle2, Sparkles, DownloadCloud,
-  Cloud, AlertTriangle, ArrowDownToLine, ArrowUpToLine, Copy
-} from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import { CapacitorUpdater } from '@capgo/capacitor-updater'
 import { useUi } from '../store'
+import { Dialog } from './ui/Dialog'
+import { Button } from './ui/Button'
 import {
   syncUserCloud, forcePushCloud, forcePullCloud, getDeviceId, selfDestruct,
   downloadBackupJson, copyBackupJson, restoreBackupJson
@@ -15,7 +13,7 @@ import { loginWithGoogle } from '../auth'
 import { verifyBiometric } from '../webauthn'
 
 const inputCls =
-  'w-full rounded-xl border border-primary-soft/40 bg-surface px-3 py-2 text-sm outline-none focus:border-primary'
+  'w-full min-h-[44px] rounded-2xl border border-slate-200 bg-surface px-3.5 text-base font-semibold text-ink outline-none focus:border-primary'
 
 export default function SecuritySection({ notify }: { notify: (m: string) => void }) {
   const { user, setUser, setIsUnlocked } = useUi()
@@ -33,6 +31,9 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
   const [otaManifest, setOtaManifest] = useState<any | null>(null)
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null)
   const [otaError, setOtaError] = useState('')
+  const [confirmPushOpen, setConfirmPushOpen] = useState(false)
+  const [pendingRestoreText, setPendingRestoreText] = useState<string | null>(null)
+  const [confirmWipeOpen, setConfirmWipeOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const currentVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'
@@ -75,7 +76,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
           })
           localStorage.removeItem('doctoid_dismissed_ota')
           window.dispatchEvent(new CustomEvent('doctoid_trigger_ota', { detail: data }))
-          notify(`Pembaruan v${data.ota_version} tersedia di Cloud ✓`)
+          notify(`Pembaruan v${data.ota_version} tersedia`)
         } else {
           setOtaManifest(null)
           setOtaInfo({
@@ -83,7 +84,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
             remote: data.ota_version,
             status: `Aplikasi sudah versi terbaru (v${currentVersion}).`,
           })
-          notify(`Aplikasi sudah menggunakan versi terbaru (v${currentVersion}) ✓`)
+          notify(`Aplikasi sudah versi terbaru (v${currentVersion})`)
         }
       }
     } catch (e: any) {
@@ -145,7 +146,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     if (!ok) return notify('Verifikasi biometrik gagal atau dibatalkan.')
     localStorage.setItem('doctoid_bio_enabled', 'true')
     setBioOn(true)
-    notify('Kunci biometrik diaktifkan ✓')
+    notify('Kunci biometrik diaktifkan')
   }
 
   const handleSavePin = () => {
@@ -156,14 +157,14 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     setHasPin(true)
     setShowPinSetup(false)
     setPinInput('')
-    notify('PIN Kunci Layar berhasil disimpan ✓')
+    notify('PIN layar disimpan')
   }
 
   const handleRemovePin = () => {
     localStorage.removeItem('doctoid_screen_pin')
     setHasPin(false)
     setShowPinSetup(false)
-    notify('PIN Kunci Layar dihapus.')
+    notify('PIN layar dihapus')
   }
 
   const handleLoginGoogle = async () => {
@@ -171,7 +172,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     try {
       const loggedUser = await loginWithGoogle()
       setUser(loggedUser)
-      notify(`Berhasil masuk sebagai ${loggedUser.displayName || loggedUser.email} ✓`)
+      notify(`Masuk sebagai ${loggedUser.displayName || loggedUser.email}`)
       await syncUserCloud(loggedUser.uid)
     } catch (e: any) {
       if (
@@ -216,14 +217,14 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     }
   }
 
-  const handleForcePush = async () => {
+  const executeForcePush = async () => {
     if (!user) return
-    if (!window.confirm('Kirim seluruh data lokal perangkat ini ke Cloud? Pastikan data lokal ini adalah versi yang paling akurat.')) return
+    setConfirmPushOpen(false)
     setSyncBusy(true)
     try {
       await forcePushCloud(user.uid)
       setLastSyncTime(Number(localStorage.getItem('doctoid_last_push') ?? Date.now()))
-      notify('Data lokal berhasil dikirim ke Cloud ✓')
+      notify('Data lokal dikirim ke Cloud')
     } catch (err: any) {
       notify(`Gagal kirim cloud: ${err.message || 'Error'}`)
     } finally {
@@ -235,9 +236,9 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     try {
       const res = await downloadBackupJson()
       if (res && res.message) {
-        notify(res.message)
+        notify(res.message.replace(/\s*✓/g, ''))
       } else {
-        notify('Cadangan data berhasil diekspor ✓')
+        notify('Cadangan data diekspor')
       }
     } catch (e: any) {
       notify(`Gagal membuat cadangan: ${e.message}`)
@@ -248,7 +249,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     try {
       const ok = await copyBackupJson()
       if (ok) {
-        notify('Data JSON cadangan disalin ke Clipboard! Tempelkan ke catatan atau berkas Anda ✓')
+        notify('JSON cadangan disalin ke clipboard')
       } else {
         notify('Gagal menyalin ke clipboard.')
       }
@@ -261,330 +262,354 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = async (evt) => {
+    reader.onload = (evt) => {
       const text = evt.target?.result as string
-      if (window.confirm('Pulihkan data dari cadangan ini? Data saat ini akan diperbarui dengan data cadangan.')) {
-        const res = await restoreBackupJson(text)
-        notify(res.message)
-      }
+      if (text) setPendingRestoreText(text)
     }
     reader.readAsText(file)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  const executeRestoreBackup = async () => {
+    if (!pendingRestoreText) return
+    const text = pendingRestoreText
+    setPendingRestoreText(null)
+    const res = await restoreBackupJson(text)
+    notify(res.message.replace(/\s*✓/g, ''))
+  }
+
+  const executeWipeLocal = async () => {
+    setConfirmWipeOpen(false)
+    await selfDestruct()
+  }
+
   return (
-    <section className="mb-6 space-y-4">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink-muted">
-        <ShieldCheck size={15} /> Keamanan & Privasi Klinis
-      </h3>
-
-      {/* Cadangan & Pemulihan Data Offline */}
-      <div className="rounded-2xl border border-surface bg-card p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-ink flex items-center gap-1.5">
-            <Database size={15} className="text-primary" />
-            Cadangan & Pemulihan Data (Offline)
-          </p>
-        </div>
-        <p className="text-xs text-ink-muted">
-          Unduh berkas JSON cadangan seluruh data pasien, resume, bangsal, dan preferensi untuk disimpan mandiri atau dipindahkan ke perangkat lain.
-        </p>
-        <div className="flex flex-wrap gap-2 pt-1">
-          <button
-            onClick={handleExportBackup}
-            className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary-deep px-3.5 py-2 text-xs font-bold transition-colors"
-          >
-            <Download size={14} /> Unduh Cadangan (JSON)
-          </button>
-          <button
-            onClick={handleCopyBackup}
-            className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-surface hover:bg-surface/80 text-ink px-3.5 py-2 text-xs font-bold transition-colors"
-          >
-            <Copy size={14} /> Salin JSON
-          </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-surface hover:bg-surface/80 text-ink px-3.5 py-2 text-xs font-bold transition-colors"
-          >
-            <Upload size={14} /> Pulihkan dari File
-          </button>
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleImportBackupFile}
-            accept=".json,application/json"
-            className="hidden"
-          />
-        </div>
-      </div>
-
-      {/* Pembaruan Aplikasi (OTA Cloud) */}
-      <div className="rounded-2xl border border-surface bg-card p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-ink flex items-center gap-1.5">
-            <Sparkles size={15} className="text-primary" />
-            Pembaruan Aplikasi (OTA Cloud)
-          </p>
-          <span className="text-xs font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-lg">
-            v{currentVersion}
-          </span>
-        </div>
-        <p className="text-xs text-ink-muted leading-relaxed">
-          Doctoid mendukung pembaruan instan tanpa harus menginstal ulang file APK. Versi terpasang saat ini adalah <strong className="text-ink font-semibold">v{currentVersion}</strong>.
-        </p>
-        {otaInfo && (
-          <div className="rounded-2xl bg-surface/80 p-3.5 text-xs space-y-2.5 border border-primary-soft/30 animate-in fade-in">
-            <div className="flex items-center justify-between">
-              <p className="font-bold text-ink flex items-center gap-1.5">
-                <CheckCircle2 size={15} className="text-primary" />
-                <span>{otaInfo.status}</span>
-              </p>
-              {otaInfo.remote && (
-                <span className="font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-lg">
-                  v{otaInfo.remote}
-                </span>
-              )}
-            </div>
-
-            {otaInfo.notes && (
-              <div className="rounded-xl bg-card p-2.5 border border-surface text-ink-muted">
-                <span className="font-bold text-primary block mb-0.5">Catatan Rilis:</span>
-                <p className="leading-relaxed">{otaInfo.notes}</p>
-              </div>
-            )}
-
-            {otaManifest && !downloadProgress && (
-              <button
-                type="button"
-                onClick={handleDirectInstallOta}
-                className="w-full flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep py-2.5 text-xs font-bold text-white shadow-md shadow-primary/20 hover:brightness-110 active:scale-95 transition-all"
-              >
-                <DownloadCloud size={16} />
-                <span>Pasang Pembaruan v{otaManifest.ota_version} Sekarang</span>
-              </button>
-            )}
-
-            {downloadProgress !== null && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-xs font-bold text-ink">
-                  <span className="text-ink-muted">
-                    {downloadProgress >= 100 ? 'Mengekstrak & memuat ulang…' : 'Mengunduh bundle OTA…'}
-                  </span>
-                  <span className="tabular-nums font-mono text-primary">{downloadProgress}%</span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface relative">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-primary to-primary-deep transition-all duration-75 ease-out"
-                    style={{ width: `${Math.min(100, Math.max(downloadProgress, 5))}%` }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {otaError && (
-          <p className="text-xs font-semibold text-rose-500 bg-rose-50 border border-rose-200 p-2.5 rounded-xl">
-            {otaError}
-          </p>
-        )}
-
-        <div className="pt-1">
-          <button
-            onClick={handleCheckOta}
-            disabled={otaChecking || downloadProgress !== null}
-            className="flex cursor-pointer items-center gap-2 rounded-xl bg-surface hover:bg-surface/80 border border-slate-200 text-ink px-4 py-2.5 text-xs font-bold shadow-xs hover:border-primary/40 active:scale-95 transition-all disabled:opacity-50"
-          >
-            {otaChecking ? <Loader2 size={14} className="animate-spin text-primary" /> : <RefreshCw size={14} className="text-primary" />}
-            <span>Cek Pembaruan Cloud</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-surface bg-card p-4 space-y-3 shadow-sm">
-        <p className="text-xs font-bold text-ink">Proteksi Kunci Layar (Saat HP Ditinggal)</p>
-        
-        <div className="space-y-2">
-          <button
-            onClick={toggleBio}
-            className={`flex w-full cursor-pointer items-center justify-between rounded-xl p-3 text-xs font-semibold transition-all ${
-              bioOn ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-surface text-ink-muted'
+    <div className="space-y-4">
+      {/* 1. Sinkronisasi Cloud */}
+      <section className="glass-card rounded-3xl p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-ink">Sinkronisasi Cloud</h3>
+          <span
+            className={`px-3 py-1 rounded-full text-base font-bold ${
+              user ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
             }`}
           >
-            <span className="flex items-center gap-2">
-              <Fingerprint size={16} className={bioOn ? 'text-emerald-600' : ''} />
-              <span>Kunci Sidik Jari / Face ID</span>
-            </span>
-            <span className="text-xs font-bold rounded-full px-2 py-0.5 bg-white/80 shadow-xs">
-              {bioOn ? 'Aktif' : 'Nonaktif'}
-            </span>
-          </button>
-
-          <div className="rounded-xl bg-surface p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 text-xs font-semibold text-ink-muted">
-                <KeyRound size={16} />
-                <span>PIN Kunci Layar</span>
-              </span>
-              <span className="text-xs font-bold text-ink-muted">
-                {hasPin ? 'PIN Terpasang' : 'Belum Ada PIN'}
-              </span>
-            </div>
-
-            {showPinSetup ? (
-              <div className="pt-2 space-y-2 animate-in fade-in">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="Masukkan 4-6 digit PIN baru"
-                  className={inputCls + ' text-center tracking-[0.3em] font-bold'}
-                />
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleSavePin}
-                    className="flex-1 cursor-pointer rounded-xl bg-primary py-2 text-xs font-bold text-white shadow-sm"
-                  >
-                    Simpan PIN
-                  </button>
-                  <button
-                    onClick={() => { setShowPinSetup(false); setPinInput('') }}
-                    className="cursor-pointer rounded-xl bg-card px-3 py-2 text-xs font-semibold text-ink-muted"
-                  >
-                    Batal
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex gap-2 pt-1">
-                <button
-                  onClick={() => setShowPinSetup(true)}
-                  className="cursor-pointer rounded-lg bg-card px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface"
-                >
-                  {hasPin ? 'Ganti PIN' : '+ Buat PIN Layar'}
-                </button>
-                {hasPin && (
-                  <button
-                    onClick={handleRemovePin}
-                    className="cursor-pointer rounded-lg bg-card px-2.5 py-1.5 text-xs font-semibold text-red-500 hover:bg-red-50"
-                  >
-                    Hapus PIN
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Sinkronisasi Cloud (Firebase) */}
-      <div className="rounded-2xl border border-surface bg-card p-4 space-y-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-ink flex items-center gap-1.5">
-            <Cloud size={15} className="text-primary" />
-            Sinkronisasi Cloud Akun Google
-          </p>
-          {user ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-lg">
-              <CheckCircle2 size={12} /> Terhubung & Realtime
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-lg">
-              <AlertTriangle size={12} /> Offline
-            </span>
-          )}
+            {user ? 'Terhubung' : 'Offline'}
+          </span>
         </div>
 
         {user ? (
-          <div className="rounded-2xl bg-surface/70 p-3.5 space-y-3 border border-surface">
+          <>
             <div className="flex items-center gap-3">
               {user.photoURL ? (
-                <img src={user.photoURL} alt="Avatar" className="size-10 rounded-xl object-cover ring-2 ring-primary/20" />
+                <img src={user.photoURL} alt="Avatar" className="size-11 rounded-2xl object-cover" />
               ) : (
-                <div className="size-10 rounded-xl bg-primary/20 flex items-center justify-center font-bold text-primary text-sm">
+                <div className="size-11 rounded-2xl bg-primary/15 flex items-center justify-center font-bold text-primary text-base">
                   {user.displayName?.[0] || 'D'}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-ink truncate">{user.displayName || 'Dokter'}</p>
-                <p className="caption text-ink-muted truncate">{user.email}</p>
+                <p className="text-base font-bold text-ink truncate">{user.displayName || 'Dokter'}</p>
+                <p className="text-base text-ink-muted truncate">{user.email}</p>
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-200/70 text-[11px] text-ink-muted flex items-center justify-between">
-              <span>ID Perangkat: <span className="font-mono font-semibold text-ink">{getDeviceId().slice(0, 8)}</span></span>
-              <span>Terakhir: <span className="font-semibold text-ink">{lastSyncTime ? new Date(lastSyncTime).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Baru saja'}</span></span>
-            </div>
+            <div className="border-t border-slate-200 pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-base text-ink-muted">
+                <span>
+                  Perangkat: <span className="font-mono font-semibold text-ink">{getDeviceId().slice(0, 8)}</span>
+                </span>
+                <span>
+                  Terakhir:{' '}
+                  <span className="font-semibold text-ink">
+                    {lastSyncTime
+                      ? new Date(lastSyncTime).toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : 'Baru saja'}
+                  </span>
+                </span>
+              </div>
 
-            <p className="caption text-xs text-ink-muted leading-relaxed">
-              Data pasien, Faskes, ruangan, dan catatan medis tersinkronisasi otomatis secara dua arah (real-time) antar perangkat.
-            </p>
-
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleForcePull}
-                disabled={syncBusy}
-                className="flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-surface hover:bg-surface/80 border border-slate-200 text-ink px-3 py-2 text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {syncBusy ? <Loader2 size={13} className="animate-spin text-primary" /> : <ArrowDownToLine size={13} className="text-primary" />}
-                <span>Tarik dari Cloud (Pull)</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleForcePush}
-                disabled={syncBusy}
-                className="flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary-deep px-3 py-2 text-xs font-bold transition-all disabled:opacity-50"
-              >
-                {syncBusy ? <Loader2 size={13} className="animate-spin text-primary" /> : <ArrowUpToLine size={13} className="text-primary" />}
-                <span>Kirim ke Cloud (Push)</span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleForcePull}
+                  disabled={syncBusy}
+                  className="min-h-[44px] flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface hover:bg-slate-200/80 text-ink px-4 text-base font-bold transition-colors disabled:opacity-50"
+                >
+                  {syncBusy ? <Loader2 size={16} className="animate-spin text-primary" /> : null}
+                  <span>Tarik dari Cloud</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmPushOpen(true)}
+                  disabled={syncBusy}
+                  className="min-h-[44px] flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary/10 hover:bg-primary/20 text-primary-deep px-4 text-base font-bold transition-colors disabled:opacity-50"
+                >
+                  {syncBusy ? <Loader2 size={16} className="animate-spin text-primary" /> : null}
+                  <span>Kirim ke Cloud</span>
+                </button>
+              </div>
             </div>
-          </div>
+          </>
         ) : (
-          <div className="rounded-2xl bg-amber-50/80 p-3.5 space-y-2.5 border border-amber-200/60">
-            <p className="text-xs font-semibold text-amber-900 leading-relaxed">
-              Anda belum login akun Google di perangkat ini. Masuk dengan Google agar data otomatis tersinkronisasi secara real-time antar PC dan HP.
+          <div className="space-y-3">
+            <p className="text-base text-ink-muted leading-relaxed">
+              Masuk dengan akun Google agar data pasien dan pengaturan otomatis tersinkronisasi antar perangkat.
             </p>
-            <button
-              type="button"
-              onClick={handleLoginGoogle}
-              disabled={busy}
-              className="w-full flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-white py-2.5 text-xs font-bold shadow-md shadow-primary/20 active:scale-95 transition-all"
-            >
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <Cloud size={14} />}
-              <span>Masuk dengan Google</span>
-            </button>
+            <Button onClick={handleLoginGoogle} isLoading={busy} className="w-full">
+              Masuk dengan Google
+            </Button>
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="flex flex-wrap gap-2 pt-2">
+      {/* 2. Kunci Layar */}
+      <section className="glass-card rounded-3xl p-5 space-y-4">
+        <div className="space-y-1">
+          <h3 className="text-lg font-bold text-ink">Kunci Layar</h3>
+          <p className="text-base text-ink-muted leading-relaxed">
+            Lindungi rekam medis saat perangkat tidak digunakan.
+          </p>
+        </div>
+
+        <div className="border-t border-slate-200 pt-4 flex items-center justify-between gap-3">
+          <span className="text-base font-semibold text-ink">Sidik Jari / Face ID</span>
+          <button
+            type="button"
+            onClick={toggleBio}
+            className={`min-h-[44px] px-4 rounded-2xl text-base font-bold cursor-pointer transition-colors ${
+              bioOn
+                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            {bioOn ? 'Aktif' : 'Nonaktif'}
+          </button>
+        </div>
+
+        <div className="border-t border-slate-200 pt-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-base font-semibold text-ink">PIN Layar</span>
+            <span className="text-base text-ink-muted">
+              {hasPin ? 'Terpasang' : 'Belum ada PIN'}
+            </span>
+          </div>
+
+          {showPinSetup ? (
+            <div className="space-y-2.5 animate-in fade-in">
+              <input
+                type="password"
+                inputMode="numeric"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="4-6 digit PIN baru"
+                className={inputCls + ' text-center tracking-[0.3em] font-bold'}
+              />
+              <div className="flex gap-2">
+                <Button onClick={handleSavePin} className="flex-1">
+                  Simpan PIN
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setShowPinSetup(false)
+                    setPinInput('')
+                  }}
+                >
+                  Batal
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPinSetup(true)}
+                className="min-h-[44px] cursor-pointer rounded-2xl bg-surface hover:bg-slate-200/80 px-4 text-base font-bold text-ink transition-colors"
+              >
+                {hasPin ? 'Ganti PIN' : 'Buat PIN'}
+              </button>
+              {hasPin && (
+                <button
+                  type="button"
+                  onClick={handleRemovePin}
+                  className="min-h-[44px] cursor-pointer rounded-2xl bg-rose-50 hover:bg-rose-100 px-4 text-base font-bold text-rose-600 transition-colors"
+                >
+                  Hapus PIN
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!bioOn && !hasPin) {
+                    notify('Aktifkan biometrik atau buat PIN terlebih dahulu.')
+                    setShowPinSetup(true)
+                    return
+                  }
+                  setIsUnlocked(false)
+                }}
+                className="min-h-[44px] cursor-pointer rounded-2xl bg-surface hover:bg-slate-200/80 px-4 text-base font-bold text-ink-muted hover:text-ink transition-colors"
+              >
+                Kunci Sekarang
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 3. Cadangan Data & Pembaruan Aplikasi */}
+      <section className="glass-card rounded-3xl p-5 space-y-5">
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <h3 className="text-lg font-bold text-ink">Cadangan Data</h3>
+            <p className="text-base text-ink-muted leading-relaxed">
+              Ekspor atau pulihkan data pasien dan pengaturan dalam format JSON.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="min-h-[44px] cursor-pointer rounded-2xl bg-primary/10 hover:bg-primary/20 text-primary-deep px-4 text-base font-bold transition-colors"
+            >
+              Unduh JSON
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyBackup}
+              className="min-h-[44px] cursor-pointer rounded-2xl bg-surface hover:bg-slate-200/80 text-ink px-4 text-base font-bold transition-colors"
+            >
+              Salin JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] cursor-pointer rounded-2xl bg-surface hover:bg-slate-200/80 text-ink px-4 text-base font-bold transition-colors"
+            >
+              Pulihkan File
+            </button>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleImportBackupFile}
+              accept=".json,application/json"
+              className="hidden"
+            />
+          </div>
+        </div>
+
+        <div className="border-t border-slate-200 pt-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-lg font-bold text-ink">Pembaruan Aplikasi</h3>
+            <span className="text-base font-mono font-bold text-primary">
+              v{currentVersion}
+            </span>
+          </div>
+
+          {otaInfo && (
+            <div className="space-y-2.5 text-base animate-in fade-in">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-ink">{otaInfo.status}</p>
+                {otaInfo.remote && (
+                  <span className="font-mono font-bold text-primary">v{otaInfo.remote}</span>
+                )}
+              </div>
+
+              {otaInfo.notes && (
+                <p className="text-ink-muted leading-relaxed">{otaInfo.notes}</p>
+              )}
+
+              {otaManifest && downloadProgress === null && (
+                <Button onClick={handleDirectInstallOta} className="w-full">
+                  Pasang Pembaruan v{otaManifest.ota_version}
+                </Button>
+              )}
+
+              {downloadProgress !== null && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-base font-bold text-ink">
+                    <span className="text-ink-muted">
+                      {downloadProgress >= 100 ? 'Memuat ulang...' : 'Mengunduh pembaruan...'}
+                    </span>
+                    <span className="tabular-nums font-mono text-primary">{downloadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-75"
+                      style={{ width: `${Math.min(100, Math.max(downloadProgress, 5))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {otaError && (
+            <p className="text-base font-semibold text-rose-600">{otaError}</p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleCheckOta}
+            disabled={otaChecking || downloadProgress !== null}
+            className="min-h-[44px] flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface hover:bg-slate-200/80 text-ink px-4 text-base font-bold transition-colors disabled:opacity-50"
+          >
+            {otaChecking ? <Loader2 size={16} className="animate-spin text-primary" /> : null}
+            <span>Cek Pembaruan</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 4. Reset Data Perangkat */}
+      <section className="glass-card rounded-3xl p-5 space-y-3">
+        <div className="space-y-1">
+          <h3 className="text-lg font-bold text-ink">Data Lokal Perangkat</h3>
+          <p className="text-base text-ink-muted leading-relaxed">
+            Hapus seluruh data yang tersimpan di perangkat ini. Data yang sudah tersinkronisasi ke Google Cloud tetap aman.
+          </p>
+        </div>
         <button
-          onClick={() => {
-            if (!bioOn && !hasPin) {
-              notify('Aktifkan Kunci Sidik Jari atau buat PIN Layar terlebih dahulu agar layar dapat dikunci.')
-              setShowPinSetup(true)
-              return
-            }
-            setIsUnlocked(false)
-          }}
-          className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-surface px-3.5 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
+          type="button"
+          onClick={() => setConfirmWipeOpen(true)}
+          className="min-h-[44px] cursor-pointer rounded-2xl bg-rose-50 px-4 text-base font-bold text-rose-600 hover:bg-rose-100 transition-colors"
         >
-          <LockIcon size={14} /> Kunci Layar Sekarang
+          Hapus Data Lokal
         </button>
-        <button
-          onClick={async () => {
-            if (window.confirm('Hapus SEMUA data lokal di perangkat ini? Data di cloud akun Google tetap aman jika sudah di-sync.')) {
-              await selfDestruct()
-            }
-          }}
-          className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-100"
-        >
-          <Trash2 size={14} /> Hapus Data Lokal
-        </button>
-      </div>
-    </section>
+      </section>
+
+      <Dialog
+        open={confirmPushOpen}
+        onClose={() => setConfirmPushOpen(false)}
+        title="Kirim data lokal ke Cloud?"
+        description="Seluruh data lokal di perangkat ini akan menggantikan data cadangan di Google Cloud Anda."
+        confirmLabel="Kirim ke Cloud"
+        cancelLabel="Batal"
+        onConfirm={executeForcePush}
+      />
+
+      <Dialog
+        open={!!pendingRestoreText}
+        onClose={() => setPendingRestoreText(null)}
+        title="Pulihkan dari berkas cadangan?"
+        description="Data pasien dan pengaturan saat ini akan diperbarui sesuai isi berkas JSON."
+        confirmLabel="Pulihkan"
+        cancelLabel="Batal"
+        onConfirm={executeRestoreBackup}
+      />
+
+      <Dialog
+        open={confirmWipeOpen}
+        onClose={() => setConfirmWipeOpen(false)}
+        title="Hapus semua data lokal?"
+        description="Seluruh data di perangkat ini akan dihapus permanen. Data di Google Cloud tetap aman bila sudah disinkronkan."
+        confirmLabel="Hapus Data Lokal"
+        cancelLabel="Batal"
+        danger
+        onConfirm={executeWipeLocal}
+      />
+    </div>
   )
 }

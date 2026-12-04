@@ -233,6 +233,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 
   return createPortal(
     <div
+      data-doctoid-portal="true"
       className="fixed inset-0 z-[9999] flex flex-col bg-slate-950/98 backdrop-blur-md animate-in fade-in duration-200 select-none overflow-hidden overscroll-contain"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
@@ -311,16 +312,19 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
           }}
           className="max-h-full max-w-full flex items-center justify-center will-change-transform"
         >
-          {currentImage.type?.startsWith('video/') || currentImage.url?.endsWith('.mp4') || currentImage.url?.endsWith('.webm') ? (
+          {currentImage.type?.startsWith('video/') ||
+          currentImage.type?.startsWith('audio/') ||
+          currentImage.type === 'application/pdf' ||
+          /\.(?:mp4|webm|mov|m4v|mkv|avi|3gp|ogg|opus|mp3|wav|m4a|aac|flac|pdf)(?:$|\?)/i.test(currentImage.url || '') ? (
             <div className="flex flex-col items-center justify-center p-8 text-center text-slate-300 bg-slate-900/95 rounded-2xl border border-slate-800 max-w-sm mx-4 space-y-3 shadow-2xl">
               <div className="size-14 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
                 <FileText size={28} />
               </div>
               <span className="text-sm font-bold text-white truncate max-w-full">
-                {currentImage.name || 'Berkas Video Klinis'}
+                {currentImage.name || 'Berkas Klinis Terproteksi'}
               </span>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Pemutaran video dinonaktifkan demi privasi dan keamanan berkas medis.
+                Pratinjau otomatis media non-gambar dinonaktifkan demi privasi berkas medis.
               </p>
             </div>
           ) : imgError ? (

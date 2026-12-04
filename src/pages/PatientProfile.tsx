@@ -2240,8 +2240,10 @@ export default function PatientProfile() {
                   <div className="pt-1.5 space-y-1">
                     <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                       {item.attachments.map((att, attIdx) => {
-                        const isVid = att.type?.startsWith('video/') || att.url?.endsWith('.mp4') || att.url?.endsWith('.webm') || (att as any).is_video
-                        const isImg = !isVid && (att.type?.startsWith('image/') || att.dataUrl?.startsWith('data:image/') || Boolean(att.url))
+                        const isVid = att.type?.startsWith('video/') || /\.(?:mp4|webm|mov|m4v|mkv|avi|3gp)(?:$|\?)/i.test(att.url || '') || (att as any).is_video
+                        const isAud = att.type?.startsWith('audio/') || /\.(?:ogg|opus|mp3|wav|m4a|aac|flac)(?:$|\?)/i.test(att.url || '')
+                        const isPdf = att.type === 'application/pdf' || /\.pdf(?:$|\?)/i.test(att.url || '')
+                        const isImg = !isVid && !isAud && !isPdf && (att.type?.startsWith('image/') || att.dataUrl?.startsWith('data:image/') || Boolean(att.url))
                         return (
                           <button
                             key={attIdx}

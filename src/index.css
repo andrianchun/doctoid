@@ -298,24 +298,54 @@ body.scroll-locked {
    ANTI-DOWNLOAD MANAGER / IDM EXTENSION SUPPRESSION
    Mencegah ekstensi IDM menginjeksi bilah melayang "Download video from this page"
    ========================================================================== */
+[id*="idm" i],
+[class*="idm" i],
+[id*="__idm_" i],
+[class*="__idm_" i],
+[id*="idm-download" i],
+[class*="idm-download" i],
+[id*="idm_embed" i],
+[id*="idm_btn" i],
+[id*="idm_frm" i],
+[id*="idm-panel" i],
+[class*="idm-panel" i],
+[data-idm],
+[__idm_id__]:is(div, span, section, aside, iframe),
+[__idm_frm__]:is(div, span, section, aside, iframe),
+[title*="Download video" i],
+[title*="Download this" i],
+[title*="Download audio" i],
+[aria-label*="Download video" i],
+[aria-label*="Download this" i],
+iframe[src^="chrome-extension://"],
+iframe[src*="ngpampappnmepgilojfohadhhmbhlaek"],
+iframe[title*="Download video" i],
+div[style*="download-panel"],
+html > :is(div, span, section, aside, iframe, embed, object),
+html > *[style*="2147483"],
+body > :is(div, span, section, aside):empty:not(#root):not([data-doctoid-portal="true"]):not([id^="Dnd"]):not([aria-live]):not([role="status"]):not([id*="firebase" i]):not([class*="goog-"]):not([class*="skiptranslate"]):not([class*="grecaptcha"]),
+body > div[style*="2147483"]:not(#root):not([data-doctoid-portal="true"]),
+embed[type*="application/x-idm" i],
+object[type*="application/x-idm" i],
+.idm_container,
+.idm_button,
+#idm_panel,
 #idm_floating_bar,
-div[id*="idm"],
-div[class*="idm"],
-embed[type*="application/x-idm"],
 .idm_panel,
 .idm-extension-bar {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
-  position: absolute !important;
-  top: -9999px !important;
-  left: -9999px !important;
+  position: fixed !important;
+  top: -99999px !important;
+  left: -99999px !important;
   width: 0 !important;
   height: 0 !important;
   max-width: 0 !important;
   max-height: 0 !important;
   overflow: hidden !important;
+  z-index: -999999 !important;
   clip: rect(0, 0, 0, 0) !important;
 }
 

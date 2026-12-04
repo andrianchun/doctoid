@@ -3346,8 +3346,20 @@ export default function Brainstorm() {
                     <>
                       <p className="text-sm font-semibold text-slate-700">Tidak ada konsulan baru</p>
                       <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                        Pesan rujukan atau kasus yang dikirim ke grup WhatsApp Doctoid akan otomatis muncul di sini.
+                        Pesan dari Grup Doctobot by Doctoid akan masuk di sini
                       </p>
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowInboxModal(false)
+                            navigate('/pengaturan?tab=lanjutan&waGuide=1')
+                          }}
+                          className="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-primary font-bold text-xs transition-colors cursor-pointer"
+                        >
+                          Sambungkan Doctoid
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>
@@ -3411,8 +3423,10 @@ export default function Brainstorm() {
                           </div>
                           <div className="grid grid-cols-3 gap-2">
                             {item.attachments.map((att: any, idx: number) => {
-                              const isVid = att.type?.startsWith('video/') || att.url?.endsWith('.mp4') || att.is_video
-                              const isImg = !isVid && (att.type?.startsWith('image/') || att.dataUrl?.startsWith('data:image/') || (att.url && !att.url.endsWith('.mp4')))
+                              const isVid = att.type?.startsWith('video/') || /\.(?:mp4|webm|mov|m4v|mkv|avi|3gp)(?:$|\?)/i.test(att.url || '') || att.is_video
+                              const isAud = att.type?.startsWith('audio/') || /\.(?:ogg|opus|mp3|wav|m4a|aac|flac)(?:$|\?)/i.test(att.url || '')
+                              const isPdf = att.type === 'application/pdf' || /\.pdf(?:$|\?)/i.test(att.url || '')
+                              const isImg = !isVid && !isAud && !isPdf && (att.type?.startsWith('image/') || att.dataUrl?.startsWith('data:image/') || Boolean(att.url))
                               return (
                                 <div
                                   key={att.id || idx}

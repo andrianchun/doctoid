@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Trash2, ClipboardCopy, Check, Edit3 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { db, type Patient, type ProgressNote, type DiagnosisItem } from '../db'
 import { formatDate, hariKe } from '../utils/dateFormat'
 import { formatPatientDisplayName } from '../utils/patientName'
 import CustomSelect from '../components/CustomSelect'
+import { Dialog } from '../components/ui/Dialog'
 
 const inputCls =
-  'w-full rounded-2xl border border-slate-300 bg-slate-100/90 px-4 py-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal outline-none focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/20 transition-all shadow-2xs'
+  'w-full min-h-[44px] rounded-2xl border border-slate-200 bg-surface px-3.5 py-2.5 text-base font-semibold text-ink placeholder:text-ink-muted placeholder:font-normal outline-none focus:bg-card focus:border-primary transition-colors'
 
 export function sortDiagnoses(diagnoses: DiagnosisItem[] | string | undefined): DiagnosisItem[] {
   if (!diagnoses || typeof diagnoses === 'string') return []
@@ -191,9 +192,20 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
     if (!output) return
     try {
       await navigator.clipboard.writeText(output)
-      notify('Teks template berhasil disalin ke clipboard ✓')
+      notify('Teks template disalin ke clipboard')
     } catch {
       notify('Clipboard tidak tersedia — silakan salin manual')
+    }
+  }
+
+  const [confirmDeleteTpl, setConfirmDeleteTpl] = useState(false)
+
+  const handleDeleteTemplate = async () => {
+    setConfirmDeleteTpl(false)
+    if (tplId > 0) {
+      await db.templates.delete(tplId)
+      setTplId(0)
+      notify('Template dihapus')
     }
   }
 
@@ -206,76 +218,74 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
       )}
 
       {/* Main Generator Card */}
-      <div className="glass-card rounded-3xl p-5 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <p className="h3 text-xs font-bold text-ink">
-            Pilih Template & Pasien
-          </p>
+      <section className="glass-card rounded-3xl p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-ink">Template &amp; Generator</h3>
           <button
+            type="button"
             onClick={() => setShowNew(!showNew)}
-            className="flex items-center gap-1 text-xs font-bold text-primary hover:underline cursor-pointer"
+            className="min-h-[44px] px-3 rounded-2xl text-base font-bold text-primary hover:bg-surface cursor-pointer transition-colors"
           >
-            <Plus size={14} /> Buat Template
+            {showNew ? 'Tutup Form' : 'Buat Template'}
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="caption font-bold block mb-1">Pilih Format Template</label>
+            <label className="block text-base font-semibold text-ink-muted mb-1.5">
+              Format Template
+            </label>
             <CustomSelect
               value={String(tplId)}
               onChange={(val) => setTplId(Number(val))}
               options={templateOptions}
-              placeholder="— Pilih Template —"
+              placeholder="Pilih Template"
             />
           </div>
 
           <div>
-            <label className="caption font-bold block mb-1">Pilih Data Pasien</label>
+            <label className="block text-base font-semibold text-ink-muted mb-1.5">
+              Pasien
+            </label>
             <CustomSelect
               value={String(tplPasienId)}
               onChange={(val) => setTplPasienId(Number(val))}
               options={patientOptions}
-              placeholder="— Pilih Pasien —"
+              placeholder="Pilih Pasien"
             />
           </div>
         </div>
 
         <div className="flex items-center gap-2 pt-1">
           <button
+            type="button"
             onClick={generate}
             disabled={!tplId || !tplPasienId}
-            className="flex-1 h-11 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/20 disabled:opacity-40 active:scale-95 transition-all"
+            className="flex-1 min-h-[44px] cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep px-4 text-base font-bold text-white disabled:opacity-40 transition-colors"
           >
             Render Teks Operan
           </button>
           {tplId > 0 && (
             <button
-              onClick={async () => {
-                if (window.confirm('Hapus template ini?')) {
-                  await db.templates.delete(tplId)
-                  setTplId(0)
-                  notify('Template berhasil dihapus')
-                }
-              }}
+              type="button"
+              onClick={() => setConfirmDeleteTpl(true)}
+              aria-label="Hapus template"
               title="Hapus template"
-              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-surface text-ink-muted hover:text-rose-600 transition-colors"
+              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
             >
-              <Trash2 size={16} />
+              <Trash2 size={18} />
             </button>
           )}
         </div>
 
-        {/* Modal Buat Template Baru */}
+        {/* Form Buat Template Baru (Single-Surface Divider) */}
         {showNew && (
-          <div className="mt-3 space-y-3 rounded-2xl bg-slate-100/90 p-4 border border-slate-300 animate-in fade-in">
-            <p className="text-xs font-bold text-ink flex items-center gap-1.5">
-              <Edit3 size={14} className="text-primary" /> Buat Format Template Kustom
-            </p>
+          <div className="border-t border-slate-200 pt-5 space-y-3 animate-in fade-in">
+            <p className="text-base font-bold text-ink">Format Template Kustom</p>
             <input
               value={newNama}
               onChange={(e) => setNewNama(e.target.value)}
-              placeholder="Nama template (mis. Lap. Kasus Stroke)"
+              placeholder="Nama template, mis. Lap. Kasus Stroke"
               className={inputCls}
             />
             <textarea
@@ -283,28 +293,30 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
               onChange={(e) => setNewFmt(e.target.value)}
               rows={6}
               placeholder={'Format: {{nama_depan}} / RM: {{no_rm}}\nDx: {{diagnosis_utama}}\nS: {{S}}\nO: {{O_pemfis}}\nA:\n{{A}}\nP:\n{{PTX}}'}
-              className={inputCls + ' resize-y font-mono text-xs'}
+              className={inputCls + ' resize-y font-mono'}
             />
-            <p className="caption font-medium text-ink-muted leading-relaxed">
-              <b>Variabel Otomatis:</b> {'{{nama_depan}} {{usia}} {{no_rm}} {{jaminan}} {{diagnosis_utama}} {{hari_rawat}} {{hari_stroke}} {{S}} {{O_pemfis}} {{O_penunjang}} {{A}} {{PDX}} {{PTX}} {{PTX_NONFARMAKO}} {{PMX}} {{PEX}} {{terapi_aktif}}'}
+            <p className="text-base text-ink-muted leading-relaxed">
+              Variabel: {'{{nama_depan}} {{usia}} {{no_rm}} {{jaminan}} {{diagnosis_utama}} {{hari_rawat}} {{hari_stroke}} {{S}} {{O_pemfis}} {{O_penunjang}} {{A}} {{PDX}} {{PTX}} {{PTX_NONFARMAKO}} {{PMX}} {{PEX}} {{terapi_aktif}}'}
             </p>
             <div className="flex gap-2">
               <button
+                type="button"
                 disabled={!newNama.trim() || !newFmt.trim()}
                 onClick={async () => {
                   await db.templates.add({ nama_template: newNama.trim(), format_string: newFmt.trim() })
                   setNewNama('')
                   setNewFmt('')
                   setShowNew(false)
-                  notify('Template baru berhasil disimpan ✓')
+                  notify('Template baru disimpan')
                 }}
-                className="flex-1 h-10 cursor-pointer items-center justify-center rounded-xl bg-primary text-xs font-bold text-white shadow-md shadow-primary/20 disabled:opacity-40"
+                className="flex-1 min-h-[44px] cursor-pointer rounded-2xl bg-primary hover:bg-primary-deep px-4 text-base font-bold text-white disabled:opacity-40 transition-colors"
               >
                 Simpan Format
               </button>
               <button
+                type="button"
                 onClick={() => setShowNew(false)}
-                className="h-10 px-4 cursor-pointer items-center justify-center rounded-xl bg-card text-xs font-semibold text-ink-muted"
+                className="min-h-[44px] px-4 cursor-pointer rounded-2xl bg-surface hover:bg-slate-200/80 text-base font-bold text-ink-muted transition-colors"
               >
                 Batal
               </button>
@@ -314,36 +326,40 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
 
         {/* Output Area */}
         {output && (
-          <div className="mt-4 space-y-2.5 animate-in fade-in">
-            <div className="flex items-center justify-between">
-              <span className="caption text-xs font-bold text-ink-muted">Hasil Teks Render:</span>
-              <button
-                onClick={handleCopy}
-                className="flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
-              >
-                <ClipboardCopy size={13} /> Salin ke Clipboard
-              </button>
-            </div>
+          <div className="border-t border-slate-200 pt-5 space-y-3 animate-in fade-in">
+            <span className="block text-base font-bold text-ink">Hasil Teks</span>
             <textarea
               value={output}
               readOnly
               rows={9}
-              className={inputCls + ' resize-y bg-slate-100/90 font-mono text-xs'}
+              className={inputCls + ' resize-y font-mono'}
             />
             <button
+              type="button"
               onClick={handleCopy}
-              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/20 active:scale-95 transition-all"
+              className="flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep text-base font-bold text-white transition-colors"
             >
-              <Check size={16} /> Salin Teks
+              Salin Teks
             </button>
           </div>
         )}
-      </div>
+      </section>
+
+      <Dialog
+        open={confirmDeleteTpl}
+        onClose={() => setConfirmDeleteTpl(false)}
+        title="Hapus template ini?"
+        description="Template yang dipilih akan dihapus permanen dari perangkat."
+        confirmLabel="Hapus"
+        cancelLabel="Batal"
+        danger
+        onConfirm={handleDeleteTemplate}
+      />
 
       {toast && (
         <aside
           aria-label="Notifikasi"
-          className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-2xl bg-gradient-to-r from-primary to-primary-deep px-5 py-2.5 text-xs font-bold text-white shadow-xl shadow-primary/35 border border-white/20 animate-in fade-in slide-in-from-bottom-2"
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-slate-900/95 px-5 py-3 text-base font-bold text-white shadow-2xl animate-in fade-in zoom-in-95"
         >
           {toast}
         </aside>

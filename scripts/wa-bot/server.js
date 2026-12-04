@@ -15,6 +15,8 @@ import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   downloadMediaMessage,
+  fetchLatestWaWebVersion,
+  fetchLatestBaileysVersion,
 } from '@whiskeysockets/baileys'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -38,6 +40,7 @@ let botConfig = {
   clinicalGroupId: null,
   clinicalGroupName: CLINICAL_GROUP_NAME,
   brandedGroupId: null,
+  lastCommandId: null,
 }
 
 if (fs.existsSync(CONFIG_JSON_PATH)) {
@@ -68,19 +71,93 @@ let botState = {
 
 let sock = null
 let isConnecting = false
+let reconnectTimer = null
+let consecutiveFailures = 0
+let cachedWaVersion = null
+let lastVersionCheckAt = 0
+let lastFirestoreStatusSig = ''
+let lastFirestoreStatusAt = 0
+let pairingReadyResolvers = []
 const groupCache = new Map()
 
-function broadcastState() {
+function notifyPairingReady() {
+  if (pairingReadyResolvers.length === 0) return
+  const resolvers = pairingReadyResolvers
+  pairingReadyResolvers = []
+  for (const resolve of resolvers) {
+    try { resolve(true) } catch {}
+  }
+}
+
+function waitForPairingReady(timeoutMs = 15000) {
+  if (botState.qrDataUrl && sock) {
+    return Promise.resolve(true)
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pairingReadyResolvers = pairingReadyResolvers.filter((r) => r !== onReady)
+      resolve(false)
+    }, timeoutMs)
+    const onReady = (ok) => {
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    pairingReadyResolvers.push(onReady)
+  })
+}
+
+async function resolveLatestWaVersion(forceRefresh = false) {
+  const now = Date.now()
+  if (!forceRefresh && cachedWaVersion && now - lastVersionCheckAt < 30 * 60 * 1000) {
+    return cachedWaVersion
+  }
+  try {
+    const waWeb = await fetchLatestWaWebVersion({ timeout: 5000 })
+    if (waWeb?.version && waWeb.isLatest) {
+      cachedWaVersion = waWeb.version
+      lastVersionCheckAt = now
+      console.log(`🌐 Menggunakan WA Web versi terbaru: ${cachedWaVersion.join('.')}`)
+      return cachedWaVersion
+    }
+  } catch {}
+  try {
+    const bVer = await fetchLatestBaileysVersion({ timeout: 5000 })
+    if (bVer?.version) {
+      cachedWaVersion = bVer.version
+      lastVersionCheckAt = now
+      console.log(`🌐 Menggunakan Baileys WA versi: ${cachedWaVersion.join('.')}`)
+      return cachedWaVersion
+    }
+  } catch {}
+  return cachedWaVersion || undefined
+}
+
+function broadcastState(forceFirestore = false) {
   try {
     fs.writeFileSync(STATUS_JSON_PATH, JSON.stringify(botState, null, 2), 'utf-8')
   } catch (err) {
     console.error('Gagal menulis status json:', err.message)
   }
-  syncBotStateToFirestore()
+  syncBotStateToFirestore(forceFirestore)
 }
 
-async function syncBotStateToFirestore() {
+async function syncBotStateToFirestore(force = false) {
   try {
+    const sig = JSON.stringify({
+      active: Boolean(botState.active),
+      connected: Boolean(botState.connected),
+      phone: botState.phone || '',
+      name: botState.name || '',
+      clinicalGroupId: botState.clinicalGroupId || '',
+      clinicalGroupName: botState.clinicalGroupName || '',
+      qrDataUrl: botState.qrDataUrl || '',
+      pairingCode: botState.pairingCode || '',
+      error: botState.error || '',
+    })
+    const now = Date.now()
+    if (!force && sig === lastFirestoreStatusSig && now - lastFirestoreStatusAt < 60000) {
+      return
+    }
     const accessToken = await getAccessToken()
     if (!accessToken) return
     const payload = {
@@ -91,10 +168,13 @@ async function syncBotStateToFirestore() {
         name: { stringValue: botState.name || '' },
         clinicalGroupId: { stringValue: botState.clinicalGroupId || '' },
         clinicalGroupName: { stringValue: botState.clinicalGroupName || '' },
-        updatedAt: { integerValue: String(Date.now()) },
+        qrDataUrl: { stringValue: botState.qrDataUrl || '' },
+        pairingCode: { stringValue: botState.pairingCode || '' },
+        error: { stringValue: botState.error || '' },
+        updatedAt: { integerValue: String(now) },
       },
     }
-    await fetch('https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/bot_status', {
+    const res = await fetch('https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/bot_status', {
       method: 'PATCH',
       headers: {
         Authorization: 'Bearer ' + accessToken,
@@ -102,6 +182,10 @@ async function syncBotStateToFirestore() {
       },
       body: JSON.stringify(payload),
     })
+    if (res.ok) {
+      lastFirestoreStatusSig = sig
+      lastFirestoreStatusAt = now
+    }
   } catch {}
 }
 
@@ -404,12 +488,18 @@ function extractWaPatientInfo(text) {
   return { title, nama_depan, usia, no_rm, jaminan }
 }
 
-async function initBaileys() {
+async function initBaileys({ forceVersionRefresh = false } = {}) {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+
   if (!botState.active) {
     console.log('Bot dalam mode NONAKTIF (OFF). Menunda inisialisasi.')
     botState.connected = false
     botState.qrDataUrl = null
-    broadcastState()
+    botState.pairingCode = null
+    broadcastState(true)
     return
   }
 
@@ -417,59 +507,94 @@ async function initBaileys() {
   isConnecting = true
 
   try {
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR)
+    if (sock) {
+      try { sock.ev.removeAllListeners() } catch {}
+      try { sock.end(undefined) } catch {}
+      sock = null
+    }
 
-    sock = makeWASocket({
+    if (!fs.existsSync(AUTH_DIR)) fs.mkdirSync(AUTH_DIR, { recursive: true })
+    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR)
+    const version = await resolveLatestWaVersion(forceVersionRefresh)
+
+    const currentSock = makeWASocket({
       auth: state,
+      ...(version ? { version } : {}),
       logger: pino({ level: 'silent' }),
       printQRInTerminal: false,
       browser: ['docto.id Clinical Gateway', 'Chrome', '1.0.0'],
     })
+    sock = currentSock
 
-    sock.ev.on('creds.update', saveCreds)
+    currentSock.ev.on('creds.update', saveCreds)
 
-    sock.ev.on('connection.update', async (update) => {
+    currentSock.ev.on('connection.update', async (update) => {
+      if (sock !== currentSock) return
       const { connection, lastDisconnect, qr } = update
 
       if (qr && botState.active) {
+        consecutiveFailures = 0
+        botState.error = null
         console.log('\n📲 QR Code baru diterima dari WhatsApp Web...')
         try {
           const qrDataUrl = await QRCode.toDataURL(qr, { width: 320, margin: 2 })
           botState.qrDataUrl = qrDataUrl
           botState.connected = false
-          broadcastState()
+          broadcastState(true)
+          notifyPairingReady()
           console.log('✓ QR Code berhasil dikirim ke antarmuka Pengaturan docto.id')
           qrcodeTerminal.generate(qr, { small: true })
         } catch (e) {
           console.error('Gagal generate QR DataURL:', e.message)
+          notifyPairingReady()
         }
       }
 
       if (connection === 'close') {
         isConnecting = false
         const statusCode = lastDisconnect?.error?.output?.statusCode
-        const shouldReconnect = statusCode !== DisconnectReason.loggedOut && botState.active
+        const isLoggedOut = statusCode === DisconnectReason.loggedOut
+        const shouldReconnect = !isLoggedOut && botState.active
         console.log(`⚠️ Koneksi terputus (${statusCode || 'Unknown'}). Reconnect: ${shouldReconnect}`)
 
         botState.connected = false
         botState.qrDataUrl = null
-        broadcastState()
+        botState.error = isLoggedOut
+          ? 'Sesi WhatsApp terputus atau logout dari HP. Silakan tautkan ulang.'
+          : statusCode
+          ? `Koneksi WhatsApp terputus (kode ${statusCode}). Mencoba sambungkan ulang...`
+          : 'Koneksi WhatsApp terputus. Mencoba sambungkan ulang...'
 
-        if (shouldReconnect) {
-          setTimeout(initBaileys, 3000)
-        } else if (statusCode === DisconnectReason.loggedOut) {
+        if (isLoggedOut) {
           console.log('Sesi logout oleh pengguna.')
+          botState.phone = null
+          botState.name = null
+          botState.pairingCode = null
+          consecutiveFailures = 0
           fs.rmSync(AUTH_DIR, { recursive: true, force: true })
-          if (botState.active) setTimeout(initBaileys, 2000)
+          broadcastState(true)
+          if (botState.active) {
+            reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: true }), 2000)
+          }
+        } else if (shouldReconnect) {
+          consecutiveFailures += 1
+          const delayMs = Math.min(60000, 3000 * Math.pow(2, Math.min(consecutiveFailures - 1, 4)))
+          broadcastState()
+          const needVerRefresh = statusCode === 405 || consecutiveFailures >= 2
+          reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: needVerRefresh }), delayMs)
+        } else {
+          broadcastState(true)
         }
       } else if (connection === 'open') {
         isConnecting = false
+        consecutiveFailures = 0
+        botState.error = null
         botState.connected = true
         botState.qrDataUrl = null
         botState.pairingCode = null
-        botState.phone = sock.user?.id?.split(':')[0]?.replace(/[^0-9]/g, '') || 'Nomor Terdaftar'
-        botState.name = sock.user?.name || 'Dokter'
-        broadcastState()
+        botState.phone = currentSock.user?.id?.split(':')[0]?.replace(/[^0-9]/g, '') || 'Nomor Terdaftar'
+        botState.name = currentSock.user?.name || 'Dokter'
+        broadcastState(true)
         console.log(`\n=====================================================`)
         console.log(`✅ WHATSAPP TERHUBUNG! Pengguna: ${botState.name} (${botState.phone})`)
         console.log(`🔒 Mode Khusus: HANYA Grup "${CLINICAL_GROUP_NAME}" Aktif!`)
@@ -541,11 +666,12 @@ async function initBaileys() {
     })
 
     // Listener Pesan Masuk (STRICT: EKSKLUSIF HANYA Grup Doctobot!)
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    currentSock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (sock !== currentSock) return
       if (!botState.active) return
       if (type !== 'notify' && type !== 'append') return
 
-      const myJid = sock.user?.id || ''
+      const myJid = currentSock.user?.id || ''
       const myPhone = myJid.split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
 
       for (const msg of messages) {
@@ -842,6 +968,100 @@ async function initBaileys() {
   } catch (err) {
     isConnecting = false
     console.error('Gagal inisialisasi Baileys:', err)
+    consecutiveFailures += 1
+    const delayMs = Math.min(60000, 3000 * Math.pow(2, Math.min(consecutiveFailures - 1, 4)))
+    if (botState.active) {
+      reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: true }), delayMs)
+    }
+  }
+}
+
+function hasExistingSessionCreds() {
+  try {
+    const credsPath = path.join(AUTH_DIR, 'creds.json')
+    if (!fs.existsSync(credsPath)) return false
+    const c = JSON.parse(fs.readFileSync(credsPath, 'utf-8'))
+    return Boolean(c?.me?.id || c?.registered)
+  } catch {
+    return true
+  }
+}
+
+async function requestPairingCodeFlow(rawPhone) {
+  let phone = String(rawPhone || '').replace(/[^0-9]/g, '')
+  if (phone.startsWith('0')) phone = '62' + phone.substring(1)
+
+  if (!phone || phone.length < 10) {
+    return { ok: false, status: 400, error: 'Nomor telepon tidak valid (minimal 10 digit).' }
+  }
+
+  if (botState.connected) {
+    return { ok: false, status: 400, error: 'WhatsApp sudah terhubung.' }
+  }
+
+  botState.active = true
+  botState.error = null
+  botState.pairingCode = null
+
+  const needsReset = !sock || !botState.qrDataUrl || hasExistingSessionCreds()
+  if (needsReset) {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+    if (sock) {
+      try { sock.ev.removeAllListeners() } catch {}
+      try { sock.end(undefined) } catch {}
+      sock = null
+    }
+    isConnecting = false
+    botState.qrDataUrl = null
+    botState.phone = null
+    botState.name = null
+    fs.rmSync(AUTH_DIR, { recursive: true, force: true })
+    fs.mkdirSync(AUTH_DIR, { recursive: true })
+    broadcastState(true)
+
+    initBaileys({ forceVersionRefresh: true })
+    const ready = await waitForPairingReady(15000)
+    if (!ready || !sock) {
+      return { ok: false, status: 503, error: 'Koneksi ke server WhatsApp belum siap. Coba lagi sebentar.' }
+    }
+    await new Promise((r) => setTimeout(r, 300))
+  }
+
+  const code = await sock.requestPairingCode(phone)
+  botState.pairingCode = code
+  broadcastState(true)
+  console.log(`\n🔑 KODE PAIRING WHATSAPP: ${code} (Untuk nomor: ${phone})`)
+  return { ok: true, status: 200, pairingCode: code }
+}
+
+async function resetWhatsappSession({ reconnect = true } = {}) {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+  isConnecting = false
+  if (sock) {
+    try { sock.logout().catch(() => {}) } catch {}
+    try { sock.ev.removeAllListeners() } catch {}
+    try { sock.end(undefined) } catch {}
+    sock = null
+  }
+  fs.rmSync(AUTH_DIR, { recursive: true, force: true })
+  fs.mkdirSync(AUTH_DIR, { recursive: true })
+  botState.connected = false
+  botState.qrDataUrl = null
+  botState.pairingCode = null
+  botState.phone = null
+  botState.name = null
+  botState.error = null
+  consecutiveFailures = 0
+  broadcastState(true)
+
+  if (reconnect && botState.active) {
+    reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: true }), 1000)
   }
 }
 
@@ -1419,43 +1639,24 @@ const server = http.createServer(async (req, res) => {
       }
       const contentType = mimeTypes[ext] || 'application/octet-stream'
 
+      const commonHeaders = {
+        'Content-Length': stat.size,
+        'Content-Type': contentType,
+        'Accept-Ranges': 'none',
+        'Content-Disposition': 'inline',
+        'X-Content-Type-Options': 'nosniff',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=86400',
+      }
+
       if (req.method === 'HEAD') {
-        res.writeHead(200, {
-          'Content-Length': stat.size,
-          'Content-Type': contentType,
-          'Accept-Ranges': 'bytes',
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'public, max-age=86400',
-        })
+        res.writeHead(200, commonHeaders)
         res.end()
         return
       }
 
-      const range = req.headers.range
-      if (range) {
-        const parts = range.replace(/bytes=/, '').split('-')
-        const start = parseInt(parts[0], 10)
-        const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1
-        const chunksize = end - start + 1
-        const fileStream = fs.createReadStream(filePath, { start, end })
-        res.writeHead(206, {
-          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': chunksize,
-          'Content-Type': contentType,
-          'Access-Control-Allow-Origin': '*',
-        })
-        fileStream.pipe(res)
-      } else {
-        res.writeHead(200, {
-          'Content-Length': stat.size,
-          'Content-Type': contentType,
-          'Accept-Ranges': 'bytes',
-          'Access-Control-Allow-Origin': '*',
-          'Cache-Control': 'public, max-age=86400',
-        })
-        fs.createReadStream(filePath).pipe(res)
-      }
+      res.writeHead(200, commonHeaders)
+      fs.createReadStream(filePath).pipe(res)
       return
     }
     res.writeHead(404, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain' })
@@ -1620,16 +1821,25 @@ const server = http.createServer(async (req, res) => {
         console.log(`\n🎛️ Pengguna mengubah status bot menjadi: ${newActive ? 'AKTIF (ON)' : 'NONAKTIF (OFF)'}`)
 
         if (!newActive) {
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer)
+            reconnectTimer = null
+          }
+          isConnecting = false
           if (sock) {
+            try { sock.ev.removeAllListeners() } catch {}
             try { sock.end(undefined) } catch {}
             sock = null
           }
           botState.connected = false
           botState.qrDataUrl = null
-          broadcastState()
+          botState.pairingCode = null
+          broadcastState(true)
         } else {
-          broadcastState()
-          initBaileys()
+          consecutiveFailures = 0
+          botState.error = null
+          broadcastState(true)
+          initBaileys({ forceVersionRefresh: true })
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -1646,22 +1856,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/disconnect') {
     console.log('\n🔌 Memutuskan sesi WhatsApp Web & menghapus kredensial...')
     try {
-      if (sock) {
-        sock.logout().catch(() => {})
-        sock.end(undefined)
-        sock = null
-      }
-      fs.rmSync(AUTH_DIR, { recursive: true, force: true })
-      botState.connected = false
-      botState.qrDataUrl = null
-      botState.phone = null
-      botState.name = null
-      broadcastState()
-
-      if (botState.active) {
-        setTimeout(initBaileys, 1500)
-      }
-
+      await resetWhatsappSession({ reconnect: botState.active })
       res.writeHead(200, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ success: true, message: 'Berhasil diputuskan' }))
     } catch (err) {
@@ -1678,28 +1873,14 @@ const server = http.createServer(async (req, res) => {
     req.on('end', async () => {
       try {
         const payload = JSON.parse(body || '{}')
-        let phone = (payload.phone || '').replace(/[^0-9]/g, '')
-        if (phone.startsWith('0')) phone = '62' + phone.substring(1)
-
-        if (!phone || phone.length < 10) {
-          res.writeHead(400, { 'Content-Type': 'application/json' })
-          res.end(JSON.stringify({ error: 'Nomor telepon tidak valid (minimal 10 digit).' }))
+        const result = await requestPairingCodeFlow(payload.phone)
+        if (!result.ok) {
+          res.writeHead(result.status || 400, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ error: result.error }))
           return
         }
-
-        if (!sock || botState.connected) {
-          res.writeHead(400, { 'Content-Type': 'application/json' })
-          res.end(JSON.stringify({ error: 'WhatsApp sudah terhubung atau socket belum siap.' }))
-          return
-        }
-
-        const code = await sock.requestPairingCode(phone)
-        botState.pairingCode = code
-        broadcastState()
-        console.log(`\n🔑 KODE PAIRING WHATSAPP: ${code} (Untuk nomor: ${phone})`)
-
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ success: true, pairingCode: code }))
+        res.end(JSON.stringify({ success: true, pairingCode: result.pairingCode }))
       } catch (err) {
         console.error('Gagal meminta kode pairing:', err.message)
         res.writeHead(500, { 'Content-Type': 'application/json' })
@@ -1846,6 +2027,124 @@ const server = http.createServer(async (req, res) => {
     return
   }
 
+  // GET / atau /connect — Halaman fallback ringkas dari HP untuk menyambungkan ulang Doctobot
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/connect')) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doctobot Gateway - Hubungkan WhatsApp</title>
+  <style>
+    body{font-family:Inter,-apple-system,sans-serif;background:#F8FAFC;color:#0F172A;margin:0;padding:20px;font-size:16px}
+    .wrap{max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+    .card{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:20px;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+    h1{margin:0 0 6px;font-size:21px;font-weight:800;color:#1D4ED8}
+    p{margin:0 0 12px;color:#475569;line-height:1.5;font-size:16px}
+    .status{padding:12px 14px;border-radius:12px;font-weight:700;margin-bottom:12px}
+    .ok{background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}
+    .warn{background:#FFFBEB;color:#92400E;border:1px solid #FDE68A}
+    input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #CBD5E1;font-size:16px;font-weight:700;margin-bottom:10px}
+    button{width:100%;min-height:44px;padding:12px 16px;border:0;border-radius:12px;background:#2563EB;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+    button.sec{background:#F1F5F9;color:#0F172A;margin-top:8px}
+    .code{font-family:monospace;font-size:28px;letter-spacing:4px;font-weight:900;text-align:center;padding:14px;background:#ECFDF5;border:2px solid #6EE7B7;border-radius:12px;color:#047857;margin:12px 0}
+    ol{padding-left:20px;margin:8px 0 0;color:#334155;line-height:1.6}
+    img{max-width:240px;display:block;margin:12px auto;border-radius:12px;border:1px solid #E2E8F0}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Doctobot Gateway</h1>
+      <p>Sambungkan ulang WhatsApp dari HP tanpa perangkat kedua.</p>
+      <div id="status" class="status warn">Memuat status...</div>
+      <div id="pairBox" style="display:none">
+        <input id="phone" type="tel" placeholder="Nomor WA Anda, mis. 085649911015" />
+        <button id="btnCode" onclick="reqCode()">Minta Kode 8 Digit</button>
+        <div id="codeOut" style="display:none">
+          <div id="codeText" class="code"></div>
+          <button class="sec" onclick="copyCode()">Salin Kode</button>
+          <ol>
+            <li>Buka WhatsApp di HP ini, masuk ke <b>Perangkat Tertaut</b>.</li>
+            <li>Ketuk <b>Tautkan Perangkat</b>.</li>
+            <li>Pilih <b>Tautkan dengan nomor telepon saja</b> di bagian bawah.</li>
+            <li>Tempel kode 8 digit di atas.</li>
+          </ol>
+        </div>
+        <div id="qrWrap" style="display:none;margin-top:14px;text-align:center">
+          <p style="font-size:14px;margin-bottom:6px">Atau pindai QR dari HP lain:</p>
+          <img id="qrImg" alt="QR WhatsApp" />
+        </div>
+      </div>
+      <div id="connBox" style="display:none">
+        <button class="sec" onclick="disconnectBot()">Putuskan Tautan WhatsApp</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let lastCode = '';
+    async function refresh() {
+      try {
+        const r = await fetch('/api/status?t=' + Date.now());
+        const d = await r.json();
+        const st = document.getElementById('status');
+        const pairBox = document.getElementById('pairBox');
+        const connBox = document.getElementById('connBox');
+        if (d.connected) {
+          st.className = 'status ok';
+          st.textContent = 'Terhubung: ' + (d.name || 'Dokter') + ' (' + (d.phone || '') + ')';
+          pairBox.style.display = 'none';
+          connBox.style.display = 'block';
+        } else {
+          st.className = 'status warn';
+          st.textContent = d.error || 'Menunggu tautan WhatsApp';
+          pairBox.style.display = 'block';
+          connBox.style.display = 'none';
+          if (d.pairingCode) {
+            lastCode = d.pairingCode;
+            document.getElementById('codeText').textContent = d.pairingCode;
+            document.getElementById('codeOut').style.display = 'block';
+          }
+          if (d.qrDataUrl) {
+            document.getElementById('qrImg').src = d.qrDataUrl;
+            document.getElementById('qrWrap').style.display = 'block';
+          } else {
+            document.getElementById('qrWrap').style.display = 'none';
+          }
+        }
+      } catch {}
+    }
+    async function reqCode() {
+      const btn = document.getElementById('btnCode');
+      const phone = document.getElementById('phone').value.trim();
+      if (!phone) return alert('Masukkan nomor WhatsApp terlebih dahulu.');
+      btn.disabled = true; btn.textContent = 'Meminta kode...';
+      try {
+        const r = await fetch('/api/pair-code', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ phone }) });
+        const d = await r.json();
+        if (!r.ok) alert(d.error || 'Gagal meminta kode');
+        await refresh();
+      } catch (e) { alert('Gagal menghubungi server'); }
+      finally { btn.disabled = false; btn.textContent = 'Minta Kode 8 Digit'; }
+    }
+    function copyCode() {
+      if (!lastCode) return;
+      navigator.clipboard?.writeText(lastCode);
+    }
+    async function disconnectBot() {
+      if (!confirm('Putuskan sesi WhatsApp dan buat tautan baru?')) return;
+      await fetch('/api/disconnect', { method: 'POST' });
+      await refresh();
+    }
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>`)
+    return
+  }
+
   res.writeHead(404)
   res.end('Not Found')
 })
@@ -1931,6 +2230,121 @@ async function sanitizeAndMigrateInbox() {
   }
 }
 
+async function pollBotCommandsFromFirestore() {
+  try {
+    const accessToken = await getAccessToken()
+    if (!accessToken) return
+    const cmdUrl = 'https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/bot_command'
+    const res = await fetch(`${cmdUrl}?t=${Date.now()}`, {
+      headers: { Authorization: 'Bearer ' + accessToken },
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) return
+    const docData = await res.json()
+    const fields = docData.fields || {}
+    const requestId = fields.requestId?.stringValue || ''
+    const action = fields.action?.stringValue || ''
+    const status = fields.status?.stringValue || ''
+    const requestedAt = Number(fields.requestedAt?.integerValue || 0)
+
+    if (!requestId || !action || status === 'done' || status === 'error') return
+    if (requestId === botConfig.lastCommandId) return
+    if (requestedAt && Date.now() - requestedAt > 120000) return
+
+    botConfig.lastCommandId = requestId
+    saveBotConfig()
+
+    let cmdStatus = 'done'
+    let cmdMessage = 'OK'
+    try {
+      if (action === 'pair_code') {
+        const phone = fields.phone?.stringValue || ''
+        const r = await requestPairingCodeFlow(phone)
+        if (!r.ok) {
+          cmdStatus = 'error'
+          cmdMessage = r.error || 'Gagal membuat kode pairing'
+        } else {
+          cmdMessage = r.pairingCode || 'OK'
+        }
+      } else if (action === 'disconnect') {
+        await resetWhatsappSession({ reconnect: botState.active })
+      } else if (action === 'toggle') {
+        const targetActive = fields.active?.booleanValue
+        const newActive = typeof targetActive === 'boolean' ? targetActive : !botState.active
+        botState.active = newActive
+        if (!newActive) {
+          if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
+          isConnecting = false
+          if (sock) {
+            try { sock.ev.removeAllListeners() } catch {}
+            try { sock.end(undefined) } catch {}
+            sock = null
+          }
+          botState.connected = false
+          botState.qrDataUrl = null
+          botState.pairingCode = null
+          broadcastState(true)
+        } else {
+          consecutiveFailures = 0
+          botState.error = null
+          broadcastState(true)
+          initBaileys({ forceVersionRefresh: true })
+        }
+      } else if (action === 'sync_branding') {
+        if (sock && botState.connected && botConfig.clinicalGroupId) {
+          await setupDoctoGroupBranding(botConfig.clinicalGroupId, '', null, true)
+        } else {
+          cmdStatus = 'error'
+          cmdMessage = 'WhatsApp belum terhubung.'
+        }
+      } else if (action === 'create_group') {
+        if (sock && botState.connected) {
+          const myCleanJid = sock.user?.id ? sock.user.id.split(':')[0] + '@s.whatsapp.net' : ''
+          const newGroup = await sock.groupCreate(CLINICAL_GROUP_NAME, myCleanJid ? [myCleanJid] : [])
+          botConfig.clinicalGroupId = newGroup.id
+          botConfig.clinicalGroupName = CLINICAL_GROUP_NAME
+          saveBotConfig()
+          botState.clinicalGroupId = newGroup.id
+          botState.clinicalGroupName = CLINICAL_GROUP_NAME
+          broadcastState(true)
+          await setupDoctoGroupBranding(newGroup.id, CLINICAL_GROUP_NAME)
+        } else {
+          cmdStatus = 'error'
+          cmdMessage = 'WhatsApp belum terhubung.'
+        }
+      }
+    } catch (err) {
+      cmdStatus = 'error'
+      cmdMessage = err?.message || 'Gagal memproses perintah'
+    }
+
+    await fetch(cmdUrl, {
+      method: 'PATCH',
+      headers: {
+        Authorization: 'Bearer ' + accessToken,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        fields: {
+          requestId: { stringValue: requestId },
+          action: { stringValue: action },
+          status: { stringValue: cmdStatus },
+          message: { stringValue: cmdMessage },
+          handledAt: { integerValue: String(Date.now()) },
+        },
+      }),
+    }).catch(() => {})
+  } catch {}
+}
+
+function scheduleCommandPoll() {
+  const intervalMs = botState.connected ? 30000 : 4000
+  setTimeout(async () => {
+    await pollBotCommandsFromFirestore()
+    scheduleCommandPoll()
+  }, intervalMs)
+}
+
 const PORT = 3001
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`=====================================================`)
@@ -1938,7 +2352,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`   http://localhost:${PORT}`)
   console.log(`   http://192.168.1.45:${PORT} (Akses dari HP via Wi-Fi)`)
   console.log(`=====================================================`)
-  broadcastState()
+  broadcastState(true)
   sanitizeAndMigrateInbox().catch(() => {})
   initBaileys()
+  scheduleCommandPoll()
 })

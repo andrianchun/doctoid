@@ -5,12 +5,12 @@ Aturan induk global mengacu penuh pada [`E:\CODING\AGENTS.md`](file:///e:/CODING
 ## 1. Tech Stack & Proyek Firebase
 - **Frontend:** React 19 + TypeScript + Vite + Tailwind CSS + Dexie IndexedDB + Capacitor Android.
 - **Backend:** 100% Firebase Blaze Plan — project ID **`docto-id`** (Hosting, Firestore, Auth, Storage, Cloud Functions / WhatsApp & AI SOAP backend).
-- **Localhost Preview:** Jalankan `npm run dev` dan pastikan bebas error sebelum meminta ACC user. Dilarang bump versi atau `release` sebelum disetujui di `localhost`.
+- **Gerbang Localhost-First (MUTLAK):** Baca [`E:\CODING\AGENTS.md`](file:///e:/CODING/AGENTS.md), [`PROGRESS.md`](./PROGRESS.md), [`SCHEMA.md`](./SCHEMA.md), & [`design.md`](./design.md) sebelum mengubah kode. Jalankan `npm run dev`, cukup cek build/sintaks; audit penuh hanya saat user mengetik **`"audit"`**. **DILARANG KERAS** bump versi (`npm version`), `git push`, atau `firebase deploy` ke `live` sebelum user memeriksa `localhost` dan mengetik **`"release"`** / **`"rilis"`**.
 
 ## 2. Trigger Perintah Singkat
-- **`"audit"`** -> Jalankan `pre-flight-audit`: cek keamanan E2E/rules, root-cause bug hunt, dan layout audit (Dark/Light Mode, Mobile/PC, Bahasa Indonesia medis seragam).
-- **`"release"` / `"rilis"`** -> Jalankan [releaseprotocol.md](file:///e:/CODING/docto.id/releaseprotocol.md).
-- **`"new app [nama]"`** -> Scaffold app baru dari `E:\CODING\_starter-template`.
+- **`"audit"`** -> Jalankan [`E:\CODING\.agent\skills\pre-flight-audit\SKILL.md`](file:///e:/CODING/.agent/skills/pre-flight-audit/SKILL.md): cek keamanan E2E/rules, root-cause bug hunt, dan layout audit (Dark/Light Mode, Mobile/PC, Bahasa Indonesia medis seragam).
+- **`"release"` / `"rilis"`** -> Jalankan [`E:\CODING\.agent\skills\release-protocol\SKILL.md`](file:///e:/CODING/.agent/skills/release-protocol/SKILL.md) & [releaseprotocol.md](file:///e:/CODING/docto.id/releaseprotocol.md) *(hanya setelah ACC `localhost`)*.
+- **`"new app [nama]"`** -> Scaffold app baru dari `E:\CODING\_starter-template` via [`new-app-scaffolder`](file:///e:/CODING/.agent/skills/new-app-scaffolder/SKILL.md).
 
 ## 3. Domain Klinis, Privasi E2E & Invarian Teknis
 - **AI Clinical & WhatsApp Bot Domain Lock:** Parser laporan pasien, generator SOAP, dan respons bot klinis hanya memproses konteks klinis medis, wajib bebas *zombie intent* (tidak memicu ulang aksi lama/duplikat saat offline-replay), dan tidak boleh mengarang dosis obat atau fakta pasien. Seluruh Cloud Functions wajib memiliki `maxInstances`.
