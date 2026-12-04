@@ -34,6 +34,7 @@ export const WhatsAppIntegrationCard: React.FC<WhatsAppIntegrationCardProps> = (
   const [pairingLoading, setPairingLoading] = useState(false)
   const [isCreatingGroup, setIsCreatingGroup] = useState(false)
   const [isSyncingBranding, setIsSyncingBranding] = useState(false)
+  const [isSyncingHistory, setIsSyncingHistory] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [showReconnectGuide, setShowReconnectGuide] = useState(() => {
@@ -337,6 +338,23 @@ export const WhatsAppIntegrationCard: React.FC<WhatsAppIntegrationCardProps> = (
     }
   }
 
+  // Tarik antrean pesan grup Doctobot yang sempat terlewat (maks. 50 pesan terakhir)
+  const handleSyncHistory = async () => {
+    setIsSyncingHistory(true)
+    try {
+      const result = await sendGatewayAction('/api/sync-history', 'sync_history', { count: 50, force: true }, 15000)
+      if (result.ok) {
+        notify('Meminta WhatsApp mengirim ulang pesan grup yang terlewat ke Inbox.')
+      } else {
+        notify(result.error || 'Gagal menarik antrean grup.')
+      }
+    } catch {
+      notify('Server gateway bot tidak merespons.')
+    } finally {
+      setIsSyncingHistory(false)
+    }
+  }
+
   // Simpan Whitelist Nomor
   const handleSaveNumber = async () => {
     const clean = waNumber.trim().replace(/[^0-9+]/g, '')
@@ -522,6 +540,16 @@ export const WhatsAppIntegrationCard: React.FC<WhatsAppIntegrationCardProps> = (
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleSyncHistory}
+              disabled={isSyncingHistory}
+              className="min-h-[44px] px-4 rounded-2xl bg-surface hover:bg-slate-200/80 text-ink font-bold text-base transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-50"
+            >
+              {isSyncingHistory ? <Loader2 size={16} className="animate-spin" /> : null}
+              <span>Tarik Antrean</span>
+            </button>
+
             <button
               type="button"
               onClick={handleSyncBranding}

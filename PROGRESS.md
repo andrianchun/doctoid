@@ -1,7 +1,11 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `0.1.95`
+**Versi Saat Ini:** `0.1.96`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v0.1.96 (2026-12-04)
+- [x] **Perbaikan Antrean Doctobot & Backfill Otomatis (Baileys `7.0.0-rc14`):** Upgrade gateway WhatsApp di VM & [scripts/wa-bot/package.json](file:///e:/CODING/docto.id/scripts/wa-bot/package.json) ke `@whiskeysockets/baileys@7.0.0-rc14` (menghilangkan bug *event-buffer deadlock* `6.7.24` yang menahan `messages.upsert` di memori), plus deduplikasi ID persisten (`wa-processed-ids.json`), cache pesan, serta penarikan otomatis riwayat grup terlewat via `fetchMessageHistory` (termasuk pemicu `.` / `sync` di grup tanpa membuat item Inbox palsu) pada [server.js](file:///e:/CODING/docto.id/scripts/wa-bot/server.js).
+- [x] **Sinkronisasi Tarik Antrean di APK & Web:** Penambahan `requestBotHistorySync` di [waInboxSync.ts](file:///e:/CODING/docto.id/src/utils/waInboxSync.ts), integrasi pemicu tarik antrean saat refresh Inbox di [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), dan tombol **Tarik Antrean** pada [WhatsAppIntegrationCard.tsx](file:///e:/CODING/docto.id/src/components/WhatsAppIntegrationCard.tsx).
 
 ## Rilis v0.1.95 (2026-12-04)
 - [x] **Perbaikan Koneksi Doctobot & Sync Firestore:** Pembaruan dinamis versi WA Web (`fetchLatestWaWebVersion` / `fetchLatestBaileysVersion`) dan penyegaran otomatis saat `405 Connection Failure` pada [server.js](file:///e:/CODING/docto.id/scripts/wa-bot/server.js), serta pengiriman header auth Firebase pada REST client [waInboxSync.ts](file:///e:/CODING/docto.id/src/utils/waInboxSync.ts) dan [WhatsAppIntegrationCard.tsx](file:///e:/CODING/docto.id/src/components/WhatsAppIntegrationCard.tsx) menyesuaikan pengetatan `firestore.rules`.

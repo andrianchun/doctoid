@@ -72,6 +72,93 @@ async function postToGateway(path: string, data: unknown, timeoutMs = 4000): Pro
   })
 }
 
+export async function requestBotHistorySync(force = false): Promise<{
+  ok: boolean
+  requested?: number
+  skipped?: boolean
+  needsSeedMessage?: boolean
+  error?: string
+}> {
+  const canUseDirectGateway =
+    Capacitor.isNativePlatform() ||
+    (typeof window !== 'undefined' && window.location.protocol === 'http:') ||
+    (localStorage.getItem('doctoid_wa_gateway_url') || '').startsWith('https://')
+
+  if (canUseDirectGateway) {
+    try {
+      const url = `${getGatewayUrl()}/api/sync-history`
+      if (Capacitor.isNativePlatform()) {
+        const res = await CapacitorHttp.post({
+          url,
+          headers: { 'Content-Type': 'application/json' },
+          data: { count: 50, force },
+          connectTimeout: 8000,
+          readTimeout: 8000,
+        })
+        const parsed = typeof res.data === 'string' ? JSON.parse(res.data || '{}') : (res.data || {})
+        return parsed
+      }
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ count: 50, force }),
+        signal: AbortSignal.timeout(8000),
+      })
+      const parsed = await res.json().catch(() => ({}))
+      return parsed
+    } catch {
+      // Fallback ke Firestore command relay jika HTTP port 3001 diblokir
+    }
+  }
+
+  try {
+    const authHeaders = await getFirestoreAuthHeaders()
+    if (!authHeaders.Authorization) {
+      return { ok: false, error: 'Silakan login terlebih dahulu.' }
+    }
+    const requestId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    const cmdUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/bot_command`
+    const patchRes = await fetch(cmdUrl, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({
+        fields: {
+          requestId: { stringValue: requestId },
+          action: { stringValue: 'sync_history' },
+          status: { stringValue: 'pending' },
+          requestedAt: { integerValue: String(Date.now()) },
+        },
+      }),
+    })
+    if (!patchRes.ok) {
+      return { ok: false, error: 'Gagal mengirim perintah sinkronisasi.' }
+    }
+    const deadline = Date.now() + 8000
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1200))
+      const checkRes = await fetch(`${cmdUrl}?t=${Date.now()}`, { headers: authHeaders }).catch(() => null)
+      if (!checkRes?.ok) continue
+      const docData = await checkRes.json().catch(() => ({}))
+      const f = docData.fields || {}
+      if (f.requestId?.stringValue === requestId) {
+        const st = f.status?.stringValue
+        const msg = f.message?.stringValue || ''
+        if (st === 'done') return { ok: true, requested: 50 }
+        if (st === 'error') {
+          return {
+            ok: false,
+            needsSeedMessage: /patokan|kirim\/teruskan 1 pesan/i.test(msg),
+            error: msg,
+          }
+        }
+      }
+    }
+    return { ok: false, error: 'Gateway belum merespons permintaan riwayat.' }
+  } catch {
+    return { ok: false, error: 'Gagal menghubungi server Doctobot.' }
+  }
+}
+
 async function removeInboxItemFromFirestore(idOrCreatedAt: number | string): Promise<void> {
   const headers = await getFirestoreAuthHeaders()
   if (!headers.Authorization) return

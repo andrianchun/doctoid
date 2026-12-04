@@ -30,6 +30,7 @@ const AUTH_DIR = path.join(__dirname, '.auth_session')
 const STATUS_JSON_PATH = path.join(PUBLIC_DIR, 'wa-status.json')
 const INBOX_JSON_PATH = path.join(PUBLIC_DIR, 'wa-inbox.json')
 const CONFIG_JSON_PATH = path.join(PUBLIC_DIR, 'wa-config.json')
+const PROCESSED_IDS_PATH = path.join(PUBLIC_DIR, 'wa-processed-ids.json')
 
 if (!fs.existsSync(AUTH_DIR)) fs.mkdirSync(AUTH_DIR, { recursive: true })
 if (!fs.existsSync(PUBLIC_DIR)) fs.mkdirSync(PUBLIC_DIR, { recursive: true })
@@ -41,6 +42,9 @@ let botConfig = {
   clinicalGroupName: CLINICAL_GROUP_NAME,
   brandedGroupId: null,
   lastCommandId: null,
+  lastGroupMsgKey: null,
+  lastGroupMsgTsMs: 0,
+  lastGroupSeenAtMs: 0,
 }
 
 if (fs.existsSync(CONFIG_JSON_PATH)) {
@@ -53,6 +57,57 @@ function saveBotConfig() {
   try {
     fs.writeFileSync(CONFIG_JSON_PATH, JSON.stringify(botConfig, null, 2), 'utf-8')
   } catch {}
+}
+
+let processedIdsList = []
+const processedMsgIdSet = new Set()
+if (fs.existsSync(PROCESSED_IDS_PATH)) {
+  try {
+    const parsedIds = JSON.parse(fs.readFileSync(PROCESSED_IDS_PATH, 'utf-8'))
+    if (Array.isArray(parsedIds)) {
+      processedIdsList = parsedIds.filter((x) => typeof x === 'string' && x).slice(-1000)
+      for (const id of processedIdsList) processedMsgIdSet.add(id)
+    }
+  } catch {}
+}
+
+function markMsgIdProcessed(id) {
+  if (!id || processedMsgIdSet.has(id)) return false
+  processedMsgIdSet.add(id)
+  processedIdsList.push(id)
+  if (processedIdsList.length > 1000) {
+    const overflow = processedIdsList.length - 1000
+    const removed = processedIdsList.splice(0, overflow)
+    for (const oldId of removed) processedMsgIdSet.delete(oldId)
+  }
+  return true
+}
+
+function saveProcessedIds() {
+  try {
+    fs.writeFileSync(PROCESSED_IDS_PATH, JSON.stringify(processedIdsList), 'utf-8')
+  } catch {}
+}
+
+const msgCache = new Map()
+function cacheGroupMessage(msg) {
+  const id = msg?.key?.id
+  if (!id || !msg?.message) return
+  if (msgCache.has(id)) msgCache.delete(id)
+  msgCache.set(id, msg.message)
+  if (msgCache.size > 250) {
+    const firstKey = msgCache.keys().next().value
+    if (firstKey) msgCache.delete(firstKey)
+  }
+}
+
+function toTimestampMs(rawTs) {
+  if (!rawTs) return 0
+  const n = typeof rawTs === 'object' && rawTs !== null && 'low' in rawTs
+    ? Number(rawTs.low) + (Number(rawTs.high || 0) * 4294967296)
+    : Number(rawTs)
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return n < 1e12 ? Math.round(n * 1000) : Math.round(n)
 }
 
 let botState = {
@@ -77,8 +132,46 @@ let cachedWaVersion = null
 let lastVersionCheckAt = 0
 let lastFirestoreStatusSig = ''
 let lastFirestoreStatusAt = 0
+let lastDisconnectedAtMs = 0
+let needsGapBackfillAfterOpen = false
+let lastHistoryBackfillAtMs = 0
+let ingestQueueChain = Promise.resolve()
 let pairingReadyResolvers = []
 const groupCache = new Map()
+
+async function triggerHistoryBackfill({ newestKey = null, newestTsMs = 0, count = 50, reason = 'auto', force = false } = {}) {
+  if (!sock || !botState.connected || !botConfig.clinicalGroupId) {
+    return { ok: false, error: 'WhatsApp belum terhubung atau grup klinis belum dipilih.' }
+  }
+  if (typeof sock.fetchMessageHistory !== 'function') {
+    return { ok: false, error: 'Library Baileys saat ini belum mendukung fetchMessageHistory.' }
+  }
+
+  const anchorKey = newestKey?.id ? newestKey : botConfig.lastGroupMsgKey
+  const anchorTs = newestTsMs || botConfig.lastGroupMsgTsMs || Date.now()
+  if (!anchorKey?.id || anchorKey.remoteJid !== botConfig.clinicalGroupId) {
+    return {
+      ok: false,
+      needsSeedMessage: true,
+      error: 'Belum ada pesan patokan terbaru di sesi ini. Kirim/teruskan 1 pesan di grup Doctobot agar bot otomatis menarik pesan sebelumnya.',
+    }
+  }
+
+  const now = Date.now()
+  if (!force && now - lastHistoryBackfillAtMs < 60 * 1000) {
+    return { ok: true, skipped: true, reason: 'cooldown' }
+  }
+  lastHistoryBackfillAtMs = now
+
+  try {
+    console.log(`🕰️ Menarik riwayat grup (${reason}): hingga ${count} pesan sebelum ${new Date(anchorTs).toISOString()}...`)
+    await sock.fetchMessageHistory(count, anchorKey, anchorTs)
+    return { ok: true, requested: count }
+  } catch (err) {
+    console.warn(`⚠️ Gagal menarik riwayat grup (${reason}):`, err.message)
+    return { ok: false, error: err.message }
+  }
+}
 
 function notifyPairingReady() {
   if (pairingReadyResolvers.length === 0) return
@@ -488,6 +581,395 @@ function extractWaPatientInfo(text) {
   return { title, nama_depan, usia, no_rm, jaminan }
 }
 
+const MAX_BACKFILL_AGE_MS = 14 * 24 * 60 * 60 * 1000
+
+async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live', notifyPush = true } = {}) {
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) return { added: 0, merged: 0 }
+  if (!botConfig.clinicalGroupId) return { added: 0, merged: 0 }
+
+  const myJid = currentSock?.user?.id || ''
+  const myPhone = myJid.split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
+
+  const targetMessages = []
+  for (const msg of rawMessages) {
+    const senderJid = msg?.key?.remoteJid || ''
+    if (!senderJid || senderJid === 'status@broadcast' || senderJid.endsWith('@broadcast') || senderJid.endsWith('@newsletter') || senderJid.endsWith('@s.whatsapp.net')) {
+      continue
+    }
+    if (senderJid !== botConfig.clinicalGroupId) {
+      if (source !== 'history' && senderJid.endsWith('@g.us')) {
+        try {
+          const allG = groupCache.get(senderJid)
+          const gName = allG?.subject || ''
+          if (/docto/i.test(gName)) {
+            console.log(`ℹ️ [SKIP] Pesan masuk ke grup non-target "${gName}" (${senderJid}); grup aktif saat ini: ${botConfig.clinicalGroupId}`)
+          }
+        } catch {}
+      }
+      continue
+    }
+
+    if (!msg.message) {
+      if (msg.messageStubType && source !== 'history') {
+        console.log(`ℹ️ Pesan sistem/stub di grup Doctobot (id=${msg.key?.id || '-'}, stubType=${msg.messageStubType})`)
+      }
+      continue
+    }
+
+    targetMessages.push(msg)
+  }
+
+  if (targetMessages.length === 0) return { added: 0, merged: 0 }
+
+  // Urutkan kronologis (paling lama -> terbaru) agar header pasien & foto/advis kluster akurat
+  targetMessages.sort((a, b) => toTimestampMs(a.messageTimestamp) - toTimestampMs(b.messageTimestamp))
+
+  let inboxList = []
+  if (fs.existsSync(INBOX_JSON_PATH)) {
+    try {
+      inboxList = JSON.parse(fs.readFileSync(INBOX_JSON_PATH, 'utf-8'))
+    } catch {}
+  }
+
+  const existingIdsInInbox = new Set(
+    inboxList.flatMap((it) => (Array.isArray(it.wa_msg_ids) ? it.wa_msg_ids : it.wa_msg_id ? [it.wa_msg_id] : []))
+  )
+
+  let added = 0
+  let merged = 0
+  let configChanged = false
+  let processedIdsChanged = false
+  let latestItemForPush = null
+  let latestAnchorForGap = null
+  let manualSyncAnchor = null
+  const nowMs = Date.now()
+
+  for (let seq = 0; seq < targetMessages.length; seq++) {
+    const msg = targetMessages[seq]
+    const msgId = msg.key?.id || ''
+    const rawTsMs = toTimestampMs(msg.messageTimestamp)
+    const msgTsMs = rawTsMs || Date.now()
+
+    cacheGroupMessage(msg)
+
+    if (msg.key?.id && msgTsMs >= (botConfig.lastGroupMsgTsMs || 0)) {
+      botConfig.lastGroupMsgKey = {
+        remoteJid: msg.key.remoteJid,
+        fromMe: Boolean(msg.key.fromMe),
+        id: msg.key.id,
+        ...(msg.key.participant ? { participant: msg.key.participant } : {}),
+      }
+      botConfig.lastGroupMsgTsMs = msgTsMs
+      botConfig.lastGroupSeenAtMs = Date.now()
+      configChanged = true
+      latestAnchorForGap = { key: botConfig.lastGroupMsgKey, tsMs: msgTsMs }
+    }
+
+    if (msgId && (processedMsgIdSet.has(msgId) || existingIdsInInbox.has(msgId))) {
+      continue
+    }
+
+    if (source === 'history' && nowMs - msgTsMs > MAX_BACKFILL_AGE_MS) {
+      if (msgId && markMsgIdProcessed(msgId)) processedIdsChanged = true
+      continue
+    }
+
+    const m = msg.message
+    const unwrap =
+      m?.ephemeralMessage?.message ||
+      m?.viewOnceMessage?.message ||
+      m?.viewOnceMessageV2?.message ||
+      m?.documentWithCaptionMessage?.message ||
+      m
+
+    // Lewati pesan protokol internal (hapus/edit metadata/senderKey) tanpa isi klinis
+    const isOnlySystemMsg = Boolean(
+      (unwrap?.protocolMessage || unwrap?.senderKeyDistributionMessage) &&
+      !unwrap?.conversation &&
+      !unwrap?.extendedTextMessage &&
+      !unwrap?.imageMessage &&
+      !unwrap?.videoMessage &&
+      !unwrap?.audioMessage &&
+      !unwrap?.documentMessage
+    )
+    if (isOnlySystemMsg) {
+      if (msgId && markMsgIdProcessed(msgId)) processedIdsChanged = true
+      continue
+    }
+
+    const participantJid = msg.key?.participant || msg.participant || ''
+    const participantPhone = participantJid.split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
+    const remotePhone = (msg.key?.remoteJid || '').split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
+    const groupName = botConfig.clinicalGroupName || 'Doctobot by Doctoid'
+    const senderName = `${groupName}${msg.pushName ? ` (${msg.pushName})` : ''}`
+
+    const textContent =
+      unwrap?.conversation ||
+      unwrap?.extendedTextMessage?.text ||
+      unwrap?.imageMessage?.caption ||
+      unwrap?.videoMessage?.caption ||
+      unwrap?.documentMessage?.caption ||
+      ''
+
+    const isImage = !!unwrap?.imageMessage
+    const isVideo = !!unwrap?.videoMessage
+    const isAudio = !!unwrap?.audioMessage
+    const isDoc = !!unwrap?.documentMessage
+
+    if (!textContent.trim() && !isImage && !isVideo && !isAudio && !isDoc) {
+      if (msgId && markMsgIdProcessed(msgId)) processedIdsChanged = true
+      continue
+    }
+
+    if (!isImage && !isVideo && !isAudio && !isDoc && /^(\.|\/?sync|tarik)$/i.test(textContent.trim())) {
+      if (msgId && markMsgIdProcessed(msgId)) processedIdsChanged = true
+      if (botConfig.lastGroupMsgKey?.id) {
+        manualSyncAnchor = { key: botConfig.lastGroupMsgKey, tsMs: msgTsMs }
+      }
+      console.log(`🔄 Perintah tarik riwayat via pesan grup diterima (${textContent.trim()})`)
+      continue
+    }
+
+    console.log(`\n📥 [${source}] Menerima konsulan via [${senderName}] (id=${msgId || 'none'})`)
+
+    let mediaDataUrl = ''
+    let mediaUrl = ''
+    let mediaType = ''
+    let mediaName = 'lampiran'
+
+    try {
+      if (isImage || isVideo || isAudio || isDoc) {
+        const buffer = await downloadMediaMessage(msg, 'buffer', {})
+
+        if (isImage) {
+          const fileId = `${msgTsMs}_${Math.random().toString(36).substring(7)}`
+          const fileName = `Foto_${fileId}.webp`
+          mediaName = fileName
+          mediaType = 'image/webp'
+
+          const mediaDir = path.join(PUBLIC_DIR, 'media')
+          if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true })
+          const filePath = path.join(mediaDir, fileName)
+
+          try {
+            const highResWebp = await sharp(buffer)
+              .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+              .webp({ quality: 82 })
+              .toBuffer()
+
+            fs.writeFileSync(filePath, highResWebp)
+            mediaUrl = `http://35.255.95.161:3001/media/${fileName}`
+            console.log(`✓ Foto Full-HD WebP disimpan: ${fileName} (${(highResWebp.length / 1024).toFixed(0)} KB)`)
+
+            const previewWebp = await sharp(highResWebp)
+              .resize(1080, 1080, { fit: 'inside', withoutEnlargement: true })
+              .webp({ quality: 72 })
+              .toBuffer()
+            mediaDataUrl = `data:image/webp;base64,${previewWebp.toString('base64')}`
+          } catch (e) {
+            console.warn('Kompresi webp gagal, fallback ke jpeg:', e.message)
+            mediaType = 'image/jpeg'
+            mediaDataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
+          }
+        } else if (isVideo) {
+          mediaType = unwrap.videoMessage.mimetype || 'video/mp4'
+          const vFile = `video_${msgTsMs}_${seq}.mp4`
+          mediaName = 'Video_Pemeriksaan.mp4'
+          const mediaDir = path.join(PUBLIC_DIR, 'media')
+          if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true })
+          try {
+            fs.writeFileSync(path.join(mediaDir, vFile), buffer)
+            console.log(`✓ Video disimpan: ${vFile} (${(buffer.length / 1024 / 1024).toFixed(1)} MB)`)
+            mediaUrl = `http://35.255.95.161:3001/media/${vFile}`
+          } catch (err) {
+            console.error('Gagal menulis berkas video ke disk:', err.message)
+          }
+          mediaDataUrl = ''
+        } else if (isAudio) {
+          mediaType = unwrap.audioMessage.mimetype || 'audio/ogg'
+          mediaName = 'Voice_Note.opus'
+          mediaDataUrl = `data:${mediaType};base64,${buffer.toString('base64')}`
+        } else if (isDoc) {
+          mediaType = unwrap.documentMessage.mimetype || 'application/pdf'
+          mediaName = unwrap.documentMessage.fileName || 'Dokumen_Lab.pdf'
+          mediaDataUrl = `data:${mediaType};base64,${buffer.toString('base64')}`
+        }
+      }
+    } catch (e) {
+      console.error('Gagal mengunduh berkas:', e.message)
+    }
+
+    const isFromDoctor = Boolean(msg.key?.fromMe || (participantPhone && participantPhone === myPhone))
+    const parsedInfo = extractWaPatientInfo(textContent)
+    const extractedName = parsedInfo.nama_depan
+
+    const hasNewPatientHeader = Boolean(
+      (extractedName && (parsedInfo.usia || parsedInfo.jaminan || parsedInfo.no_rm || /(?:tn|ny|an|by|sdr|sdri)\./i.test(parsedInfo.title))) ||
+      /(?:mohon izin konsul|izin konsul|konsul pasien|pasien baru|identitas pasien)\b/i.test(textContent) ||
+      /(?:subjektif|keluhan utama|rps)\s*[:\.]/i.test(textContent)
+    )
+
+    const parsedData = {
+      title: parsedInfo.title || '',
+      nama_depan: extractedName,
+      no_rm: parsedInfo.no_rm || '',
+      usia: parsedInfo.usia || '',
+      jaminan: parsedInfo.jaminan || '',
+    }
+
+    const inboxItem = {
+      id: msgTsMs + seq,
+      wa_msg_id: msgId || undefined,
+      wa_msg_ids: msgId ? [msgId] : [],
+      source: 'whatsapp',
+      sender_name: senderName,
+      sender_phone: participantPhone || myPhone || remotePhone,
+      raw_text: textContent,
+      parsed_data: parsedData,
+      attachments: (mediaDataUrl || mediaUrl)
+        ? [
+            {
+              id: Math.random().toString(36).substring(7),
+              name: mediaName,
+              type: mediaType,
+              dataUrl: mediaDataUrl,
+              url: mediaUrl,
+              kategori: isVideo ? 'pemfis' : 'penunjang',
+            },
+          ]
+        : [],
+      status: 'pending',
+      created_at: new Date(msgTsMs).toISOString(),
+    }
+
+    const recentItem = inboxList.find((it) => {
+      if (it.status !== 'pending') return false
+      const itemTsMs = new Date(it.updated_at || it.created_at).getTime()
+      if (!Number.isFinite(itemTsMs)) return false
+      const diffMs = Math.abs(msgTsMs - itemTsMs)
+      if (diffMs > 20 * 60 * 1000) return false
+
+      if (hasNewPatientHeader && extractedName) {
+        if (!it.parsed_data?.nama_depan && (!it.raw_text || it.raw_text.length < 50 || /foto|rontgen|thorax|ct|ekg|lab/i.test(it.raw_text))) {
+          return true
+        }
+        if (it.parsed_data?.nama_depan) {
+          const normNew = extractedName.toLowerCase().replace(/[^a-z]/g, '')
+          const normOld = it.parsed_data.nama_depan.toLowerCase().replace(/[^a-z]/g, '')
+          if (normNew === normOld) return true
+        }
+        return false
+      }
+
+      if (isFromDoctor) return true
+      if (mediaDataUrl || mediaUrl) return true
+      return true
+    })
+
+    if (recentItem) {
+      if (!Array.isArray(recentItem.wa_msg_ids)) {
+        recentItem.wa_msg_ids = recentItem.wa_msg_id ? [recentItem.wa_msg_id] : []
+      }
+      if (msgId && !recentItem.wa_msg_ids.includes(msgId)) {
+        recentItem.wa_msg_ids.push(msgId)
+      }
+
+      if (!recentItem.raw_text && inboxItem.raw_text) {
+        recentItem.raw_text = inboxItem.raw_text
+        if (inboxItem.parsed_data?.nama_depan) recentItem.parsed_data = inboxItem.parsed_data
+      } else if (inboxItem.raw_text) {
+        const isAdvis = isFromDoctor || /^\s*(?:[•\-+]|\d+\.|\b(?:a|p|ptx|pdx|tx|dx|terapi|instruksi|advis)\b\s*[:\.\-=])/i.test(inboxItem.raw_text.trim())
+        if (isAdvis && !recentItem.raw_text.includes('*Jawaban / Advis Dokter:*')) {
+          recentItem.raw_text += '\n\n---\n*Jawaban / Advis Dokter:*\n' + inboxItem.raw_text
+        } else {
+          recentItem.raw_text += '\n\n' + inboxItem.raw_text
+        }
+
+        if (!recentItem.parsed_data) recentItem.parsed_data = {}
+        if (inboxItem.parsed_data?.title && !recentItem.parsed_data.title) recentItem.parsed_data.title = inboxItem.parsed_data.title
+        if (inboxItem.parsed_data?.nama_depan && (!recentItem.parsed_data.nama_depan || /atas nama|igd/i.test(recentItem.parsed_data.nama_depan))) {
+          recentItem.parsed_data.nama_depan = inboxItem.parsed_data.nama_depan
+        }
+        if (inboxItem.parsed_data?.usia && !recentItem.parsed_data.usia) recentItem.parsed_data.usia = inboxItem.parsed_data.usia
+        if (inboxItem.parsed_data?.no_rm && !recentItem.parsed_data.no_rm) recentItem.parsed_data.no_rm = inboxItem.parsed_data.no_rm
+        if (inboxItem.parsed_data?.jaminan && !recentItem.parsed_data.jaminan) recentItem.parsed_data.jaminan = inboxItem.parsed_data.jaminan
+      }
+
+      if (inboxItem.attachments && inboxItem.attachments.length > 0) {
+        const curAtts = recentItem.attachments || []
+        for (const newAtt of inboxItem.attachments) {
+          const isDup = curAtts.some((a) => {
+            if (a.id && newAtt.id && a.id === newAtt.id) return true
+            if (a.url && newAtt.url && a.url === newAtt.url) return true
+            if (a.name && newAtt.name && a.name === newAtt.name) return true
+            if (!a.dataUrl || !newAtt.dataUrl) return false
+            if (a.dataUrl === newAtt.dataUrl) return true
+            return a.dataUrl.length === newAtt.dataUrl.length && a.dataUrl.slice(-120) === newAtt.dataUrl.slice(-120)
+          })
+          if (!isDup && curAtts.length < 25) curAtts.push(newAtt)
+        }
+        recentItem.attachments = curAtts
+      }
+      recentItem.updated_at = new Date(Math.max(msgTsMs, new Date(recentItem.updated_at || recentItem.created_at).getTime())).toISOString()
+      merged++
+      latestItemForPush = recentItem
+      console.log(`✓ Pesan digabungkan ke konsulan [${recentItem.parsed_data?.nama_depan || 'Aktif'}] (${recentItem.attachments?.length || 0} lampiran)`)
+    } else {
+      inboxList.unshift(inboxItem)
+      added++
+      latestItemForPush = inboxItem
+      console.log(`✓ Konsulan baru [${inboxItem.parsed_data?.nama_depan || 'Pasien'}] ditambahkan ke inbox`)
+    }
+
+    if (msgId) {
+      existingIdsInInbox.add(msgId)
+      if (markMsgIdProcessed(msgId)) processedIdsChanged = true
+    }
+  }
+
+  if (configChanged) saveBotConfig()
+  if (processedIdsChanged) saveProcessedIds()
+
+  if (added > 0 || merged > 0) {
+    inboxList.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+    const trimmedList = inboxList.slice(0, 30)
+    try {
+      fs.writeFileSync(INBOX_JSON_PATH, JSON.stringify(trimmedList, null, 2), 'utf-8')
+      const distInbox = path.join(ROOT_DIR, 'dist', 'wa-inbox.json')
+      if (fs.existsSync(path.dirname(distInbox))) {
+        fs.writeFileSync(distInbox, JSON.stringify(trimmedList, null, 2), 'utf-8')
+      }
+    } catch (err) {
+      console.error('Gagal menulis inbox json:', err.message)
+    }
+
+    botState.lastSync = new Date().toISOString()
+    broadcastState()
+    syncInboxToFirestoreDebounced(trimmedList, 600)
+
+    if (notifyPush && latestItemForPush) {
+      triggerFcmNotificationDebounced(latestItemForPush, 300)
+    }
+  }
+
+  // Jika barusan melewati periode offline/putus koneksi atau menerima pemicu manual ('.' / 'sync'), tarik pesan terlewat sebelumnya
+  if (source === 'notify' || source === 'append' || source === 'update') {
+    const chosenAnchor = manualSyncAnchor || (needsGapBackfillAfterOpen ? latestAnchorForGap : null)
+    if (chosenAnchor?.key?.id) {
+      needsGapBackfillAfterOpen = false
+      triggerHistoryBackfill({
+        newestKey: chosenAnchor.key,
+        newestTsMs: chosenAnchor.tsMs,
+        count: 50,
+        reason: manualSyncAnchor ? 'group-trigger' : 'reconnect-gap',
+        force: true,
+      }).catch(() => {})
+    }
+  }
+
+  return { added, merged }
+}
+
 async function initBaileys({ forceVersionRefresh = false } = {}) {
   if (reconnectTimer) {
     clearTimeout(reconnectTimer)
@@ -520,9 +1002,12 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
     const currentSock = makeWASocket({
       auth: state,
       ...(version ? { version } : {}),
-      logger: pino({ level: 'silent' }),
+      logger: pino({ level: 'error' }),
       printQRInTerminal: false,
       browser: ['docto.id Clinical Gateway', 'Chrome', '1.0.0'],
+      syncFullHistory: false,
+      shouldSyncHistoryMessage: () => true,
+      getMessage: async (key) => msgCache.get(key?.id),
     })
     sock = currentSock
 
@@ -552,6 +1037,8 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
 
       if (connection === 'close') {
         isConnecting = false
+        lastDisconnectedAtMs = Date.now()
+        needsGapBackfillAfterOpen = true
         const statusCode = lastDisconnect?.error?.output?.statusCode
         const isLoggedOut = statusCode === DisconnectReason.loggedOut
         const shouldReconnect = !isLoggedOut && botState.active
@@ -603,6 +1090,10 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
         // Inisialisasi & sinkronisasi grup klinis resmi "Doctobot by Doctoid"
         try {
           const allGroups = await sock.groupFetchAllParticipating()
+          groupCache.clear()
+          for (const [id, meta] of Object.entries(allGroups)) {
+            groupCache.set(id, meta)
+          }
           console.log(`📋 Membaca total ${Object.keys(allGroups).length} grup WhatsApp yang diikuti dokter...`)
 
           let targetGroupId = null
@@ -658,6 +1149,15 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
             if (botConfig.brandedGroupId !== targetGroupId) {
               await setupDoctoGroupBranding(targetGroupId, currentSubject)
             }
+
+            // Jika bot belum punya patokan pesan atau sempat offline > 2 menit, siapkan backfill riwayat grup
+            const offlineGapMs = Math.max(
+              lastDisconnectedAtMs ? Date.now() - lastDisconnectedAtMs : 0,
+              botConfig.lastGroupSeenAtMs ? Date.now() - botConfig.lastGroupSeenAtMs : 0
+            )
+            if (!botConfig.lastGroupMsgKey?.id || !botConfig.lastGroupSeenAtMs || offlineGapMs > 2 * 60 * 1000) {
+              needsGapBackfillAfterOpen = true
+            }
           }
         } catch (err) {
           console.warn('Gagal membaca/mengatur grup klinis:', err.message)
@@ -665,305 +1165,62 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
       }
     })
 
-    // Listener Pesan Masuk (STRICT: EKSKLUSIF HANYA Grup Doctobot!)
+    const enqueueGroupMessages = (rawMessages, { source = 'live', notifyPush = true } = {}) => {
+      ingestQueueChain = ingestQueueChain
+        .then(() => ingestClinicalMessages(rawMessages, { currentSock, source, notifyPush }))
+        .catch((err) => console.error(`Ingest queue (${source}) error:`, err?.message || err))
+      return ingestQueueChain
+    }
+
+    // Listener Pesan Masuk Real-Time & Append Offline (STRICT: EKSKLUSIF HANYA Grup Doctobot!)
     currentSock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (sock !== currentSock) return
       if (!botState.active) return
       if (type !== 'notify' && type !== 'append') return
-
-      const myJid = currentSock.user?.id || ''
-      const myPhone = myJid.split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
-
-      for (const msg of messages) {
-        if (!msg.message) continue
-
-        const senderJid = msg.key.remoteJid || ''
-        // Abaikan status/story WA, siaran broadcast, channel newsletter, dan chat personal
-        if (
-          !senderJid ||
-          senderJid === 'status@broadcast' ||
-          senderJid.endsWith('@broadcast') ||
-          senderJid.endsWith('@newsletter') ||
-          senderJid.endsWith('@s.whatsapp.net') // Abaikan semua chat personal/diri sendiri!
-        ) {
-          continue
+      for (const m of messages || []) {
+        if (m?.key?.remoteJid === botConfig.clinicalGroupId) {
+          console.log(`📨 [UPSERT:${type}] id=${m.key.id} fromMe=${Boolean(m.key.fromMe)} hasMessage=${Boolean(m.message)} stub=${m.messageStubType || '-'} ${m.messageStubParameters?.[0] ? `param=${m.messageStubParameters[0]}` : ''}`)
         }
-
-        // STRICT FILTERING: HANYA terima jika berasal dari grup klinis resmi yang terdaftar!
-        // Grup manajemen Doctoid, koordinasi tim dev, bisnis, atau grup lain apapun 100% DIABAIKAN!
-        if (!botConfig.clinicalGroupId || senderJid !== botConfig.clinicalGroupId) {
-          continue
-        }
-
-        const participantJid = msg.key.participant || msg.participant || ''
-        const participantPhone = participantJid.split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
-        const remotePhone = senderJid.split(':')[0].split('@')[0].replace(/[^0-9]/g, '')
-
-        const groupName = botConfig.clinicalGroupName || 'Doctobot by Doctoid'
-        const senderName = `${groupName}${msg.pushName ? ` (${msg.pushName})` : ''}`
-        console.log(`\n📥 Menerima konsulan baru via [${senderName}]!`)
-
-        const m = msg.message
-        const unwrap =
-          m?.ephemeralMessage?.message ||
-          m?.viewOnceMessage?.message ||
-          m?.viewOnceMessageV2?.message ||
-          m?.documentWithCaptionMessage?.message ||
-          m
-
-        let textContent =
-          unwrap?.conversation ||
-          unwrap?.extendedTextMessage?.text ||
-          unwrap?.imageMessage?.caption ||
-          unwrap?.videoMessage?.caption ||
-          unwrap?.documentMessage?.caption ||
-          ''
-
-        const isImage = !!unwrap?.imageMessage
-        const isVideo = !!unwrap?.videoMessage
-        const isAudio = !!unwrap?.audioMessage
-        const isDoc = !!unwrap?.documentMessage
-
-        let mediaDataUrl = ''
-        let mediaUrl = ''
-        let mediaType = ''
-        let mediaName = 'lampiran'
-
-        try {
-          if (isImage || isVideo || isAudio || isDoc) {
-            const buffer = await downloadMediaMessage(msg, 'buffer', {})
-            const b64 = buffer.toString('base64')
-
-            if (isImage) {
-              const fileId = `${Date.now()}_${Math.random().toString(36).substring(7)}`
-              const fileName = `Foto_${fileId}.webp`
-              mediaName = fileName
-              mediaType = 'image/webp'
-
-              const mediaDir = path.join(PUBLIC_DIR, 'media')
-              if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true })
-              const filePath = path.join(mediaDir, fileName)
-
-              try {
-                // Simpan berkas WebP Full-HD di server (1600px q82) - sangat jernih setara original WhatsApp!
-                const highResWebp = await sharp(buffer)
-                  .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-                  .webp({ quality: 82 })
-                  .toBuffer()
-
-                fs.writeFileSync(filePath, highResWebp)
-                mediaUrl = `http://35.255.95.161:3001/media/${fileName}`
-                console.log(`✓ Foto Full-HD WebP berhasil disimpan ke disk server: ${fileName} (${(highResWebp.length/1024).toFixed(0)} KB)`)
-
-                // Buat dataUrl WebP yang tajam (1080px q72) untuk antrean konsulan
-                const previewWebp = await sharp(highResWebp)
-                  .resize(1080, 1080, { fit: 'inside', withoutEnlargement: true })
-                  .webp({ quality: 72 })
-                  .toBuffer()
-                mediaDataUrl = `data:image/webp;base64,${previewWebp.toString('base64')}`
-              } catch (e) {
-                console.warn('Kompresi webp gagal, fallback ke jpeg:', e.message)
-                mediaType = 'image/jpeg'
-                mediaDataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
-              }
-            } else if (isVideo) {
-              mediaType = unwrap.videoMessage.mimetype || 'video/mp4'
-              const vFile = `video_${Date.now()}.mp4`
-              mediaName = 'Video_Pemeriksaan.mp4'
-              const mediaDir = path.join(PUBLIC_DIR, 'media')
-              if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true })
-              try {
-                fs.writeFileSync(path.join(mediaDir, vFile), buffer)
-                console.log(`✓ Video berhasil disimpan ke disk server: ${vFile} (${(buffer.length/1024/1024).toFixed(1)} MB)`)
-                mediaUrl = `http://35.255.95.161:3001/media/${vFile}`
-              } catch (err) {
-                console.error('Gagal menulis berkas video ke disk:', err.message)
-              }
-              mediaDataUrl = ''
-            } else if (isAudio) {
-              mediaType = unwrap.audioMessage.mimetype || 'audio/ogg'
-              mediaName = 'Voice_Note.opus'
-              mediaDataUrl = `data:${mediaType};base64,${buffer.toString('base64')}`
-            } else if (isDoc) {
-              mediaType = unwrap.documentMessage.mimetype || 'application/pdf'
-              mediaName = unwrap.documentMessage.fileName || 'Dokumen_Lab.pdf'
-              mediaDataUrl = `data:${mediaType};base64,${buffer.toString('base64')}`
-            }
-          }
-        } catch (e) {
-          console.error('Gagal mengunduh berkas:', e.message)
-        }
-
-        // Deteksi apakah pengirim pesan adalah dokter sendiri
-        const isFromDoctor = Boolean(msg.key.fromMe || (participantPhone && participantPhone === myPhone))
-
-        // Ekstraksi otomatis identitas pasien klinis secara cerdas
-        const parsedInfo = extractWaPatientInfo(textContent)
-        const extractedName = parsedInfo.nama_depan
-
-        // Cek apakah pesan ini membawa identitas pasien baru (awalan konsulan baru)
-        const hasNewPatientHeader = Boolean(
-          (extractedName && (parsedInfo.usia || parsedInfo.jaminan || parsedInfo.no_rm || /(?:tn|ny|an|by|sdr|sdri)\./i.test(parsedInfo.title))) ||
-          /(?:mohon izin konsul|izin konsul|konsul pasien|pasien baru|identitas pasien)\b/i.test(textContent) ||
-          /(?:subjektif|keluhan utama|rps)\s*[:\.]/i.test(textContent)
-        )
-
-        const parsedData = {
-          title: parsedInfo.title || '',
-          nama_depan: extractedName,
-          no_rm: parsedInfo.no_rm || '',
-          usia: parsedInfo.usia || '',
-          jaminan: parsedInfo.jaminan || '',
-        }
-
-        const inboxItem = {
-          id: Date.now(),
-          source: 'whatsapp',
-          sender_name: senderName,
-          sender_phone: participantPhone || myPhone || remotePhone,
-          raw_text: textContent,
-          parsed_data: parsedData,
-          attachments: (mediaDataUrl || mediaUrl)
-            ? [
-                {
-                  id: Math.random().toString(36).substring(7),
-                  name: mediaName,
-                  type: mediaType,
-                  dataUrl: mediaDataUrl,
-                  url: mediaUrl,
-                  kategori: isVideo ? 'pemfis' : 'penunjang',
-                },
-              ]
-            : [],
-          status: 'pending',
-          created_at: new Date().toISOString(),
-        }
-
-        // Tulis ke wa-inbox.json untuk diambil oleh frontend docto.id
-        try {
-          let inboxList = []
-          if (fs.existsSync(INBOX_JSON_PATH)) {
-            inboxList = JSON.parse(fs.readFileSync(INBOX_JSON_PATH, 'utf-8'))
-          }
-
-          // CLUSTERING PINTAR GRUP KLINIS:
-          // Gabungkan jika ada balasan dokter (advis/terapi), foto lanjutan, atau chat lanjutan dalam 20 menit terakhir
-          const now = Date.now()
-          const recentItem = inboxList.find((it) => {
-            if (it.status !== 'pending') return false
-            const diffMs = now - new Date(it.created_at).getTime()
-            if (diffMs > 20 * 60 * 1000) return false // Jendela 20 menit agar dokter leluasa membaca & membalas
-
-            // A. JIKA PESAN BARU MEMBAWA IDENTITAS PASIEN LENGKAP:
-            if (hasNewPatientHeader && extractedName) {
-              // Jika item aktif sebelumnya belum memiliki nama pasien & teksnya minim (misal foto dikirim duluan):
-              if (!it.parsed_data?.nama_depan && (!it.raw_text || it.raw_text.length < 50 || /foto|rontgen|thorax|ct|ekg|lab/i.test(it.raw_text))) {
-                return true // Isi item tersebut dengan identitas pasien ini
-              }
-              // Jika item aktif membawa nama pasien yang sama:
-              if (it.parsed_data?.nama_depan) {
-                const normNew = extractedName.toLowerCase().replace(/[^a-z]/g, '')
-                const normOld = it.parsed_data.nama_depan.toLowerCase().replace(/[^a-z]/g, '')
-                if (normNew === normOld) {
-                  return true // Pasien yang sama persis
-                }
-              }
-              // Jika nama berbeda dan jelas pasien baru: JANGAN DIGABUNG! Wajib jadi pasien baru terpisah!
-              return false
-            }
-
-            // B. JIKA PESAN TANPA IDENTITAS PASIEN BARU:
-            // 1. Pesan balasan dokter (advis / terapi): SELALU gabungkan ke konsulan aktif terakhir
-            if (isFromDoctor) return true
-
-            // 2. Kiriman foto / media lanjutan (lampiran lab, EKG, rontgen): SELALU gabungkan
-            if (mediaDataUrl || mediaUrl) return true
-
-            // 3. Chat teks lanjutan singkat dalam grup/pengirim yang sama
-            return true
-          })
-
-          if (recentItem) {
-            if (!recentItem.raw_text && inboxItem.raw_text) {
-              recentItem.raw_text = inboxItem.raw_text
-              if (inboxItem.parsed_data?.nama_depan) recentItem.parsed_data = inboxItem.parsed_data
-            } else if (inboxItem.raw_text) {
-              // Tambahkan teks baru (advis dokter atau chat lanjutan) dengan pemisah baris rapi
-              const isAdvis = isFromDoctor || /^\s*(?:[•\-+]|\d+\.|\b(?:a|p|ptx|pdx|tx|dx|terapi|instruksi|advis)\b\s*[:\.\-=])/i.test(inboxItem.raw_text.trim())
-              if (isAdvis && !recentItem.raw_text.includes('*Jawaban / Advis Dokter:*')) {
-                recentItem.raw_text += '\n\n---\n*Jawaban / Advis Dokter:*\n' + inboxItem.raw_text
-              } else {
-                recentItem.raw_text += '\n\n' + inboxItem.raw_text
-              }
-
-              // Jika item sebelumnya belum punya nama/usia/no_rm atau membawa nama keliru, update
-              if (!recentItem.parsed_data) recentItem.parsed_data = {}
-              if (inboxItem.parsed_data?.title && !recentItem.parsed_data.title) {
-                recentItem.parsed_data.title = inboxItem.parsed_data.title
-              }
-              if (
-                inboxItem.parsed_data?.nama_depan &&
-                (!recentItem.parsed_data.nama_depan || /atas nama|igd/i.test(recentItem.parsed_data.nama_depan))
-              ) {
-                recentItem.parsed_data.nama_depan = inboxItem.parsed_data.nama_depan
-              }
-              if (inboxItem.parsed_data?.usia && !recentItem.parsed_data.usia) {
-                recentItem.parsed_data.usia = inboxItem.parsed_data.usia
-              }
-              if (inboxItem.parsed_data?.no_rm && !recentItem.parsed_data.no_rm) {
-                recentItem.parsed_data.no_rm = inboxItem.parsed_data.no_rm
-              }
-              if (inboxItem.parsed_data?.jaminan && !recentItem.parsed_data.jaminan) {
-                recentItem.parsed_data.jaminan = inboxItem.parsed_data.jaminan
-              }
-            }
-            if (inboxItem.attachments && inboxItem.attachments.length > 0) {
-              const curAtts = recentItem.attachments || []
-              for (const newAtt of inboxItem.attachments) {
-                const isDup = curAtts.some((a) => {
-                  if (a.id && newAtt.id && a.id === newAtt.id) return true
-                  if (a.url && newAtt.url && a.url === newAtt.url) return true
-                  if (a.name && newAtt.name && a.name === newAtt.name) return true
-                  if (!a.dataUrl || !newAtt.dataUrl) return false
-                  if (a.dataUrl === newAtt.dataUrl) return true
-                  return a.dataUrl.length === newAtt.dataUrl.length && a.dataUrl.slice(-120) === newAtt.dataUrl.slice(-120)
-                })
-                if (!isDup && curAtts.length < 25) {
-                  curAtts.push(newAtt)
-                }
-              }
-              recentItem.attachments = curAtts
-            }
-            recentItem.updated_at = new Date().toISOString()
-            console.log(`✓ Pesan/lampiran/advis berhasil digabungkan ke konsulan pasien [${recentItem.parsed_data?.nama_depan || 'Aktif'}]! Total lampiran: ${recentItem.attachments.length}`)
-          } else {
-            inboxList.unshift(inboxItem)
-            console.log(`✓ Konsulan WhatsApp baru [${inboxItem.parsed_data?.nama_depan || 'Pasien'}] berhasil dicatat ke antrean inbox!`)
-          }
-
-          const trimmedList = inboxList.slice(0, 15)
-          fs.writeFileSync(INBOX_JSON_PATH, JSON.stringify(trimmedList, null, 2), 'utf-8')
-          const distInbox = path.join(ROOT_DIR, 'dist', 'wa-inbox.json')
-          try {
-            if (fs.existsSync(path.dirname(distInbox))) {
-              fs.writeFileSync(distInbox, JSON.stringify(trimmedList, null, 2), 'utf-8')
-            }
-          } catch {}
-          botState.lastSync = new Date().toISOString()
-          broadcastState()
-
-          // Sinkronisasi otomatis ke Cloud Firestore (debounced agar album multi-foto tidak putus/balapan)
-          syncInboxToFirestoreDebounced(trimmedList, 600)
-
-          // Picu FCM Push Notification Real-time ke HP Dokter (Status Bar & Lockscreen)
-          triggerFcmNotificationDebounced(recentItem || inboxItem, 300)
-        } catch (err) {
-          console.error('Gagal menulis inbox json:', err.message)
-        }
-
-        // Mode Pasif Total: TIDAK PERNAH mengirim pesan balasan ke WhatsApp pengirim.
-        // docto.id hanya mencatat konsulan secara diam-diam (silent listener) di aplikasi dokter.
       }
+      await enqueueGroupMessages(messages, { source: type, notifyPush: type === 'notify' })
+    })
+
+    // Diagnostik metadata-only: pastikan stanza grup Doctobot benar-benar sampai ke socket (tanpa isi pesan)
+    try {
+      currentSock.ws.on('CB:message', (node) => {
+        const a = node?.attrs || {}
+        if (a.from && a.from === botConfig.clinicalGroupId) {
+          const encTypes = (Array.isArray(node.content) ? node.content : [])
+            .filter((c) => c?.tag === 'enc')
+            .map((c) => c.attrs?.type)
+            .join(',')
+          console.log(`🛰️ [RAW] Stanza grup Doctobot diterima id=${a.id} participant=${a.participant || '-'} type=${a.type || '-'} enc=${encTypes || '-'}`)
+        }
+      })
+    } catch {}
+
+    // Listener Retry / Decryption Update (saat Baileys berhasil membuka enkripsi setelah retry)
+    currentSock.ev.on('messages.update', async (updates) => {
+      if (sock !== currentSock || !botState.active) return
+      const resolved = []
+      for (const u of updates || []) {
+        if (u?.key?.remoteJid === botConfig.clinicalGroupId && u?.update?.message) {
+          resolved.push({ key: u.key, message: u.update.message, messageTimestamp: u.update.messageTimestamp || Math.floor(Date.now() / 1000) })
+        }
+      }
+      if (resolved.length > 0) {
+        await enqueueGroupMessages(resolved, { source: 'update', notifyPush: true })
+      }
+    })
+
+    // Listener History Sync (RECENT / INITIAL_BOOTSTRAP / ON_DEMAND dari fetchMessageHistory)
+    currentSock.ev.on('messaging-history.set', async ({ messages, isLatest, syncType }) => {
+      if (sock !== currentSock || !botState.active || !botConfig.clinicalGroupId) return
+      const totalMsgs = Array.isArray(messages) ? messages.length : 0
+      const groupMsgs = (messages || []).filter((m) => m?.key?.remoteJid === botConfig.clinicalGroupId)
+      console.log(`📚 [HISTORY] syncType=${syncType ?? 'unknown'} total=${totalMsgs} doctobot=${groupMsgs.length} isLatest=${isLatest}`)
+      if (groupMsgs.length === 0) return
+      await enqueueGroupMessages(groupMsgs, { source: 'history', notifyPush: false })
     })
   } catch (err) {
     isConnecting = false
@@ -1739,8 +1996,21 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (all || url.pathname === '/api/inbox/clear') {
+          for (const it of inboxList) {
+            for (const idItem of it.wa_msg_ids || []) markMsgIdProcessed(idItem)
+            if (it.wa_msg_id) markMsgIdProcessed(it.wa_msg_id)
+          }
+          saveProcessedIds()
           inboxList = []
         } else if (id) {
+          const removedItems = inboxList.filter(
+            (it) => String(it.id) === String(id) || it.created_at === String(id)
+          )
+          for (const it of removedItems) {
+            for (const idItem of it.wa_msg_ids || []) markMsgIdProcessed(idItem)
+            if (it.wa_msg_id) markMsgIdProcessed(it.wa_msg_id)
+          }
+          if (removedItems.length > 0) saveProcessedIds()
           inboxList = inboxList.filter(
             (it) => String(it.id) !== String(id) && it.created_at !== String(id)
           )
@@ -2027,6 +2297,26 @@ const server = http.createServer(async (req, res) => {
     return
   }
 
+  // POST /api/sync-history (Tarik manual riwayat grup Doctobot yang terlewat)
+  if (req.method === 'POST' && url.pathname === '/api/sync-history') {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}')
+        const count = Math.min(100, Math.max(10, Number(payload.count) || 50))
+        const force = payload.force !== false
+        const result = await triggerHistoryBackfill({ count, reason: 'manual-api', force })
+        res.writeHead(result.ok ? 200 : 400, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(result))
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ ok: false, error: err.message }))
+      }
+    })
+    return
+  }
+
   // GET / atau /connect — Halaman fallback ringkas dari HP untuk menyambungkan ulang Doctobot
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/connect')) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -2078,6 +2368,8 @@ const server = http.createServer(async (req, res) => {
         </div>
       </div>
       <div id="connBox" style="display:none">
+        <button id="btnSyncHist" onclick="syncHistory()">Tarik Riwayat Grup (50 Pesan Terakhir)</button>
+        <div id="histMsg" style="font-size:15px;color:#475569;margin-top:8px"></div>
         <button class="sec" onclick="disconnectBot()">Putuskan Tautan WhatsApp</button>
       </div>
     </div>
@@ -2131,6 +2423,22 @@ const server = http.createServer(async (req, res) => {
     function copyCode() {
       if (!lastCode) return;
       navigator.clipboard?.writeText(lastCode);
+    }
+    async function syncHistory() {
+      const btn = document.getElementById('btnSyncHist');
+      const msg = document.getElementById('histMsg');
+      btn.disabled = true; btn.textContent = 'Menarik riwayat...';
+      try {
+        const r = await fetch('/api/sync-history', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ count: 50 }) });
+        const d = await r.json();
+        msg.textContent = d.ok
+          ? 'Permintaan tarik riwayat dikirim ke HP utama. Tunggu beberapa detik lalu cek Inbox.'
+          : (d.error || 'Belum bisa menarik riwayat.');
+      } catch {
+        msg.textContent = 'Gagal menghubungi gateway.';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Tarik Riwayat Grup (50 Pesan Terakhir)';
+      }
     }
     async function disconnectBot() {
       if (!confirm('Putuskan sesi WhatsApp dan buat tautan baru?')) return;
@@ -2311,6 +2619,14 @@ async function pollBotCommandsFromFirestore() {
         } else {
           cmdStatus = 'error'
           cmdMessage = 'WhatsApp belum terhubung.'
+        }
+      } else if (action === 'sync_history') {
+        const r = await triggerHistoryBackfill({ count: 50, reason: 'firestore-cmd', force: true })
+        if (!r.ok) {
+          cmdStatus = 'error'
+          cmdMessage = r.error || 'Gagal menarik riwayat grup.'
+        } else {
+          cmdMessage = 'Permintaan tarik riwayat grup dikirim ke WhatsApp.'
         }
       }
     } catch (err) {

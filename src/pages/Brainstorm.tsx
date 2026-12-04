@@ -50,6 +50,7 @@ import {
   markInboxItemImported,
   dismissAllInboxItems,
   syncWaInboxToDexie,
+  requestBotHistorySync,
 } from '../utils/waInboxSync'
 import { splitTitleAndName, cleanNamaDepan, isValidPatientName } from '../utils/patientName'
 import { convertToWebP } from '../utils/mediaCompress'
@@ -295,11 +296,20 @@ export default function Brainstorm() {
   const [isSyncingInbox, setIsSyncingInbox] = useState(false)
   const importingInboxIdRef = useRef<string | number | null>(null)
 
-  const handleManualSyncInbox = async () => {
+  const handleManualSyncInbox = async (triggerBackfill = false, isExplicitClick = false) => {
     if (isSyncingInbox || importingInboxId) return
     setIsSyncingInbox(true)
     try {
       await syncWaInboxToDexie()
+      if (triggerBackfill) {
+        const backfillRes = await requestBotHistorySync(isExplicitClick)
+        if (backfillRes?.ok && backfillRes.requested) {
+          await new Promise((r) => setTimeout(r, 1800))
+          await syncWaInboxToDexie()
+        } else if (backfillRes?.needsSeedMessage && isExplicitClick) {
+          notify('Kirim titik (.) atau 1 pesan ke grup Doctobot di WhatsApp untuk menarik antrean lama.')
+        }
+      }
     } finally {
       setTimeout(() => setIsSyncingInbox(false), 500)
     }
@@ -308,7 +318,7 @@ export default function Brainstorm() {
   // Segarkan antrean dari cloud saat modal inbox dibuka
   useEffect(() => {
     if (showInboxModal) {
-      handleManualSyncInbox()
+      handleManualSyncInbox(pendingInboxItems.length === 0, false)
     }
   }, [showInboxModal])
   const showInboxModalRef = useRef(showInboxModal)
@@ -3298,7 +3308,7 @@ export default function Brainstorm() {
                 <button
                   type="button"
                   disabled={Boolean(importingInboxId) || isSyncingInbox}
-                  onClick={handleManualSyncInbox}
+                  onClick={() => handleManualSyncInbox(true, true)}
                   title="Segarkan antrean konsul"
                   aria-label="Segarkan antrean konsul"
                   className={`rounded-full p-1.5 text-slate-400 transition-all ${
