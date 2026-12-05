@@ -2,11 +2,11 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  ArrowLeft, Pill, HeartPulse, ClipboardCopy, X, Send,
-  Loader2, LogOut, RotateCcw, RotateCw, Check, History, Activity, ShieldCheck, Stethoscope,
+  ArrowLeft, ClipboardCopy, X, Send,
+  Loader2, LogOut, RotateCcw, RotateCw, Check, History, Stethoscope,
   Mic, Eye, EyeOff, Pencil, Trash2, Plus, CheckSquare, Square,
   FlaskConical, Image as ImageIcon, Upload, AlertTriangle, ArrowLeftRight,
-  FileText, Volume2, Play, ListChecks, MessageSquare
+  FileText, Volume2, Play, MessageSquare
 } from 'lucide-react'
 import {
   db,
@@ -315,37 +315,37 @@ function TerapiRow({
 
         <div className="min-w-0 flex-1">
           {isDiagnostic ? (
-            <p className="text-xs leading-snug flex items-center gap-1.5 flex-wrap">
+            <div className="text-base leading-snug">
               <span className={`font-bold ${isStopped ? 'line-through text-ink-muted/70' : 'text-ink'}`}>
                 {item.nama_item}
               </span>
               {hasPenunjangResult ? (
-                <span className="text-emerald-700 font-semibold text-xs bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 flex items-center gap-0.5">
-                  Ada Hasil ✓
+                <span className="ml-2 inline-block text-emerald-700 font-semibold text-base bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
+                  Ada Hasil
                 </span>
               ) : resultText ? (
                 <span className="text-primary font-medium ml-1">: {resultText}</span>
               ) : item.dosis_keterangan ? (
-                <span className="text-ink-muted ml-1 font-normal">({item.dosis_keterangan})</span>
+                <span className="text-ink-muted ml-1.5 font-normal">({item.dosis_keterangan})</span>
               ) : (
-                <span className="text-amber-600/90 font-medium ml-1 text-xs">(Menunggu hasil)</span>
+                <p className="text-amber-700 font-medium text-base">Menunggu hasil</p>
               )}
-            </p>
+            </div>
           ) : isStopped ? (
-            <p className="text-xs text-ink-muted/70 leading-snug">
+            <p className="text-base text-ink-muted/70 leading-snug">
               <del className="text-slate-400 font-medium">
                 {item.nama_item} {item.dosis_keterangan}
               </del>{' '}
-              <span className="caption text-xs text-rose-500 font-semibold ml-1">
+              <span className="text-base text-rose-500 font-semibold ml-1">
                 (stop {formatDate(item.tgl_stop)})
               </span>
             </p>
           ) : (
-            <p className="text-xs text-ink leading-snug">
+            <p className="text-base text-ink leading-snug">
               <b className="font-semibold text-ink">{item.nama_item}</b>{' '}
               <span className="text-ink-muted font-normal">{item.dosis_keterangan}</span>
               {item.icd9 && (
-                <span className="ml-1.5 font-mono caption font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded text-xs">
+                <span className="ml-1.5 font-mono font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded text-base">
                   ICD-9: {item.icd9}
                 </span>
               )}
@@ -357,8 +357,8 @@ function TerapiRow({
       <div className="flex items-center gap-1 shrink-0">
         {getTerapiTrackingBadge(item, noteDate)}
         {baru && (
-          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2 py-0.5 text-xs font-semibold">
-            + Baru
+          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2 py-0.5 text-base font-semibold whitespace-nowrap">
+            Baru
           </span>
         )}
 
@@ -1447,14 +1447,14 @@ export default function PatientProfile() {
   return (
     <main className="space-y-5 p-5 pb-32">
       {/* Header Pasien Hero */}
-      <div className="glass-blue-hero rounded-3xl p-6 text-white shadow-xl">
-        <div className="mb-4 flex items-center justify-between gap-2">
+      <div className="glass-blue-hero rounded-3xl p-5 text-white shadow-xl space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 active:scale-95 transition-colors cursor-pointer"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-white/15 px-3.5 text-base font-semibold text-white hover:bg-white/25 active:scale-95 transition-colors cursor-pointer"
           >
-            <ArrowLeft size={15} /> Kembali
+            <ArrowLeft size={16} /> Kembali
           </button>
           <div className="flex items-center gap-2">
             <button
@@ -1462,7 +1462,7 @@ export default function PatientProfile() {
               onClick={handleToggleMask}
               aria-label={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
               title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-colors"
+              className="flex size-10 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
             >
               {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
@@ -1471,220 +1471,141 @@ export default function PatientProfile() {
               onClick={openEditPatientModal}
               aria-label="Edit Data Pasien"
               title="Edit Data Pasien"
-              className="flex size-8 cursor-pointer items-center justify-center rounded-xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-colors"
+              className="flex size-10 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
             >
-              <Pencil size={15} />
+              <Pencil size={16} />
             </button>
           </div>
         </div>
 
-        <div className="flex items-start gap-4">
-          <div
-            className="flex size-14 shrink-0 items-center justify-center rounded-3xl font-semibold text-xl text-white shadow-sm ring-4 ring-white/20"
-            style={{ backgroundColor: ward?.kode_warna || '#1D4ED8' }}
-          >
-            {patient.nama_depan?.[0]?.toUpperCase() || (patient as any).inisial?.[0]?.toUpperCase() || 'P'}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <h1 className="h1 text-2xl font-semibold text-white flex flex-wrap items-center gap-2">
-              {patient.title && <span>{patient.title}</span>}
+        {/* Identitas Inti */}
+        <div>
+          <h1 className="h1 text-2xl font-semibold text-white flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span>
+              {patient.title ? `${patient.title} ` : ''}
               <Masked value={cleanNamaDepan(patient.nama_depan || (patient as any).inisial, patient.title)} type="name" className="text-white" />
-              {cleanUsia && <span className="text-base font-medium text-white/80 tabular-nums">({cleanUsia} th)</span>}
-            </h1>
+            </span>
+            {cleanUsia && (
+              <span className="text-base font-medium text-white/80 tabular-nums">({cleanUsia} th)</span>
+            )}
+          </h1>
 
-            <p className="caption text-xs font-semibold text-white/85 mt-0.5 tabular-nums">
+          {patient.no_rm?.trim() && (
+            <p className="text-base font-medium text-white/85 mt-0.5 tabular-nums">
               No. RM: <Masked value={patient.no_rm} type="rm" />
             </p>
-          </div>
+          )}
         </div>
 
-        <div className="mt-4 pt-3 border-t border-white/15 flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="caption font-semibold text-white/75">Diagnosis Utama</p>
-            <p className="text-sm font-bold text-white mt-0.5 leading-snug">{patient.diagnosis_utama}</p>
-          </div>
-          <button
-            type="button"
-            onClick={openEditPatientModal}
-            className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-            title="Edit diagnosis & data pasien"
-          >
-            <Pencil size={14} />
-          </button>
+        {/* Diagnosis Utama */}
+        <div className="pt-3 border-t border-white/15">
+          <p className="text-base font-medium text-white/75">Diagnosis Utama</p>
+          <p className="text-lg font-bold text-white mt-0.5 leading-snug">{patient.diagnosis_utama || '—'}</p>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5 items-center">
-          {/* Status Rawat Inap */}
-          {patient.status_rawat === 'aktif' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-emerald-500/25 text-emerald-100 border border-emerald-400/30 shadow-2xs backdrop-blur-xs">
-              Rawat Inap
-            </span>
-          ) : patient.keterangan_krs === 'Meninggal' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-rose-500/80 text-white border border-rose-400/50 shadow-xs">
-              MD
-            </span>
-          ) : patient.keterangan_krs === 'APS' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-amber-500/80 text-white border border-amber-400/50 shadow-xs">
-              APS
-            </span>
-          ) : patient.keterangan_krs === 'Alih Rawat' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-indigo-500/80 text-white border border-indigo-400/50 shadow-xs">
-              Alih Rawat {patient.detail_krs ? `→ ${patient.detail_krs}` : ''}
-            </span>
-          ) : patient.keterangan_krs === 'Rujuk' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-sky-500/80 text-white border border-sky-400/50 shadow-xs">
-              Rujuk {patient.detail_krs ? `→ ${patient.detail_krs}` : ''}
-            </span>
-          ) : patient.keterangan_krs === 'Lepas Rawat' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-semibold bg-emerald-600/90 text-white border border-emerald-400/50">
-              Lepas Rawat
-            </span>
-          ) : (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-white/20 text-white border border-white/25">
-              KRS
-            </span>
-          )}
-
-          {/* Hari Perawatan */}
-          {patient.status_rawat === 'aktif' ? (
-            <span className="rounded-full bg-white/15 text-white/95 border border-white/20 px-3 py-1 text-xs font-bold backdrop-blur-xs">
-              Perawatan P-{hariKe(patient.tgl_mrs)} ({formatDate(patient.tgl_mrs)})
-            </span>
-          ) : (
-            <span className="rounded-full bg-white/15 text-slate-200 border border-white/20 px-3 py-1 text-xs font-semibold">
-              {patient.tgl_krs ? `${patient.keterangan_krs === 'Meninggal' ? 'MD' : patient.keterangan_krs === 'APS' ? 'APS' : patient.keterangan_krs === 'Alih Rawat' ? 'Alih Rawat' : patient.keterangan_krs === 'Rujuk' ? 'Rujuk' : patient.keterangan_krs === 'Lepas Rawat' ? 'Lepas Rawat' : 'KRS'} ${formatDate(patient.tgl_krs)}` : 'Sudah Keluar'}
-              {patient.tgl_krs && patient.tgl_mrs ? ` · ${Math.max(1, Math.floor((new Date(patient.tgl_krs).getTime() - new Date(patient.tgl_mrs).getTime()) / 86400000) + 1)} hari rawat` : ''}
-            </span>
-          )}
-
-          {/* Jaminan */}
-          <span className="rounded-full bg-white/15 text-white/95 border border-white/20 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-            {patient.jaminan}
-          </span>
-
-          {/* Rumah Sakit & Ruangan */}
-          <span className="rounded-full bg-white/15 text-white/95 border border-white/20 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-            {hospital?.nama} · {ward?.nama}
-          </span>
-
-          {/* Peran & Leader */}
-          {patient.status_rawat === 'aktif' && (
-            patient.peran_rawat === 'Raber' || (patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' && patient.peran_rawat !== 'Konsul') ? (
-              <div className="flex items-center gap-1">
-                <span className="rounded-full bg-indigo-500/40 text-white border border-indigo-400/40 px-3 py-1 text-xs font-bold backdrop-blur-xs">
-                  Raber · {patient.dpjp_utama}
-                </span>
-                <button
-                  type="button"
-                  onClick={openAlihLeaderModal}
-                  className="flex items-center gap-1 text-xs font-semibold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
-                  title="Alih DPJP Utama"
-                >
-                  <ArrowLeftRight size={12} /> Alih Leader
-                </button>
-              </div>
-            ) : patient.peran_rawat === 'Konsul' ? (
-              <div className="flex items-center gap-1">
-                <span className="rounded-full bg-sky-500/40 text-white border border-sky-400/40 px-3 py-1 text-xs font-bold backdrop-blur-xs">
-                  {patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' ? `${patient.dpjp_utama} (Konsul)` : 'Konsul'}
-                </span>
-                <button
-                  type="button"
-                  onClick={openAlihLeaderModal}
-                  className="flex items-center gap-1 text-xs font-semibold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
-                  title="Alih DPJP Utama"
-                >
-                  <ArrowLeftRight size={12} /> Alih Leader
-                </button>
-              </div>
+        {/* Status Rawat & Metadata Ringkas */}
+        <div className="pt-2 border-t border-white/15 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {patient.status_rawat === 'aktif' ? (
+              <span className="rounded-full px-3 py-0.5 text-base font-semibold bg-emerald-500/25 text-emerald-100 border border-emerald-400/30 tabular-nums">
+                Rawat Inap · P-{hariKe(patient.tgl_mrs)} ({formatDate(patient.tgl_mrs)})
+              </span>
             ) : (
-              <div className="flex items-center gap-1">
-                <span className="rounded-full bg-white/15 text-white/95 border border-white/20 px-3 py-1 text-xs font-bold backdrop-blur-xs">
-                  Leader (Neuro)
-                </span>
-                {patient.tim_raber && patient.tim_raber.length > 0 && (
-                  <span className="rounded-full bg-white/15 border border-white/20 px-2.5 py-0.5 text-xs font-semibold text-white/90">
-                    Raber: {patient.tim_raber.join(', ')}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={openAlihLeaderModal}
-                  className="flex items-center gap-1 text-xs font-semibold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
-                  title="Alih DPJP Utama"
-                >
-                  <ArrowLeftRight size={12} /> Alih Leader
-                </button>
-              </div>
-            )
-          )}
+              <span
+                className={`rounded-full px-3 py-0.5 text-base font-semibold border tabular-nums ${
+                  patient.keterangan_krs === 'Meninggal'
+                    ? 'bg-rose-500/80 text-white border-rose-400/50'
+                    : patient.keterangan_krs === 'APS'
+                    ? 'bg-amber-500/80 text-white border-amber-400/50'
+                    : patient.keterangan_krs === 'Lepas Rawat' || !patient.keterangan_krs || patient.keterangan_krs === 'Izin Dokter'
+                    ? 'bg-emerald-500/25 text-emerald-100 border-emerald-400/30'
+                    : 'bg-white/20 text-white border-white/25'
+                }`}
+              >
+                {patient.keterangan_krs === 'Meninggal'
+                  ? 'MD'
+                  : patient.keterangan_krs === 'APS'
+                  ? 'APS'
+                  : patient.keterangan_krs === 'Alih Rawat'
+                  ? `Alih Rawat${patient.detail_krs ? ` → ${patient.detail_krs}` : ''}`
+                  : patient.keterangan_krs === 'Rujuk'
+                  ? `Rujuk${patient.detail_krs ? ` → ${patient.detail_krs}` : ''}`
+                  : patient.keterangan_krs === 'Lepas Rawat'
+                  ? 'Lepas Rawat'
+                  : 'KRS'}
+                {patient.tgl_krs ? ` · ${formatDate(patient.tgl_krs)}` : ''}
+                {patient.tgl_krs && patient.tgl_mrs
+                  ? ` (${Math.max(1, Math.floor((new Date(patient.tgl_krs).getTime() - new Date(patient.tgl_mrs).getTime()) / 86400000) + 1)} hr)`
+                  : ''}
+              </span>
+            )}
 
-          {patient.tgl_onset && (
-            <span className="rounded-full bg-white/15 text-white/95 border border-white/20 px-3 py-1 text-xs font-semibold backdrop-blur-xs">
-              Onset OH-{hariKe(patient.tgl_onset)} ({formatDate(patient.tgl_onset)})
-            </span>
-          )}
+            {patient.tgl_onset && (
+              <span className="text-base font-medium text-white/85 tabular-nums">
+                Onset OH-{hariKe(patient.tgl_onset)} ({formatDate(patient.tgl_onset)})
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-base text-white/85">
+            <p className="leading-snug">
+              {[
+                patient.jaminan,
+                [hospital?.nama, ward?.nama].filter(Boolean).join(' · '),
+                patient.status_rawat === 'aktif'
+                  ? patient.peran_rawat === 'Raber' || (patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' && patient.peran_rawat !== 'Konsul')
+                    ? `Raber · ${patient.dpjp_utama}`
+                    : patient.peran_rawat === 'Konsul'
+                    ? patient.dpjp_utama && patient.dpjp_utama !== 'Neuro'
+                      ? `${patient.dpjp_utama} (Konsul)`
+                      : 'Konsul'
+                    : patient.tim_raber && patient.tim_raber.length > 0
+                    ? `Leader (Neuro) · Raber: ${patient.tim_raber.join(', ')}`
+                    : 'Leader (Neuro)'
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+
+            {patient.status_rawat === 'aktif' && (
+              <button
+                type="button"
+                onClick={openAlihLeaderModal}
+                className="min-h-[34px] shrink-0 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 px-3 text-base font-semibold text-white transition-colors cursor-pointer"
+                title="Alih DPJP Utama"
+              >
+                Alih Leader
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Tab Switcher Profil Pasien */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
-        <button
-          type="button"
-          onClick={() => setActiveProfileTab('semua')}
-          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-            activeProfileTab === 'semua'
-              ? 'bg-primary text-white shadow-xs'
-              : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
-          }`}
-        >
-          Semua
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveProfileTab('terapi')}
-          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
-            activeProfileTab === 'terapi'
-              ? 'bg-primary text-white shadow-xs'
-              : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
-          }`}
-        >
-          <Pill size={13} /> Terapi & Plan
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveProfileTab('tren')}
-          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
-            activeProfileTab === 'tren'
-              ? 'bg-primary text-white shadow-xs'
-              : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
-          }`}
-        >
-          <Activity size={13} /> Tren Klinis
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveProfileTab('penunjang')}
-          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 tabular-nums ${
-            activeProfileTab === 'penunjang'
-              ? 'bg-primary text-white shadow-xs'
-              : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
-          }`}
-        >
-          <FlaskConical size={13} /> Penunjang ({penunjangList.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveProfileTab('cppt')}
-          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 tabular-nums ${
-            activeProfileTab === 'cppt'
-              ? 'bg-primary text-white shadow-xs'
-              : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
-          }`}
-        >
-          <Stethoscope size={13} /> CPPT ({notes.length})
-        </button>
+      {/* Tab Switcher Profil Pasien (Murni Teks Tanpa Ikon/Angka) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-base">
+        {(
+          [
+            { key: 'semua', label: 'Semua' },
+            { key: 'terapi', label: 'Terapi & Plan' },
+            { key: 'tren', label: 'Tren Klinis' },
+            { key: 'penunjang', label: 'Penunjang' },
+            { key: 'cppt', label: 'CPPT' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveProfileTab(tab.key)}
+            className={`min-h-[40px] px-3.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              activeProfileTab === tab.key
+                ? 'bg-primary text-white shadow-xs'
+                : 'bg-white text-ink-muted hover:text-ink border border-slate-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* Terapi & Planning Berjalan */}
@@ -1692,82 +1613,73 @@ export default function PatientProfile() {
       <div className="glass-card rounded-3xl p-5 shadow-sm space-y-4">
         {/* Header Bar */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-ink">Planning & Terapi Berjalan</h2>
-            {cleanP.length > 0 && (
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 tabular-nums">
-                {cleanP.filter((p) => p.status === 'aktif').length} aktif
-              </span>
-            )}
-          </div>
+          <h2 className="text-lg font-bold text-ink">Terapi & Planning</h2>
           {latest && (
-            <span className="text-xs font-semibold text-ink-muted tabular-nums">
-              CPPT: {formatDate(latest.tanggal)}
+            <span className="text-base font-medium text-ink-muted tabular-nums whitespace-nowrap shrink-0">
+              CPPT {formatDate(latest.tanggal)}
             </span>
           )}
         </div>
 
         {/* Bilah Instruksi Cepat / Micro-Update Terapi */}
-        <div className="flex items-center gap-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 py-1 pl-3.5 pr-1 focus-within:bg-white focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-colors">
+        <div className="flex items-center gap-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 py-1.5 pl-3.5 pr-1.5 focus-within:bg-white focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-colors">
           <input
             value={pendingEdit}
             onChange={(e) => setPendingEdit(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && terapkanEdit()}
             placeholder='Instruksi: mis. "stop ceftriaxone, + valsartan 1x80"'
-            className="h-8 w-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400 font-medium"
+            className="min-h-[36px] w-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-slate-400 font-medium"
           />
           <button
             onClick={dikte}
             type="button"
             aria-label="Dikte suara"
-            className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors ${
+            className={`flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-colors ${
               listening ? 'bg-rose-100 text-rose-600' : 'text-ink-muted hover:text-ink hover:bg-white'
             }`}
           >
-            <Mic size={15} className={listening ? 'animate-pulse' : ''} />
+            <Mic size={16} className={listening ? 'animate-pulse' : ''} />
           </button>
           <button
             onClick={terapkanEdit}
             type="button"
             disabled={!pendingEdit.trim()}
             aria-label="Kirim instruksi"
-            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-primary hover:bg-primary-deep text-white disabled:opacity-30 active:scale-95 transition-colors"
+            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-primary hover:bg-primary-deep text-white disabled:opacity-30 active:scale-95 transition-colors"
           >
-            <Send size={14} />
+            <Send size={15} />
           </button>
         </div>
 
-        {/* Toolbar Tombol Aksi: Tambah Manual, Batch Edit, & Mode Pilih */}
-        <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                if (latest?.id) {
-                  setAddingTerapiNoteId(latest.id)
-                } else {
-                  notify('Belum ada catatan CPPT aktif. Silakan gunakan instruksi di atas untuk membuat catatan hari ini.')
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100/80 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 hover:text-ink active:scale-95 transition-colors cursor-pointer"
-            >
-              <Plus size={13} className="text-primary" /> Tambah Manual
-            </button>
+        {/* Toolbar Tombol Aksi: Tambah, Batch Edit, & Pilih */}
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (latest?.id) {
+                setAddingTerapiNoteId(latest.id)
+              } else {
+                notify('Belum ada catatan CPPT aktif. Silakan gunakan instruksi di atas untuk membuat catatan hari ini.')
+              }
+            }}
+            className="min-h-[44px] rounded-2xl bg-slate-100 border border-slate-200 px-3 text-base font-semibold text-ink hover:bg-slate-200/70 active:scale-95 transition-colors cursor-pointer"
+          >
+            Tambah
+          </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (latest?.id) {
-                  setBatchModalOpen(true)
-                } else {
-                  notify('Belum ada catatan CPPT aktif untuk diedit.')
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-colors cursor-pointer"
-            >
-              <FileText size={13} /> Batch Edit
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (latest?.id) {
+                setBatchModalOpen(true)
+              } else {
+                notify('Belum ada catatan CPPT aktif untuk diedit.')
+              }
+            }}
+            className="min-h-[44px] rounded-2xl bg-primary/10 border border-primary/20 px-3 text-base font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Batch Edit
+          </button>
 
           <button
             type="button"
@@ -1775,13 +1687,13 @@ export default function PatientProfile() {
               setIsSelectionMode(!isSelectionMode)
               setSelectedTerapiIndices([])
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`min-h-[44px] rounded-2xl px-3 text-base font-semibold transition-colors cursor-pointer ${
               isSelectionMode
                 ? 'bg-ink text-white'
-                : 'text-ink-muted hover:text-ink hover:bg-slate-100 border border-slate-200/80'
+                : 'text-ink-muted hover:text-ink hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            <ListChecks size={13} /> {isSelectionMode ? 'Selesai Pilih' : 'Pilih Banyak'}
+            {isSelectionMode ? 'Selesai' : 'Pilih'}
           </button>
         </div>
 
@@ -1858,8 +1770,8 @@ export default function PatientProfile() {
         {/* PDX */}
         {diagnostik.length > 0 && (
           <div className="space-y-1.5">
-            <p className="h3 flex items-center gap-1.5 text-xs font-bold text-sky-600">
-              <Stethoscope size={14} /> Plan Diagnostik & Prosedur (PDX)
+            <p className="h3 text-base font-bold text-primary">
+              Plan Diagnostik & Prosedur (PDX)
             </p>
             <div className="space-y-0.5 divide-y divide-slate-100">
               {diagnostik.map((it, i) => {
@@ -1889,8 +1801,8 @@ export default function PatientProfile() {
         {/* PTX Farmakologi */}
         {farmako.length > 0 && (
           <div className="space-y-1.5 pt-2 border-t border-slate-100">
-            <p className="h3 flex items-center gap-1.5 text-xs font-bold text-primary">
-              <Pill size={14} /> Terapi Farmakologi (PTX)
+            <p className="h3 text-base font-bold text-primary">
+              Terapi Farmakologi (PTX)
             </p>
             <div className="space-y-0.5 divide-y divide-slate-100">
               {farmako.map((it, i) => {
@@ -1918,8 +1830,8 @@ export default function PatientProfile() {
         {/* PTX Non-Farmakologi */}
         {nonFarmako.length > 0 && (
           <div className="space-y-1.5 pt-2 border-t border-slate-100">
-            <p className="h3 flex items-center gap-1.5 text-xs font-bold text-emerald-600">
-              <HeartPulse size={14} /> Terapi Non-Farmakologi
+            <p className="h3 text-base font-bold text-emerald-700">
+              Terapi Non-Farmakologi
             </p>
             <div className="space-y-0.5 divide-y divide-slate-100">
               {nonFarmako.map((it, i) => {
@@ -1947,8 +1859,8 @@ export default function PatientProfile() {
         {/* PMX Monitoring */}
         {monitoring.length > 0 && (
           <div className="space-y-1.5 pt-2 border-t border-slate-100">
-            <p className="h3 flex items-center gap-1.5 text-xs font-bold text-amber-600">
-              <Activity size={14} /> Monitoring (PMX)
+            <p className="h3 text-base font-bold text-amber-700">
+              Monitoring (PMX)
             </p>
             <div className="space-y-0.5 divide-y divide-slate-100">
               {monitoring.map((it, i) => {
@@ -1976,8 +1888,8 @@ export default function PatientProfile() {
         {/* PEX Edukasi */}
         {edukasi.length > 0 && (
           <div className="space-y-1.5 pt-2 border-t border-slate-100">
-            <p className="h3 flex items-center gap-1.5 text-xs font-semibold text-primary">
-              <ShieldCheck size={14} /> Edukasi Pasien & Keluarga (PEX)
+            <p className="h3 text-base font-semibold text-primary">
+              Edukasi Pasien & Keluarga (PEX)
             </p>
             <div className="space-y-0.5 divide-y divide-slate-100">
               {edukasi.map((it, i) => {

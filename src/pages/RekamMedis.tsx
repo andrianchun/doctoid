@@ -1,8 +1,8 @@
 import { useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search, ChevronRight } from 'lucide-react'
-import { db } from '../db'
+import { ChevronRight } from 'lucide-react'
+import { db, type Patient } from '../db'
 import Masked from '../components/Masked'
 import CustomSelect from '../components/CustomSelect'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -10,14 +10,66 @@ import { formatDate, hariKe } from '../utils/dateFormat'
 import { cleanNamaDepan } from '../utils/patientName'
 import { appCache, cacheHospitals, cacheWards, cacheAllPatients, cacheNotes } from '../utils/dataCache'
 
+type StatusGroup = 'semua' | 'aktif' | 'keluar'
+
 const inputCls =
-  'w-full min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-500 outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 shadow-xs transition-colors'
+  'w-full min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-base font-medium text-ink placeholder:text-slate-400 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-xs transition-colors'
+
+function getKrsBadge(p: Patient): { label: string; cls: string } {
+  const detail = p.detail_krs ? ` → ${p.detail_krs}` : ''
+  switch (p.keterangan_krs) {
+    case 'Meninggal':
+      return {
+        label: 'MD',
+        cls: 'bg-rose-50 text-rose-700 border-rose-200',
+      }
+    case 'APS':
+      return {
+        label: 'APS',
+        cls: 'bg-amber-50 text-amber-800 border-amber-200',
+      }
+    case 'Alih Rawat':
+      return {
+        label: `Alih Rawat${detail}`,
+        cls: 'bg-primary/10 text-primary-deep border-primary/20',
+      }
+    case 'Rujuk':
+      return {
+        label: `Rujuk${detail}`,
+        cls: 'bg-primary/10 text-primary border-primary/20',
+      }
+    case 'Lepas Rawat':
+      return {
+        label: 'Lepas Rawat',
+        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      }
+    default:
+      return {
+        label: 'KRS',
+        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      }
+  }
+}
+
+function getPeranSummary(p: Patient): string | null {
+  if (p.peran_rawat === 'Raber' || (p.dpjp_utama && p.dpjp_utama !== 'Neuro' && p.peran_rawat !== 'Konsul')) {
+    return p.dpjp_utama && p.dpjp_utama !== 'Neuro' ? `DPJP ${p.dpjp_utama}` : 'Raber'
+  }
+  if (p.peran_rawat === 'Konsul') {
+    return p.dpjp_utama && p.dpjp_utama !== 'Neuro' ? `${p.dpjp_utama} (Konsul)` : 'Konsul'
+  }
+  if (p.tim_raber && p.tim_raber.length > 0) {
+    return `Raber ${p.tim_raber.join(', ')}`
+  }
+  return null
+}
 
 export default function RekamMedis() {
   const [q, setQ] = useState('')
-  const [isRingkas, setIsRingkas] = useState(false) // Default lengkap di rekam medis
+  const [isRingkas, setIsRingkas] = useState(false)
+  const [statusGroup, setStatusGroup] = useState<StatusGroup>('semua')
+  const [subStatusKrs, setSubStatusKrs] = useState<string>('semua')
   const [filterJaminan, setFilterJaminan] = useState<string>('semua')
-  const [filterStatus, setFilterStatus] = useState<string>('semua')
   const [filterPeran, setFilterPeran] = useState<string>('semua')
 
   const patients = useLiveQuery(() => db.patients.toArray(), [], appCache.allPatients || appCache.aktifPatients)
@@ -40,18 +92,17 @@ export default function RekamMedis() {
 
   const hasRestoredScroll = useRef(false)
 
-  // Rekam posisi scroll di Rekam Medis
   useEffect(() => {
-    let timer: any
+    let timer: ReturnType<typeof setTimeout> | undefined
     const onScroll = () => {
-      clearTimeout(timer)
+      if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
         sessionStorage.setItem('doctoid_rm_scroll_y', String(window.scrollY))
       }, 100)
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
-      clearTimeout(timer)
+      if (timer) clearTimeout(timer)
       window.removeEventListener('scroll', onScroll)
       if (window.scrollY > 0) {
         sessionStorage.setItem('doctoid_rm_scroll_y', String(window.scrollY))
@@ -59,7 +110,6 @@ export default function RekamMedis() {
     }
   }, [])
 
-  // Restorasi scroll saat data patients selesai dimuat (sebelum paint)
   useLayoutEffect(() => {
     if (hasRestoredScroll.current) return
     if (patients && patients.length > 0) {
@@ -101,126 +151,194 @@ export default function RekamMedis() {
 
   const hasil = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return (patients ?? []).filter((p) => {
+    const filtered = (patients ?? []).filter((p) => {
       const pastDx = p.riwayat_rawat?.map((r) => r.diagnosis_utama).join(' ') || ''
-      const matchesSearch = !s || [p.nama_depan, (p as any).inisial, p.no_rm, p.diagnosis_utama, p.jaminan, pastDx].some(
-        (v) => v && v.toLowerCase().includes(s)
-      )
-      const matchesJaminan = filterJaminan === 'semua' || p.jaminan === filterJaminan
-      const matchesStatus = (() => {
-        if (filterStatus === 'semua') return true
-        if (filterStatus === 'aktif') return p.status_rawat === 'aktif'
-        if (filterStatus === 'krs') return p.status_rawat === 'krs'
-        if (filterStatus === 'krs_izin') return p.status_rawat === 'krs' && (!p.keterangan_krs || p.keterangan_krs === 'Izin Dokter')
-        if (filterStatus === 'krs_aps') return p.status_rawat === 'krs' && p.keterangan_krs === 'APS'
-        if (filterStatus === 'krs_meninggal') return p.status_rawat === 'krs' && p.keterangan_krs === 'Meninggal'
-        if (filterStatus === 'krs_alih') return p.status_rawat === 'krs' && p.keterangan_krs === 'Alih Rawat'
-        if (filterStatus === 'krs_rujuk') return p.status_rawat === 'krs' && p.keterangan_krs === 'Rujuk'
-        if (filterStatus === 'krs_lepas') return p.status_rawat === 'krs' && p.keterangan_krs === 'Lepas Rawat'
-        return true
-      })()
-      const matchesPeran = (() => {
-        if (filterPeran === 'semua') return true
-        if (filterPeran === 'Leader') return !p.peran_rawat || p.peran_rawat === 'Leader'
-        if (filterPeran === 'Raber') return p.peran_rawat === 'Raber'
-        if (filterPeran === 'Konsul') return p.peran_rawat === 'Konsul'
-        return true
-      })()
-      return matchesSearch && matchesJaminan && matchesStatus && matchesPeran
+      const matchesSearch =
+        !s ||
+        [p.nama_depan, (p as any).inisial, p.no_rm, p.diagnosis_utama, p.jaminan, pastDx].some(
+          (v) => v && v.toLowerCase().includes(s)
+        )
+      if (!matchesSearch) return false
+
+      if (filterJaminan !== 'semua' && p.jaminan !== filterJaminan) return false
+
+      if (statusGroup === 'aktif' && p.status_rawat !== 'aktif') return false
+      if (statusGroup === 'keluar') {
+        if (p.status_rawat !== 'krs') return false
+        if (subStatusKrs === 'krs_izin' && p.keterangan_krs && p.keterangan_krs !== 'Izin Dokter') return false
+        if (subStatusKrs === 'krs_aps' && p.keterangan_krs !== 'APS') return false
+        if (subStatusKrs === 'krs_meninggal' && p.keterangan_krs !== 'Meninggal') return false
+        if (subStatusKrs === 'krs_alih' && p.keterangan_krs !== 'Alih Rawat') return false
+        if (subStatusKrs === 'krs_rujuk' && p.keterangan_krs !== 'Rujuk') return false
+        if (subStatusKrs === 'krs_lepas' && p.keterangan_krs !== 'Lepas Rawat') return false
+      }
+
+      if (filterPeran === 'Leader' && p.peran_rawat && p.peran_rawat !== 'Leader') return false
+      if (filterPeran === 'Raber' && p.peran_rawat !== 'Raber') return false
+      if (filterPeran === 'Konsul' && p.peran_rawat !== 'Konsul') return false
+
+      return true
     })
-  }, [q, patients, filterJaminan, filterStatus, filterPeran])
+
+    // Pasien aktif di atas, lalu urutkan dari tanggal MRS terbaru
+    return [...filtered].sort((a, b) => {
+      if (a.status_rawat === 'aktif' && b.status_rawat !== 'aktif') return -1
+      if (a.status_rawat !== 'aktif' && b.status_rawat === 'aktif') return 1
+      return (b.tgl_mrs || '').localeCompare(a.tgl_mrs || '')
+    })
+  }, [q, patients, filterJaminan, statusGroup, subStatusKrs, filterPeran])
+
+  const hasActiveFilter =
+    q.trim().length > 0 ||
+    statusGroup !== 'semua' ||
+    subStatusKrs !== 'semua' ||
+    filterJaminan !== 'semua' ||
+    filterPeran !== 'semua'
+
+  const resetFilters = () => {
+    setQ('')
+    setStatusGroup('semua')
+    setSubStatusKrs('semua')
+    setFilterJaminan('semua')
+    setFilterPeran('semua')
+  }
 
   return (
     <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-8">
-      {/* Banner — Seragam dengan tab lain */}
-      <PageHeader
-        title="Buku Log Pasien"
-        subtitle={`${patients?.length ?? 0} pasien tercatat`}
-      />
+      <PageHeader title="Buku Log Pasien" />
 
-      {/* Kontrol & Toggle Tampilan Lengkap / Ringkas */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Filter Status */}
-          <CustomSelect
-            value={filterStatus}
-            onChange={(val) => setFilterStatus(val)}
-            options={[
-              { value: 'semua', label: 'Semua Status' },
-              { value: 'aktif', label: 'Rawat Aktif' },
-              { value: 'krs', label: 'Semua Pasien Keluar' },
-              { value: 'krs_izin', label: 'KRS (Izin Dokter)' },
-              { value: 'krs_aps', label: 'APS' },
-              { value: 'krs_meninggal', label: 'MD (Meninggal)' },
-              { value: 'krs_alih', label: 'Alih Rawat' },
-              { value: 'krs_rujuk', label: 'Rujuk' },
-              { value: 'krs_lepas', label: 'Lepas Rawat' },
-            ]}
-            className="w-40"
+      {/* Kontrol Search-First & Filter Terstruktur */}
+      <section className="space-y-2.5" aria-label="Pencarian dan filter pasien">
+        {/* Baris 1: Pencarian */}
+        <div className="relative flex items-center gap-2">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Cari nama, No. RM, atau diagnosis"
+            aria-label="Cari pasien"
+            className={inputCls}
           />
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="min-h-[44px] shrink-0 rounded-2xl border border-slate-300 bg-white px-4 text-base font-semibold text-ink-muted hover:text-ink hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
+        </div>
 
-          {/* Filter Peran: Leader, Raber, Konsul */}
+        {/* Baris 2: Segmen Status Utama + Mode Tampilan */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div
+            role="group"
+            aria-label="Status rawat"
+            className="inline-flex min-h-[44px] items-center rounded-2xl border border-slate-200 bg-white p-1 shadow-xs"
+          >
+            {(
+              [
+                { key: 'semua', label: 'Semua' },
+                { key: 'aktif', label: 'Aktif' },
+                { key: 'keluar', label: 'Keluar' },
+              ] as const
+            ).map((tab) => {
+              const active = statusGroup === tab.key
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => {
+                    setStatusGroup(tab.key)
+                    if (tab.key !== 'keluar') setSubStatusKrs('semua')
+                  }}
+                  className={`min-h-[36px] rounded-xl px-3.5 text-base font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-primary text-white shadow-xs'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Kepadatan daftar"
+            className="inline-flex min-h-[44px] items-center rounded-2xl border border-slate-200 bg-white p-1 shadow-xs"
+          >
+            <button
+              type="button"
+              onClick={() => setIsRingkas(true)}
+              className={`min-h-[36px] rounded-xl px-3.5 text-base font-semibold transition-colors cursor-pointer ${
+                isRingkas ? 'bg-primary text-white shadow-xs' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              Ringkas
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsRingkas(false)}
+              className={`min-h-[36px] rounded-xl px-3.5 text-base font-semibold transition-colors cursor-pointer ${
+                !isRingkas ? 'bg-primary text-white shadow-xs' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              Detail
+            </button>
+          </div>
+        </div>
+
+        {/* Baris 3: Filter Sekunder */}
+        <div
+          className={`grid gap-2 ${
+            statusGroup === 'keluar' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
+          }`}
+        >
           <CustomSelect
             value={filterPeran}
-            onChange={(val) => setFilterPeran(val)}
+            onChange={setFilterPeran}
+            ariaLabel="Filter peran rawat"
             options={[
               { value: 'semua', label: 'Semua Peran' },
               { value: 'Leader', label: 'Leader' },
               { value: 'Raber', label: 'Raber' },
               { value: 'Konsul', label: 'Konsul' },
             ]}
-            className="w-32"
           />
 
-          {/* Filter Jaminan */}
           <CustomSelect
             value={filterJaminan}
-            onChange={(val) => setFilterJaminan(val)}
+            onChange={setFilterJaminan}
+            ariaLabel="Filter jaminan"
             options={[
               { value: 'semua', label: 'Semua Jaminan' },
               { value: 'BPJS', label: 'BPJS' },
               { value: 'Umum', label: 'Umum' },
-              { value: 'Asuransi', label: 'Asuransi' }
+              { value: 'Asuransi', label: 'Asuransi' },
             ]}
-            className="w-36"
           />
+
+          {statusGroup === 'keluar' && (
+            <CustomSelect
+              value={subStatusKrs}
+              onChange={setSubStatusKrs}
+              ariaLabel="Filter keterangan keluar"
+              className="col-span-2 sm:col-span-1"
+              options={[
+                { value: 'semua', label: 'Semua Keluar' },
+                { value: 'krs_izin', label: 'KRS (Izin Dokter)' },
+                { value: 'krs_aps', label: 'APS' },
+                { value: 'krs_meninggal', label: 'MD (Meninggal)' },
+                { value: 'krs_alih', label: 'Alih Rawat' },
+                { value: 'krs_rujuk', label: 'Rujuk' },
+                { value: 'krs_lepas', label: 'Lepas Rawat' },
+              ]}
+            />
+          )}
         </div>
-
-        {/* Toggle Lengkap / Ringkas */}
-        <label className="min-h-[44px] flex cursor-pointer items-center gap-2 rounded-2xl bg-white border border-slate-300 px-3.5 py-2 shadow-xs hover:bg-slate-50 transition-colors">
-          <span className="text-xs font-bold text-ink">
-            {isRingkas ? 'Tampilan Ringkas' : 'Tampilan Lengkap'}
-          </span>
-          <div
-            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-              isRingkas ? 'bg-primary' : 'bg-primary/20'
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={isRingkas}
-              onChange={(e) => setIsRingkas(e.target.checked)}
-              className="sr-only"
-            />
-            <span
-              className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
-                isRingkas ? 'translate-x-4.5' : 'translate-x-1 shadow-sm'
-              }`}
-            />
-          </div>
-        </label>
-      </div>
-
-      {/* Pencarian */}
-      <div className="relative">
-        <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Cari nama pasien, no. RM, diagnosis, jaminan…"
-          className={inputCls + ' pl-10 h-11'}
-        />
-      </div>
+      </section>
 
       {/* Daftar Pasien */}
       <div className="space-y-3">
@@ -229,7 +347,20 @@ export default function RekamMedis() {
           const hospitalNama = p.hospital_id ? hospitalMap.get(p.hospital_id) : undefined
           const warna = wardInfo?.warna || '#2563EB'
           const latestNote = p.id ? latestNoteMap.get(p.id) : undefined
-          const activeMeds = (latestNote?.P ?? []).filter((it: any) => it.status === 'aktif' && it.kategori === 'Farmakologi')
+          const activeMeds = (latestNote?.P ?? []).filter(
+            (it: any) => it.status === 'aktif' && it.kategori === 'Farmakologi'
+          )
+
+          const lokasiLabel = [hospitalNama, wardInfo?.nama].filter(Boolean).join(' · ')
+          const peranLabel = getPeranSummary(p)
+          const metaItems = [
+            p.jaminan,
+            lokasiLabel,
+            peranLabel,
+            p.riwayat_rawat && p.riwayat_rawat.length > 0 ? `Rawat #${p.riwayat_rawat.length + 1}` : null,
+          ].filter(Boolean)
+
+          const krsBadge = p.status_rawat !== 'aktif' ? getKrsBadge(p) : null
 
           return (
             <Link
@@ -244,125 +375,86 @@ export default function RekamMedis() {
               onClick={() => {
                 sessionStorage.setItem('doctoid_rm_scroll_y', String(window.scrollY))
               }}
-              className="glass-card glass-card-hover block rounded-3xl p-4"
+              className="glass-card glass-card-hover relative overflow-hidden block rounded-2xl p-4 pl-5"
             >
+              {/* Garis Aksen Ruangan di Tepi Kiri */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 w-1.5"
+                style={{ backgroundColor: warna }}
+              />
+
+              {/* Baris 1: Identitas Pasien & 1 Penanda Status Tunggal */}
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0 flex-1">
-                  {/* Squircle Avatar */}
-                  <div
-                    className="flex size-12 shrink-0 items-center justify-center rounded-2xl font-semibold text-sm text-white ring-2 ring-white"
-                    style={{ backgroundColor: warna }}
-                  >
-                    {p.nama_depan?.[0]?.toUpperCase() || (p as any).inisial?.[0]?.toUpperCase() || 'P'}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-ink">
-                        {p.title ? `${p.title} ` : ''}
-                        <Masked value={cleanNamaDepan(p.nama_depan || (p as any).inisial, p.title)} type="name" />
-                      </span>
-                      {p.usia && <span className="caption font-normal">({p.usia} th)</span>}
-                      <span className="caption">· RM <Masked value={p.no_rm} type="rm" /></span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                      <p className="text-xs font-semibold text-primary truncate">{p.diagnosis_utama || '—'}</p>
-                      <span className="caption flex items-center gap-1 text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 shrink-0 tabular-nums">
-                        {p.tgl_onset && <span>OH-{hariKe(p.tgl_onset)}</span>}
-                        {p.tgl_onset && <span className="text-slate-400">·</span>}
-                        <span>P-{hariKe(p.tgl_mrs)}</span>
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                        {p.jaminan}
-                      </span>
-                      {p.peran_rawat === 'Raber' || (p.dpjp_utama && p.dpjp_utama !== 'Neuro' && p.peran_rawat !== 'Konsul') ? (
-                        <span className="rounded-full bg-primary/10 text-primary-deep border border-primary/20 px-2.5 py-0.5 text-xs font-semibold">
-                          {p.dpjp_utama && p.dpjp_utama !== 'Neuro' ? p.dpjp_utama : 'Raber'}
-                        </span>
-                      ) : p.peran_rawat === 'Konsul' ? (
-                        <span className="rounded-full bg-sky-50 text-sky-700 border border-sky-200 px-2.5 py-0.5 text-xs font-semibold">
-                          {p.dpjp_utama && p.dpjp_utama !== 'Neuro' ? `${p.dpjp_utama} (Konsul)` : 'Konsul'}
-                        </span>
-                      ) : (
-                        p.tim_raber && p.tim_raber.length > 0 && (
-                          <span className="rounded-full bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 text-xs font-medium">
-                            Raber: {p.tim_raber.join(', ')}
-                          </span>
-                        )
-                      )}
-                      {p.status_rawat !== 'aktif' && (
-                        p.keterangan_krs === 'Meninggal' ? (
-                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-                            MD {p.tgl_krs ? `· ${formatDate(p.tgl_krs)}` : ''}
-                          </span>
-                        ) : p.keterangan_krs === 'APS' ? (
-                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                            APS {p.tgl_krs ? `· ${formatDate(p.tgl_krs)}` : ''}
-                          </span>
-                        ) : p.keterangan_krs === 'Alih Rawat' ? (
-                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-primary/10 text-primary-deep border border-primary/20">
-                            Alih Rawat {p.detail_krs ? `→ ${p.detail_krs}` : ''} {p.tgl_krs ? `· ${formatDate(p.tgl_krs)}` : ''}
-                          </span>
-                        ) : p.keterangan_krs === 'Rujuk' ? (
-                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-                            Rujuk {p.detail_krs ? `→ ${p.detail_krs}` : ''} {p.tgl_krs ? `· ${formatDate(p.tgl_krs)}` : ''}
-                          </span>
-                        ) : p.keterangan_krs === 'Lepas Rawat' ? (
-                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Lepas Rawat {p.tgl_krs ? `· ${formatDate(p.tgl_krs)}` : ''}
-                          </span>
-                        ) : (
-                          <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                            KRS {p.tgl_krs ? `· ${formatDate(p.tgl_krs)}` : ''}
-                          </span>
-                        )
-                      )}
-                      {wardInfo && (
-                        <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-muted">
-                          {hospitalNama ? `${hospitalNama} · ` : ''}{wardInfo.nama}
-                        </span>
-                      )}
-                      {p.riwayat_rawat && p.riwayat_rawat.length > 0 && (
-                        <span className="rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold tabular-nums">
-                          Rawat #{p.riwayat_rawat.length + 1}
-                        </span>
-                      )}
-                    </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                    <span className="text-lg font-bold text-ink leading-snug">
+                      {p.title ? `${p.title} ` : ''}
+                      <Masked value={cleanNamaDepan(p.nama_depan || (p as any).inisial, p.title)} type="name" />
+                    </span>
+                    <span className="text-base font-normal text-ink-muted tabular-nums">
+                      {p.usia ? `${p.usia} th · ` : ''}RM <Masked value={p.no_rm} type="rm" />
+                    </span>
                   </div>
                 </div>
 
-                <ChevronRight size={18} className="text-ink-muted/70 shrink-0 mt-1" />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {krsBadge ? (
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-base font-semibold whitespace-nowrap ${krsBadge.cls}`}
+                    >
+                      {krsBadge.label}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-base font-semibold text-ink tabular-nums whitespace-nowrap">
+                      {p.tgl_onset ? `OH-${hariKe(p.tgl_onset)} · ` : ''}P-{hariKe(p.tgl_mrs)}
+                    </span>
+                  )}
+                  <ChevronRight size={18} className="text-ink-muted/70 shrink-0" />
+                </div>
               </div>
 
-              {/* Tampilan Lengkap: Rincian Diagnosa, Obat Aktif & Tanggal */}
-              {!isRingkas && (
-                <div className="mt-3 pt-3 border-t border-surface space-y-2 text-xs text-ink animate-in fade-in">
-                  <div className="grid grid-cols-2 gap-2 text-xs text-ink-muted tabular-nums">
-                    <p>
-                      MRS · <b className="text-ink">{formatDate(p.tgl_mrs)}</b>
-                    </p>
-                    {p.tgl_onset && (
-                      <p>
-                        Onset · <b className="text-ink">{formatDate(p.tgl_onset)}</b>
-                      </p>
-                    )}
-                  </div>
+              {/* Baris 2: Diagnosis Utama */}
+              <p
+                className={`mt-1 text-base font-semibold text-primary ${
+                  isRingkas ? 'truncate' : 'leading-snug'
+                }`}
+              >
+                {p.diagnosis_utama || '—'}
+              </p>
 
-                  {/* Terapi Aktif */}
+              {/* Baris 3: Metadata Administratif Inline */}
+              {metaItems.length > 0 && (
+                <p className="mt-1.5 text-base font-normal text-ink-muted leading-snug">
+                  {metaItems.join(' · ')}
+                </p>
+              )}
+
+              {/* Area Detail: Garis Pemisah Tipis, Zero Nested Card, Zero Duplikasi Tanggal */}
+              {!isRingkas && (
+                <div className="mt-3 pt-3 border-t border-slate-200 space-y-1.5 text-base">
+                  <p className="text-ink-muted tabular-nums">
+                    MRS <span className="font-semibold text-ink">{formatDate(p.tgl_mrs)}</span>
+                    {p.status_rawat !== 'aktif' && p.tgl_krs ? (
+                      <>
+                        {' · '}Keluar <span className="font-semibold text-ink">{formatDate(p.tgl_krs)}</span>
+                      </>
+                    ) : p.tgl_onset ? (
+                      <>
+                        {' · '}Onset <span className="font-semibold text-ink">{formatDate(p.tgl_onset)}</span>
+                      </>
+                    ) : null}
+                  </p>
+
                   {activeMeds.length > 0 && (
-                    <div className="rounded-2xl bg-surface/60 p-3 space-y-1">
-                      <p className="text-xs font-semibold text-primary">
-                        Terapi Berjalan ({activeMeds.length})
-                      </p>
-                      <p className="text-xs text-ink truncate leading-tight">
-                        {activeMeds.slice(0, 3).map((m: any) => `${m.nama_item} ${m.dosis_keterangan}`).join(' · ')}
-                        {activeMeds.length > 3 ? ` (+${activeMeds.length - 3} lainnya)` : ''}
-                      </p>
-                    </div>
+                    <p className="text-ink leading-snug">
+                      <span className="font-semibold text-ink-muted">Terapi berjalan: </span>
+                      {activeMeds
+                        .slice(0, 3)
+                        .map((m: any) => `${m.nama_item} ${m.dosis_keterangan}`.trim())
+                        .join(' · ')}
+                      {activeMeds.length > 3 ? ` (+${activeMeds.length - 3} lainnya)` : ''}
+                    </p>
                   )}
                 </div>
               )}
@@ -371,8 +463,19 @@ export default function RekamMedis() {
         })}
 
         {!hasil.length && (
-          <div className="glass-card rounded-3xl p-8 text-center text-xs font-medium text-ink-muted">
-            Tidak ada pasien yang cocok dengan kriteria pencarian.
+          <div className="glass-card rounded-2xl p-8 text-center space-y-3">
+            <p className="text-base font-medium text-ink-muted">
+              Tidak ada pasien yang cocok dengan pencarian atau filter.
+            </p>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 text-base font-semibold text-primary hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Tampilkan semua pasien
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,7 +1,11 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.2`
+**Versi Saat Ini:** `1.0.3`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v1.0.3 (2026-12-05)
+- [x] **Perapihan Buku Log Pasien (`RekamMedis.tsx`):** Tata letak *search-first*, segmen status 1-tap (`Semua` | `Aktif` | `Keluar`) dan kepadatan (`Ringkas` | `Detail`), penghapusan avatar inisial & *badge soup* menjadi kartu flat 3 baris beraksen garis ruangan, penghapusan duplikasi tanggal serta kotak bersarang, lantai font `16px`, dan pengurutan otomatis pasien aktif/terbaru di atas.
+- [x] **Perapihan Detail Pasien (`PatientProfile.tsx`):** Penyederhanaan hero biru atas (hapus avatar inisial, tombol edit duplikat, `No. RM:` kosong, dan 6 pill bertumpuk), tab profil murni teks tanpa ikon/angka dekoratif, header & toolbar `Terapi & Planning` 1 baris (`grid-cols-3`), serta penghapusan ikon judul seksi & perbaikan tata letak `TerapiRow`.
 
 ## Rilis v1.0.2 (2026-12-05)
 - [x] **Kamus Penuh ICD-10 & ICD-9-CM Lazy-Load + Auto-Scroll:** Penambahan `public/icd/icd10.json` (10.469 entri bilingual ID+EN) & `public/icd/icd9.json` (3.882 prosedur) secara *lazy-load*, kelengkapan pemeriksaan Neuro/IPD/Paru/Kardio (`SE Darah`, `SE Urine`, `FH INR`, `LP`, `AU`, `GDP`, `GD2PP`, dll.) di [clinicalDictionary.ts](file:///e:/CODING/docto.id/src/utils/clinicalDictionary.ts), serta auto-scroll & penghapusan label `ICD-9:`/`ICD-10:` di [PredictiveInput.tsx](file:///e:/CODING/docto.id/src/components/PredictiveInput.tsx).
