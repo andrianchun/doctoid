@@ -691,7 +691,7 @@ export const STANDARD_DIAGNOSES: StandardDiagnosis[] = [
     name: 'Vertigo Sentral',
     icd10: 'H81.4',
     category: 'Neurologi',
-    aliases: ['vertigo sentral', 'central vertigo'],
+    aliases: ['vertigo sentral', 'central vertigo', 'vertigo central'],
   },
   {
     name: 'Bells Palsy (Paresis N. VII Perifer)',
@@ -941,6 +941,87 @@ export function searchStandardDiagnoses(query: string, limit = 6): StandardDiagn
     if (d.aliases?.some((a) => a.toLowerCase().includes(q) || q.includes(a.toLowerCase()))) return true
     return false
   }).slice(0, limit)
+}
+
+function cleanClinicalMatchText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\(\s*\?\s*\)|\?/g, ' ')
+    .replace(/^(?:wd|dd|susp\.?|suspect|curiga)\s*[:/]?\s*/i, '')
+    .replace(/\b(?:dt|ec|et\s*causa)\b.*$/i, '')
+    .replace(/[^a-z0-9\s/-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Mencocokkan nama diagnosis dengan kamus ICD-10 lokal secara otomatis (tanpa AI).
+ */
+export function resolveIcd10(rawDiagnosis: string): string {
+  if (!rawDiagnosis || !rawDiagnosis.trim()) return ''
+  const fullNorm = rawDiagnosis.toLowerCase().replace(/\(\s*\?\s*\)|\?/g, ' ').replace(/\s+/g, ' ').trim()
+  const primaryNorm = cleanClinicalMatchText(rawDiagnosis)
+
+  // 1. Cek kecocokan persis (prioritaskan diagnosis utama sebelum "dt"/"ec")
+  for (const candidate of [primaryNorm, fullNorm]) {
+    if (!candidate) continue
+    for (const d of STANDARD_DIAGNOSES) {
+      if (d.name.toLowerCase() === candidate) return d.icd10
+      if (d.aliases?.some((a) => a.toLowerCase() === candidate)) return d.icd10
+    }
+  }
+
+  // 2. Cek kecocokan kata utuh terpanjang di dalam teks diagnosis
+  let bestCode = ''
+  let bestLen = 0
+  for (const candidate of [primaryNorm, fullNorm]) {
+    if (!candidate) continue
+    for (const d of STANDARD_DIAGNOSES) {
+      const terms = [d.name, ...(d.aliases || [])]
+      for (const term of terms) {
+        const t = term.toLowerCase().trim()
+        if (t.length < 2 || t.length <= bestLen) continue
+        const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        if (new RegExp(`(?:^|\\s|/)${escaped}(?:$|\\s|/)`, 'i').test(candidate)) {
+          bestCode = d.icd10
+          bestLen = t.length
+        }
+      }
+    }
+    if (bestCode) return bestCode
+  }
+
+  return ''
+}
+
+/**
+ * Mencocokkan nama prosedur/pemeriksaan dengan kamus ICD-9-CM lokal secara otomatis (tanpa AI).
+ */
+export function resolveIcd9(rawProcedure: string): string {
+  if (!rawProcedure || !rawProcedure.trim()) return ''
+  const norm = rawProcedure.toLowerCase().replace(/\s*\[\d+(?:\.\d+)?\]\s*/g, '').replace(/\s+/g, ' ').trim()
+  if (!norm) return ''
+
+  for (const p of STANDARD_PROCEDURES) {
+    if (p.name.toLowerCase() === norm) return p.icd9
+    if (p.aliases?.some((a) => a.toLowerCase() === norm)) return p.icd9
+  }
+
+  let bestCode = ''
+  let bestLen = 0
+  for (const p of STANDARD_PROCEDURES) {
+    const terms = [p.name, ...(p.aliases || [])]
+    for (const term of terms) {
+      const t = term.toLowerCase().trim()
+      if (t.length < 2 || t.length <= bestLen) continue
+      const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (new RegExp(`(?:^|\\s|/)${escaped}(?:$|\\s|/)`, 'i').test(norm)) {
+        bestCode = p.icd9
+        bestLen = t.length
+      }
+    }
+  }
+  return bestCode
 }
 
 export interface StandardComplaint {

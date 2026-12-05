@@ -12,6 +12,8 @@ import {
   Eye,
   EyeOff,
   FileText,
+  ScanEye,
+  Loader2,
 } from 'lucide-react'
 import { useUi } from '../store'
 import { verifyBiometric } from '../webauthn'
@@ -22,6 +24,7 @@ export interface ViewerImage {
   dataUrl?: string
   name?: string
   type?: string
+  tag?: string
 }
 
 interface ImageViewerModalProps {
@@ -29,6 +32,8 @@ interface ImageViewerModalProps {
   onClose: () => void
   images: ViewerImage[]
   initialIndex?: number
+  onScanImage?: (index: number, image: ViewerImage) => Promise<void> | void
+  isScanning?: boolean
 }
 
 export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
@@ -36,6 +41,8 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   onClose,
   images,
   initialIndex = 0,
+  onScanImage,
+  isScanning = false,
 }) => {
   const { unmasked, setUnmasked } = useUi()
   const [currentIndex, setCurrentIndex] = useState(initialIndex)
@@ -260,6 +267,19 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onScanImage && !currentImage.type?.startsWith('video/') && !currentImage.type?.startsWith('audio/') && currentImage.type !== 'application/pdf' && (
+            <button
+              type="button"
+              disabled={isScanning}
+              onClick={() => onScanImage(currentIndex, currentImage)}
+              aria-label={currentImage.tag ? 'Pindai Ulang Lampiran' : 'Pindai Lampiran'}
+              title={currentImage.tag ? 'Pindai Ulang Lampiran' : 'Pindai Lampiran'}
+              className="px-2.5 py-2 rounded-xl bg-primary/90 hover:bg-primary text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {isScanning ? <Loader2 size={15} className="animate-spin" /> : <ScanEye size={15} />}
+              <span>{currentImage.tag ? 'Pindai Ulang' : 'Pindai'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleMask}

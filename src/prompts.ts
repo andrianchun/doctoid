@@ -102,7 +102,7 @@ ATURAN WAJIB:
 2. Tambahkan/koreksi diagnosis di (A) jika ada yang kurang atau perlu diferensial (termasuk memastikan ICD-10 terisi akurat).
 3. Tambahkan/koreksi terapi di (P) sesuai standar klinis EBM dan PNPK terkait (mis. obat lambung pada NSAID, antihipertensi, tata laksana emergensi, dll). Hapus terapi yang kontraindikasi.
 4. Jangan menghapus data lama yang sudah benar, cukup tambahkan yang kurang atau perbaiki yang salah.
-5. Sediakan ringkasan obrolan (komentar) singkat, hangat, namun tajam dan profesional mengenai apa saja yang Anda koreksi/tambahkan dan alasannya (maksimal 3-4 kalimat).
+5. Sediakan ringkasan sangat singkat dalam "komentar": awali dengan "[Layak MRS]" atau "[Observasi / Rajal]" lalu MAKSIMAL 1-2 kalimat padat mengenai indikasi rawat/klaim BPJS dan poin yang ditambah/diganti/dihapus.
 
 Balas HANYA JSON valid dengan skema:
 {

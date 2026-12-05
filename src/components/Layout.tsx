@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, PenLine, BedDouble, Stethoscope, FolderOpen } from 'lucide-react'
 
@@ -80,6 +80,93 @@ export default function Layout() {
     }
   }, [navigate, location.pathname])
 
+  const [keyboardOffset, setKeyboardOffset] = useState(0)
+  const [isDockInputFocused, setIsDockInputFocused] = useState(false)
+
+  // Penyesuaian viewport & auto-scroll saat keyboard HP muncul agar input tidak tertutup keyboard
+  useEffect(() => {
+    const isEditableElement = (el: EventTarget | null): el is HTMLElement => {
+      if (!(el instanceof HTMLElement)) return false
+      if (el.isContentEditable) return true
+      const tag = el.tagName
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true
+      if (tag === 'INPUT') {
+        const type = (el as HTMLInputElement).type?.toLowerCase()
+        return !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'hidden'].includes(type)
+      }
+      return false
+    }
+
+    const scrollFocusedFieldIntoView = () => {
+      const active = document.activeElement
+      if (!isEditableElement(active)) return
+      if (active.closest('#bottom-dock-container')) return
+
+      const vv = window.visualViewport
+      const visibleHeight = vv ? vv.height : window.innerHeight
+      const rect = active.getBoundingClientRect()
+      const topSafe = 56
+      const bottomSafe = visibleHeight - 28
+
+      if (rect.bottom > bottomSafe || rect.top < topSafe) {
+        active.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+      }
+    }
+
+    const updateViewportMetrics = () => {
+      const vv = window.visualViewport
+      if (!vv) return
+      const diff = Math.round(window.innerHeight - (vv.height + vv.offsetTop))
+      // Abaikan selisih kecil (< 120px) dari address bar browser
+      const kbHeight = diff > 120 ? diff : 0
+      setKeyboardOffset(kbHeight)
+      if (kbHeight > 0) {
+        scrollFocusedFieldIntoView()
+      }
+    }
+
+    let t1: number | undefined
+    let t2: number | undefined
+
+    const handleFocusIn = (e: FocusEvent) => {
+      const target = e.target
+      if (!isEditableElement(target)) return
+      const inDock = Boolean(target.closest('#bottom-dock-container'))
+      setIsDockInputFocused(inDock)
+      if (inDock) return
+
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      t1 = window.setTimeout(scrollFocusedFieldIntoView, 120)
+      t2 = window.setTimeout(scrollFocusedFieldIntoView, 350)
+    }
+
+    const handleFocusOut = () => {
+      window.setTimeout(() => {
+        const active = document.activeElement
+        if (!isEditableElement(active)) {
+          setIsDockInputFocused(false)
+        } else {
+          setIsDockInputFocused(Boolean(active.closest('#bottom-dock-container')))
+        }
+      }, 60)
+    }
+
+    document.addEventListener('focusin', handleFocusIn, true)
+    document.addEventListener('focusout', handleFocusOut, true)
+    window.visualViewport?.addEventListener('resize', updateViewportMetrics)
+    window.visualViewport?.addEventListener('scroll', updateViewportMetrics)
+
+    return () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
+      document.removeEventListener('focusin', handleFocusIn, true)
+      document.removeEventListener('focusout', handleFocusOut, true)
+      window.visualViewport?.removeEventListener('resize', updateViewportMetrics)
+      window.visualViewport?.removeEventListener('scroll', updateViewportMetrics)
+    }
+  }, [])
+
   // Gestur Swipe Horizontal antar Tab Utama
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
@@ -128,7 +215,18 @@ export default function Layout() {
       onPointerUp={handlePointerUp}
     >
       {/* Konten Utama */}
-      <div className="flex-1 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
+      <div
+        className={`flex-1 ${
+          isBrainstorm
+            ? 'pb-[calc(14rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[calc(7rem+env(safe-area-inset-bottom,0px))]'
+        }`}
+        style={
+          keyboardOffset > 0
+            ? { paddingBottom: `calc(${isBrainstorm ? '14rem' : '7rem'} + ${keyboardOffset}px)` }
+            : undefined
+        }
+      >
         <div key={location.pathname} className="animate-in fade-in duration-100">
           <Outlet />
         </div>
@@ -137,7 +235,10 @@ export default function Layout() {
       {/* Floating Unified Dock Container */}
       <div
         id="bottom-dock-container"
-        className="fixed inset-x-2 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-sm pointer-events-none flex flex-col items-center"
+        className={`fixed inset-x-2 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-sm pointer-events-none flex flex-col items-center transition-all duration-150 ${
+          keyboardOffset > 0 && !isDockInputFocused ? 'opacity-0 translate-y-6' : 'opacity-100 translate-y-0'
+        }`}
+        style={keyboardOffset > 0 && isDockInputFocused ? { bottom: `${keyboardOffset + 12}px` } : undefined}
       >
         {/* Slot Input AI di bagian atas (hanya saat di Brainstorm) */}
         <div id="bottom-dock-addon" className="w-full pointer-events-auto" />

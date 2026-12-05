@@ -133,9 +133,7 @@ body {
 }
 
 button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
+a:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -237,11 +235,43 @@ input, textarea, [contenteditable="true"] {
   scrollbar-width: none;
 }
 
+/* Animasi circular wipe ringan untuk ikon D Doctoid saat memproses */
+@keyframes doctoid-circular-wipe {
+  0% {
+    clip-path: circle(18% at 50% 50%);
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  50% {
+    clip-path: circle(75% at 50% 50%);
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    clip-path: circle(18% at 50% 50%);
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+}
+
+.animate-doctoid-wipe {
+  animation: doctoid-circular-wipe 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 /* Kunci scroll background saat dialog/modal terbuka */
 html.scroll-locked,
 body.scroll-locked {
   overflow: hidden !important;
   overscroll-behavior: none !important;
+}
+
+/* Ruang aman saat input/textarea di-scroll otomatis ke layar (hindari tertutup header/keyboard HP) */
+input,
+textarea,
+select,
+[contenteditable="true"] {
+  scroll-margin-top: 84px;
+  scroll-margin-bottom: 140px;
 }
 
 /* ==========================================================================

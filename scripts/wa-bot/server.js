@@ -112,6 +112,18 @@ function toTimestampMs(rawTs) {
   return n < 1e12 ? Math.round(n * 1000) : Math.round(n)
 }
 
+const debugEvents = []
+let debugStats = {
+  totalRawMessages: 0,
+  totalUpserts: 0,
+  recentRaw: [],
+  recentUpserts: [],
+}
+function recordDebugEvent(tag, detail) {
+  debugEvents.push({ ts: new Date().toISOString(), tag, detail })
+  if (debugEvents.length > 120) debugEvents.shift()
+}
+
 let botState = {
   active: true,
   connected: false,
@@ -747,34 +759,32 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
         const buffer = await downloadMediaMessage(msg, 'buffer', {})
 
         if (isImage) {
+          const origMime = unwrap.imageMessage?.mimetype || 'image/jpeg'
+          const ext = origMime.includes('png') ? 'png' : origMime.includes('webp') ? 'webp' : 'jpg'
           const fileId = `${msgTsMs}_${Math.random().toString(36).substring(7)}`
-          const fileName = `Foto_${fileId}.webp`
+          const fileName = `Foto_${fileId}.${ext}`
           mediaName = fileName
-          mediaType = 'image/webp'
+          mediaType = origMime
 
           const mediaDir = path.join(PUBLIC_DIR, 'media')
           if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true })
           const filePath = path.join(mediaDir, fileName)
 
           try {
-            const highResWebp = await sharp(buffer)
-              .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-              .webp({ quality: 82 })
-              .toBuffer()
-
-            fs.writeFileSync(filePath, highResWebp)
+            // Simpan file asli dari WhatsApp tanpa resize/kompresi lossy agar screenshot SIMRS tetap tajam
+            fs.writeFileSync(filePath, buffer)
             mediaUrl = `http://35.255.95.161:3001/media/${fileName}`
-            console.log(`✓ Foto Full-HD WebP disimpan: ${fileName} (${(highResWebp.length / 1024).toFixed(0)} KB)`)
+            console.log(`✓ Foto asli disimpan tanpa kompresi: ${fileName} (${(buffer.length / 1024).toFixed(0)} KB)`)
 
-            const previewWebp = await sharp(highResWebp)
+            // Preview ringan hanya untuk payload Inbox JSON agar sync tetap cepat
+            const previewWebp = await sharp(buffer)
               .resize(720, 720, { fit: 'inside', withoutEnlargement: true })
-              .webp({ quality: 60 })
+              .webp({ quality: 65 })
               .toBuffer()
             mediaDataUrl = `data:image/webp;base64,${previewWebp.toString('base64')}`
           } catch (e) {
-            console.warn('Kompresi webp gagal, fallback ke jpeg:', e.message)
-            mediaType = 'image/jpeg'
-            mediaDataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
+            console.warn('Pembuatan preview gagal, fallback ke buffer asli:', e.message)
+            mediaDataUrl = `data:${origMime};base64,${buffer.toString('base64')}`
           }
         } else if (isVideo) {
           mediaType = unwrap.videoMessage.mimetype || 'video/mp4'
@@ -1017,6 +1027,7 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
       printQRInTerminal: false,
       browser: Browsers.ubuntu('Chrome'),
       syncFullHistory: false,
+      shouldIgnoreJid: (jid) => !jid || jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter'),
       shouldSyncHistoryMessage: (msg) => msg?.syncType === 0 || msg?.syncType === 6,
       getMessage: async (key) => msgCache.get(key?.id),
     })
@@ -1191,12 +1202,22 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
 
     // Listener Pesan Masuk Real-Time & Append Offline (STRICT: EKSKLUSIF HANYA Grup Doctobot!)
     currentSock.ev.on('messages.upsert', async ({ messages, type }) => {
+      debugStats.totalUpserts += 1
+      debugStats.recentUpserts.push({
+        ts: new Date().toISOString(),
+        type,
+        count: (messages || []).length,
+        jids: (messages || []).slice(0, 5).map((m) => m?.key?.remoteJid || '-'),
+      })
+      if (debugStats.recentUpserts.length > 15) debugStats.recentUpserts.shift()
       if (sock !== currentSock) return
       if (!botState.active) return
       if (type !== 'notify' && type !== 'append') return
       for (const m of messages || []) {
         if (m?.key?.remoteJid === botConfig.clinicalGroupId) {
-          console.log(`📨 [UPSERT:${type}] id=${m.key.id} fromMe=${Boolean(m.key.fromMe)} hasMessage=${Boolean(m.message)} stub=${m.messageStubType || '-'} ${m.messageStubParameters?.[0] ? `param=${m.messageStubParameters[0]}` : ''}`)
+          const info = `id=${m.key.id} fromMe=${Boolean(m.key.fromMe)} hasMessage=${Boolean(m.message)} stub=${m.messageStubType || '-'} ${m.messageStubParameters?.[0] ? `param=${m.messageStubParameters[0]}` : ''}`
+          console.log(`📨 [UPSERT:${type}] ${info}`)
+          recordDebugEvent(`UPSERT:${type}`, info)
         }
       }
       await enqueueGroupMessages(messages, { source: type, notifyPush: type === 'notify' })
@@ -1206,12 +1227,30 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
     try {
       currentSock.ws.on('CB:message', (node) => {
         const a = node?.attrs || {}
-        if (a.from && a.from === botConfig.clinicalGroupId) {
+        debugStats.totalRawMessages += 1
+        debugStats.recentRaw.push({
+          ts: new Date().toISOString(),
+          id: a.id || '-',
+          from: a.from || '-',
+          recipient: a.recipient || '-',
+          type: a.type || '-',
+        })
+        if (debugStats.recentRaw.length > 15) debugStats.recentRaw.shift()
+        if ((a.from && a.from === botConfig.clinicalGroupId) || (a.recipient && a.recipient === botConfig.clinicalGroupId)) {
           const encTypes = (Array.isArray(node.content) ? node.content : [])
             .filter((c) => c?.tag === 'enc')
             .map((c) => c.attrs?.type)
             .join(',')
-          console.log(`🛰️ [RAW] Stanza grup Doctobot diterima id=${a.id} participant=${a.participant || '-'} type=${a.type || '-'} enc=${encTypes || '-'}`)
+          const rawInfo = `id=${a.id} from=${a.from || '-'} recipient=${a.recipient || '-'} participant=${a.participant || '-'} type=${a.type || '-'} enc=${encTypes || '-'}`
+          console.log(`🛰️ [RAW] Stanza grup Doctobot diterima ${rawInfo}`)
+          recordDebugEvent('RAW', rawInfo)
+        } else if (a.from && a.from.endsWith('@g.us')) {
+          const gName = groupCache.get(a.from)?.subject || ''
+          if (/docto/i.test(gName)) {
+            const nonTargetInfo = `group="${gName}" (${a.from}) id=${a.id} active=${botConfig.clinicalGroupId}`
+            console.log(`ℹ️ [RAW-NON-TARGET] Stanza masuk ke grup "${gName}" (${a.from}) id=${a.id}; target aktif=${botConfig.clinicalGroupId}`)
+            recordDebugEvent('RAW-NON-TARGET', nonTargetInfo)
+          }
         }
       })
     } catch {}
@@ -1236,6 +1275,7 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
       const totalMsgs = Array.isArray(messages) ? messages.length : 0
       const groupMsgs = (messages || []).filter((m) => m?.key?.remoteJid === botConfig.clinicalGroupId)
       console.log(`📚 [HISTORY] syncType=${syncType ?? 'unknown'} total=${totalMsgs} doctobot=${groupMsgs.length} isLatest=${isLatest}`)
+      recordDebugEvent('HISTORY', `syncType=${syncType ?? 'unknown'} total=${totalMsgs} doctobot=${groupMsgs.length} isLatest=${isLatest}`)
       if (groupMsgs.length === 0) return
       await enqueueGroupMessages(groupMsgs, { source: 'history', notifyPush: false })
     })
@@ -2080,6 +2120,24 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/status') {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify(botState))
+    return
+  }
+
+  // GET /api/debug (Diagnostik metadata-only untuk melacak masuknya pesan & dekripsi)
+  if (req.method === 'GET' && url.pathname === '/api/debug') {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({
+      uptimeSec: Math.round(process.uptime()),
+      active: botState.active,
+      connected: botState.connected,
+      wsIsOpen: Boolean(sock?.ws?.isOpen),
+      clinicalGroupId: botConfig.clinicalGroupId,
+      lastGroupMsgTsMs: botConfig.lastGroupMsgTsMs || 0,
+      clearedAtMs: botConfig.clearedAtMs || 0,
+      processedIdsCount: processedMsgIdSet.size,
+      ...debugStats,
+      events: debugEvents,
+    }))
     return
   }
 

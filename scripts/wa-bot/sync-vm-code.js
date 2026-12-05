@@ -1,17 +1,15 @@
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import zlib from 'zlib'
 
 async function syncVM() {
   console.log('🚀 Menyiapkan pembaruan langsung server.js ke VM GCE...')
 
   const serverJsPath = path.resolve('scripts', 'wa-bot', 'server.js')
-  const serverJsContent = fs.readFileSync(serverJsPath, 'utf8')
-  const serverB64 = Buffer.from(serverJsContent).toString('base64')
-  console.log('✓ server.js terbaca dan dikonversi ke base64 (' + serverB64.length + ' chars)')
-
-  const iconB64Path = path.resolve('scripts', 'wa-bot', 'icon_b64.txt')
-  const iconB64 = fs.existsSync(iconB64Path) ? fs.readFileSync(iconB64Path, 'utf8').trim() : ''
+  const serverJsContent = fs.readFileSync(serverJsPath)
+  const serverGzipB64 = zlib.gzipSync(serverJsContent, { level: 9 }).toString('base64')
+  console.log('✓ server.js terbaca & dikompresi gzip+base64 (' + serverGzipB64.length + ' chars)')
 
   const cfgPath = path.join(os.homedir(), '.config', 'configstore', 'firebase-tools.json')
   const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'))
@@ -32,11 +30,8 @@ async function syncVM() {
 set -e
 echo "=== UPDATING DOCTOID WA BOT CODE ==="
 mkdir -p /opt/wa-bot
-cat << 'EOF' | base64 -d > /opt/wa-bot/server.js
-${serverB64}
-EOF
-cat << 'EOF' | base64 -d > /opt/wa-bot/icon.jpg
-${iconB64}
+cat << 'EOF' | base64 -d | gzip -d > /opt/wa-bot/server.js
+${serverGzipB64}
 EOF
 
 cd /opt/wa-bot
@@ -60,7 +55,7 @@ echo "=== WA BOT CODE UPDATED & RESTARTED SUCCESSFULLY ==="
         fingerprint,
         items: [{ key: 'startup-script', value: startupScript }],
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(90000),
     }
   )
   console.log('setMetadata response status:', setRes.status)

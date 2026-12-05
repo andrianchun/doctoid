@@ -6,8 +6,20 @@ export interface VisionAttachmentItem {
   name: string
   type: string
   dataUrl: string
+  url?: string
   kategori?: 'pemfis' | 'penunjang'
   tag?: AttachmentTag
+}
+
+export interface SimrsSoapExtract {
+  nama_depan?: string
+  no_rm?: string
+  usia?: string
+  S?: string
+  O_pemfis?: string
+  O_penunjang?: string
+  A?: string[]
+  P?: string[]
 }
 
 export interface ClinicalVisionResult {
@@ -19,6 +31,7 @@ export interface ClinicalVisionResult {
   }[]
   penunjangTextSummary: string
   hasAbnormalLab: boolean
+  simrsSoap?: SimrsSoapExtract
 }
 
 function getGeminiApiKeys(): string[] {
@@ -48,13 +61,13 @@ const VISION_MODELS = [
  * Mengubah resolusi foto kamera/WhatsApp (3000-4000px) menjadi maksimal 1024px JPEG (kualitas 0.75).
  * Memangkas ukuran payload dari ~25MB menjadi < 1MB sehingga upload 30x lebih cepat dan hemat memori.
  */
-async function compressImageForVision(dataUrl: string, maxDim = 1024, quality = 0.75): Promise<string> {
+async function compressImageForVision(dataUrl: string, maxDim = 1800, quality = 0.88): Promise<string> {
   if (typeof window === 'undefined' || !dataUrl.startsWith('data:image/')) return dataUrl
   return new Promise((resolve) => {
     const img = new Image()
     img.onload = () => {
       let { width, height } = img
-      if (width <= maxDim && height <= maxDim && dataUrl.length < 300 * 1024) {
+      if (width <= maxDim && height <= maxDim && dataUrl.length < 450 * 1024) {
         return resolve(dataUrl)
       }
       if (width > height) {
@@ -89,6 +102,26 @@ async function compressImageForVision(dataUrl: string, maxDim = 1024, quality = 
  * Menganalisis lampiran medis (EKG, CT Scan/Thorax, Lab, Foto Fisik) menggunakan AI Vision Cerdas.
  * 100% Free, Cepat, dan Akurat.
  */
+async function ensureImageDataUrl(item: VisionAttachmentItem): Promise<VisionAttachmentItem> {
+  if (item.dataUrl && item.dataUrl.startsWith('data:image/')) return item
+  if (!item.url) return item
+  try {
+    const res = await fetch(item.url, { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return item
+    const blob = await res.blob()
+    if (!blob.type.startsWith('image/')) return item
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onloadend = () => resolve((reader.result as string) || '')
+      reader.onerror = reject
+      reader.readAsDataURL(blob)
+    })
+    return dataUrl ? { ...item, dataUrl } : item
+  } catch {
+    return item
+  }
+}
+
 export async function analyzeAndClassifyAttachments(
   attachments: VisionAttachmentItem[],
   rawText: string = '',
@@ -104,7 +137,10 @@ export async function analyzeAndClassifyAttachments(
     }
   }
 
-  const imageItems = attachments.filter((a) => a.type?.startsWith('image/') && a.dataUrl)
+  const hydratedAttachments = await Promise.all(
+    attachments.map((a) => (a.type?.startsWith('image/') || /\.(?:webp|jpg|jpeg|png)$/i.test(a.name || '') ? ensureImageDataUrl(a) : a))
+  )
+  const imageItems = hydratedAttachments.filter((a) => (a.type?.startsWith('image/') || a.dataUrl?.startsWith('data:image/')) && a.dataUrl)
 
   // 1. Coba pemrosesan AI Vision Multimodal via Gemini Flash (Prioritas #1: 1-2 detik, Gratis)
   const keys = getGeminiApiKeys()
@@ -150,6 +186,7 @@ interface GeminiVisionParsedOutput {
   ekg_summary?: string
   radiologi_summary?: string
   pdx?: string[]
+  simrs_soap?: SimrsSoapExtract
 }
 
 async function callGeminiVision(
@@ -210,6 +247,18 @@ ATURAN KLINIS WAJIB:
    - JANGAN masukkan pemeriksaan yang gambarnya/hasilnya SUDAH ADA di lampiran ke dalam pdx! (Karena hasil pemeriksaan tersebut sudah masuk ke data penunjang).
    - pdx HANYA untuk usulan pemeriksaan diagnostik lanjutan yang BELUM ADA di lampiran (misal: jika disarankan "Pro CT Angiografi", "Rencana Echocardiografi", "Cek Profil Lipid"). Jika tidak ada usulan baru, kosongkan: "pdx": [].
 
+6. SCREENSHOT LAYAR SIMRS (mis. SIMRS Khanza "Riwayat S.O.A.P.I.E", Medifirst, dll.):
+   - Jika ada gambar berupa screenshot layar komputer/aplikasi SIMRS dengan kolom Anamnesis/Subjektif (S), Pemeriksaan Fisik/Objektif (O), Asesmen (A), Planning/Pemberian Obat (P):
+     * Baca teks kolom secara teliti meskipun huruf kecil.
+     * Isi objek "simrs_soap":
+       - "nama_depan", "no_rm", "usia": dari header identitas pasien SIMRS (jika terlihat).
+       - "S": keluhan utama, RPS, RPD, RPO dari kolom Subjektif/Anamnesis.
+       - "O_pemfis": KU, GCS, TD, Nadi/HR, RR, Suhu, SpO2, K/L, Thorax, Cor, Abd, Ekstremitas, Motorik, N. Cranialis dari kolom Objektif.
+       - "O_penunjang": bila ada hasil penunjang/lab/radiologi tertulis di SIMRS.
+       - "A": array string diagnosis dari kolom Asesmen.
+       - "P": array string obat/tindakan medis dari kolom Planning/Pemberian Obat (mis. "SL Captopril 12.5 mg", "IVFD NS 20 tpm", "Inj. Omeprazole 40 mg"); ABAIKAN item BHP/alat habis pakai seperti spuit, infuset, wing needle, handsaplast.
+   - Jika TIDAK ada screenshot SIMRS, abaikan atau kosongkan "simrs_soap".
+
 OUTPUT HARUS BERUPA JSON VALID dengan struktur persis seperti ini:
 {
   "images": [
@@ -218,12 +267,13 @@ OUTPUT HARUS BERUPA JSON VALID dengan struktur persis seperti ini:
   "lab_abnormal": ["Leukosit 14.500 ↑", "GDS 245 ↑"],
   "ekg_summary": "Sinus Rhythm, HR 78 bpm, tidak tampak aritmia/PVC/AF, ST-T changes (-)",
   "radiologi_summary": "CT Scan Kepala: Infark lakunar kapsula interna D\nXray Thorax: Kardiomegali",
-  "pdx": []
+  "pdx": [],
+  "simrs_soap": null
 }`
 
   parts.push({ text: prompt })
 
-  // Coba model dan kunci yang tersedia dengan batas waktu (timeout) 10 detik agar tidak menggantung
+  // Coba model dan kunci yang tersedia dengan batas waktu (timeout) 20 detik agar screenshot SIMRS beresolusi tinggi selesai dibaca
   for (const key of keys.slice(0, 3)) {
     for (const model of VISION_MODELS) {
       try {
@@ -239,7 +289,7 @@ OUTPUT HARUS BERUPA JSON VALID dengan struktur persis seperti ini:
                 temperature: 0.1,
               },
             }),
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(20000),
           }
         )
 
@@ -314,6 +364,7 @@ function mergeVisionResult(
     pdxSuggestions,
     penunjangTextSummary: normalizePenunjangText(penunjangSections.join('\n\n')),
     hasAbnormalLab: Boolean(visionData.lab_abnormal && visionData.lab_abnormal.length > 0),
+    simrsSoap: visionData.simrs_soap || undefined,
   }
 }
 

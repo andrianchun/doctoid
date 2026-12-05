@@ -3,6 +3,7 @@ import { getLocalDateString } from './utils/dateFormat'
 import { isValidPatientName, isGenderToken as checkGenderToken } from './utils/patientName'
 import { normalizePenunjangText } from './utils/penunjangNormalizer'
 import { cleanDuplicateMedicalPrefixes } from './utils/visitePemfis'
+import { resolveIcd10, resolveIcd9 } from './utils/clinicalDictionary'
 
 /* Deteksi token jenis kelamin (L/P/Laki-laki/Perempuan) agar tidak pernah salah dibaca sebagai nama pasien */
 export function isGenderToken(str: string): boolean {
@@ -32,7 +33,14 @@ const DRUG_INDICATORS =
   /\b(?:ivfd|infus|injeksi|inj|drip|bolus|tab|tablet|kapsul|caps|kaplet|amp|ampul|vial|syrup|sirup|supp|suppositoria|mg|mcg|gr|gram|ml|cc|tpm|gtt|iu|ui|po|iv|im|sc|prn|flash|paracetamol|citicolin|citicoline|piracetam|mecobalamin|santagesik|ketorolac|ondansetron|omeprazole|ranitidine|ceftriaxone|ceftri|cefixime|asering|rl|ns|nacl|d5|d10|manitol|mannitol|aspilet|clopidogrel|atorvastatin|amlodipine|candesartan|furosemide|phenytoin|valproat|diazepam|asam\s*folat|beneuron|neurobion|b\s*complex)\b/i
 
 const NOISE_PHRASES =
-  /^(?:selamat\s*(?:pagi|siang|sore|malam)|assalamu['a-z]*|halo|mohon\s*(?:izin|advis|arahan|bimbingan|tatalaksana|petunjuk)|terima\s*kasih|matur\s*nuwun|ts\s*dr|dokter\s*jaga|ttd|asal\s*pasien)/i
+  /^(?:selamat\s*(?:pagi|siang|sore|malam)|assalamu['a-z]*|halo|mohon\s*(?:izin|advis|advice|arahan|bimbingan|tatalaksana|petunjuk)|terima\s*kasih|matur\s*nuwun|ts\s*dr|dokter\s*jaga|ttd|asal\s*pasien)/i
+
+/* Baris basa-basi / pengantar lampiran foto di chat WA yang tidak mengandung data klinis */
+const CHAT_FILLER_LINE_RE =
+  /^(?:(?:ini|berikut|untuk)\s+(?:hasil\s+)?(?:foto|lab(?:oratorium)?|ekg|ecg|thorax|rontgen|ro|ct[\s-]?scan|usg|bacaan)(?:\s*nya)?(?:\s+(?:nggih|ya))?\s*(?:dok(?:ter)?)?[.,!?\s]*$|(?:hasil\s+)?(?:foto|lab(?:oratorium)?|ekg|ecg|thorax|rontgen)(?:\s*nya)?(?:\s+(?:nggih|ya))?\s+dok(?:ter)?[.,!?\s]*$|.*(?:bacaannya\s+(?:masih\s+)?belum\s+ada|belum\s+ada\s+bacaan|hasilnya\s+nyusul|nyusul\s+(?:ya\s+)?dok)[.,!?\s]*$|(?:nggih|inggih|siap|baik|oke|ok|terima\s*kasih|makasih|matur\s*nuwun)\s*(?:dok(?:ter)?)?[.,!?\s]*$|mohon\s*(?:izin\s+)?(?:advis|advice|arahan|bimbingan|petunjuk|tatalaksana)\b.*$)/i
+
+const GREETING_INTRO_PREFIX_RE =
+  /^(?:(?:ass?al?a?mu'?alaikum|ass?lm(?:ualaikum)?|selamat\s*(?:pagi|siang|sore|malam)|halo|yth\.?)\b[^/\n]*?)?(?:\b(?:dok(?:ter)?|ts)\b[.,\s]*)?(?:\b(?:bade|izin|ijin|mau|ingin|mohon)\s+(?:lapor|konsul|melaporkan|konsultasi)(?:\s+(?:pasien|px|ob|igd|baru))?\b[.,:\s]*)+/i
 
 /**
  * Filter ketat teks yang BUKAN terapi (header chat WhatsApp, nama dokter/pengirim "Raseno", sapaan, dsb.)
@@ -99,22 +107,44 @@ export function lineToTerapi(line: string, today: string, defaultKategori?: Tera
 
   // Strip prefiks verb diagnostik: "Cek BGA" → "BGA", "Periksa DL" → "DL", "Ambil kultur" → "Kultur"
   const cleanDx = clean.replace(/^(?:cek|periksa|ambil|pro|rencana|lakukan|kirim|usul|order|request)\s+/i, '').trim()
-  const usedClean = (defaultKategori === 'Diagnostik' || /^(?:cek|periksa|ambil)\s+/i.test(clean)) ? cleanDx : clean
-  
-  // Deteksi nama dan dosis: mis. "Citicolin 500mg" -> "Citicolin" | "500mg"
-  // atau "IVFD NS 0,9% 15 tpm" -> "IVFD NS 0,9%" | "15 tpm"
+  const isDiagVerb = /^(?:cek|periksa|ambil|pro|rencana|usul|order|request)\s+/i.test(clean)
+  const isDiagNoun =
+    /\b(?:ct[\s-]?scan|msct|mri|usg|ekg|ecg|xray|x-ray|rontgen|ro\s+thorax|foto\s+thorax|bga|agd|kultur|darah\s*lengkap|elektrolit|hba1c|gda|gds|gdp|konsul)\b/i.test(
+      clean
+    ) && !DRUG_INDICATORS.test(clean)
+  const usedClean = defaultKategori === 'Diagnostik' || isDiagVerb ? cleanDx : clean
+
   let nama_item = usedClean
   let dosis_keterangan = ''
 
-  const matchDosis = usedClean.match(/^(.+?)\s+((?:\d+[.,]?\d*|\b(?:satu|dua|tiga)\b|\b(?:tab|kapsul|amp|vial|fls|tpm|gtt|mg|mcg|gr|ml|cc|x)\b).*)$/i)
-  if (matchDosis && matchDosis[1].length >= 2) {
-    nama_item = matchDosis[1].trim()
-    dosis_keterangan = matchDosis[2].trim()
+  // Pola 1: Dosis di depan (mis. "2x500mg Paracetamol", "3x1 tab Neurodex", "1x80 mg Aspilet")
+  const doseFirstMatch = usedClean.match(
+    /^(\d+\s*x\s*\d+(?:[.,]\d+)?\s*(?:mg|mcg|gr|g|ml|cc|iu|ui|tab|kaps|kap|amp|vial|fls|puff|tetes)?|\d+(?:[.,]\d+)?\s*(?:mg|mcg|gr|g|ml|cc|tpm|gtt|iu|ui)\b(?:\s*\/\s*\d+\s*(?:jam|hari))?)\s+([A-Za-z].*)$/i
+  )
+  if (doseFirstMatch) {
+    dosis_keterangan = doseFirstMatch[1].trim()
+    nama_item = doseFirstMatch[2].trim()
+  } else {
+    // Pola 2: Nama obat dulu, baru dosis/frekuensi/rute.
+    // Hindari memotong angka persentase/konsentrasi di tengah nama cairan infus (mis. "NaCl 0.9% 20 tpm", "D5 1/2 NS 15 tpm")
+    const matchFreqOrDose = usedClean.match(
+      /^(.+?)\s+((?:\d+\s*x\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)*\s*(?:mg|mcg|gr|g|ml|cc|tpm|gtt|iu|ui|lpm|kolf|amp|vial|tab|kaps|kap|fls|puff|tetes)\b|(?:\b(?:satu|dua|tiga|cito|prn|k\/p)\b)|(?:\b(?:iv|im|sc|po|drip|bolus)\b)).*)$/i
+    )
+    if (matchFreqOrDose && matchFreqOrDose[1].length >= 2) {
+      nama_item = matchFreqOrDose[1].trim()
+      dosis_keterangan = matchFreqOrDose[2].trim()
+    } else {
+      const matchGenericNum = usedClean.match(/^(.+?)\s+(\d+(?:[.,]\d+)?(?:\s*[-/]\s*\d+)*(?:\s+.*)?)$/)
+      if (matchGenericNum && matchGenericNum[1].length >= 2 && !/%$/.test(matchGenericNum[2])) {
+        nama_item = matchGenericNum[1].trim()
+        dosis_keterangan = matchGenericNum[2].trim()
+      }
+    }
   }
 
   let kategori: TerapiItem['kategori'] = defaultKategori || 'Farmakologi'
   if (!defaultKategori) {
-    if (/^(?:cek|periksa|ambil|pro|rencana)\s+/i.test(clean)) {
+    if (isDiagVerb || isDiagNoun) {
       kategori = 'Diagnostik'
     } else if (NON_FARMAKO_REGEX.test(clean) && !DRUG_INDICATORS.test(clean)) {
       kategori = 'Non-Farmakologi'
@@ -130,6 +160,7 @@ export function lineToTerapi(line: string, today: string, defaultKategori?: Tera
     tgl_stop: null,
     status: 'aktif',
     kategori,
+    ...(kategori === 'Diagnostik' ? { icd9: resolveIcd9(nama_item) } : {}),
   }
 }
 
@@ -493,8 +524,9 @@ export function extractDemografi(
 
       // E. Jika belum ada nama, uji apakah segmen ini adalah Nama Pasien
       if (!nama_depan) {
-        // Cek gelar di awal segmen
-        const titleCheck = seg.match(/^(dr|dok|dokter|Tn|Ny|Sdri|Sdr|An|By)\.?\s*(.+)$/i)
+        // Prioritaskan gelar pasien eksplisit di dalam segmen (mis. "Asslmualaikum dokter bade lapor OB Tn.Meseni" -> "Tn." + "Meseni")
+        const embeddedPatientTitle = seg.match(/\b(Tn|Ny|Sdri|Sdr|An|By)(?:\.\s*|\s+)([A-Za-z][A-Za-z'.-]*(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
+        const titleCheck = embeddedPatientTitle || seg.match(/^(Tn|Ny|Sdri|Sdr|An|By)(?:\.\s*|\s+)(.+)$/i)
         let candidateGelar = ''
         let candidateNama = seg
 
@@ -502,6 +534,10 @@ export function extractDemografi(
           candidateGelar = titleCheck[1].toLowerCase()
           candidateNama = titleCheck[2].trim()
         } else {
+          // Abaikan segmen yang jelas merupakan salam / pengantar konsul ke dokter
+          if (/\b(?:ass?alam|ass?lm|selamat\s*(?:pagi|siang|sore|malam)|bade\s*lapor|izin\s*lapor|ijin\s*lapor|mohon\s*(?:advis|advice|konsul)|dokter\s+bade)\b/i.test(seg)) {
+            continue
+          }
           // Bersihkan prefix label seperti "Nama:", "Pasien:", "Px:"
           candidateNama = candidateNama.replace(/^(?:nama(?:\s*pasien)?|pasien|px|identitas)\s*[:-]?\s*/i, '').trim()
         }
@@ -515,9 +551,7 @@ export function extractDemografi(
           !isGenderToken(candidateNama)
         ) {
           if (candidateGelar) {
-            title = (candidateGelar === 'dr' || candidateGelar === 'dok' || candidateGelar === 'dokter')
-              ? 'dr.'
-              : candidateGelar.charAt(0).toUpperCase() + candidateGelar.slice(1) + (titleCheck![1].endsWith('.') ? '' : '.')
+            title = candidateGelar.charAt(0).toUpperCase() + candidateGelar.slice(1) + '.'
           }
           nama_depan = candidateNama.replace(/[/,*_–—|]/g, '').trim()
         }
@@ -558,18 +592,16 @@ export function extractDemografi(
         continue
       }
 
-      const titleMatch = line.match(/[*_~#]*\s*\b(dr|dok|dokter|Tn|Ny|Sdri|Sdr|An|By)\b(?:\.|\s)\s*([A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
+      const titleMatch = line.match(/[*_~#]*\s*\b(Tn|Ny|Sdri|Sdr|An|By)(?:\.\s*|\s+)([A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
       if (titleMatch) {
         const rawGelar = titleMatch[1].toLowerCase()
         const candidateName = titleMatch[2].replace(/[/,*_–—|]/g, '').trim()
         if (
           isValidPatientName(candidateName) &&
           !isGenderToken(candidateName) &&
-          !/^(?:jaga|spesialis|ruangan|pemeriksa|bella|konsul|igd|rawat|bangsal|dokter)/i.test(candidateName)
+          !/^(?:jaga|spesialis|ruangan|pemeriksa|bella|konsul|igd|rawat|bangsal|dokter|bade|lapor)/i.test(candidateName)
         ) {
-          title = (rawGelar === 'dr' || rawGelar === 'dok' || rawGelar === 'dokter')
-            ? 'dr.'
-            : rawGelar.charAt(0).toUpperCase() + rawGelar.slice(1) + (titleMatch[1].endsWith('.') ? '' : '.')
+          title = rawGelar.charAt(0).toUpperCase() + rawGelar.slice(1) + '.'
           nama_depan = candidateName
           break
         }
@@ -740,7 +772,7 @@ interface RawSections {
 const SECTION_HEADER_PATTERNS: { regex: RegExp; section: keyof RawSections }[] = [
   // S (Subjektif) - mendukung Subjektif, Subjektive, Subyektif, Subyektive, Subjective, Subjectif, RPS, Anamnesis, S/, S:, *S/*, *S:*
   {
-    regex: /^\s*(?:[*_~#]*\s*)?(?:S|Subjektif|Subjektive|Subyektif|Subyektive|Subjective|Subjectif|Anamnesis|Keluhan|Keluhan\s*Utama|RPS)\b[*_~#:\s\-–—/]*\s*(.*)$/i,
+    regex: /^\s*(?:[*_~#]*\s*)?(?:S(?=\s*[:/\-–—*]|\s*$)|Subjektif|Subjektive|Subyektif|Subyektive|Subjective|Subjectif|Anamnesis|Keluhan\s*Utama|Keluhan(?=\s*[:/\-–—*]|\s*$)|RPS(?=\s*[:/\-–—*]|\s*$))\b[*_~#:\s\-–—/]*\s*(.*)$/i,
     section: 'S',
   },
   // O - Penunjang Khusus (Lab, Radiologi, Ro Thorax, EKG, CT-Scan, dll.)
@@ -750,20 +782,104 @@ const SECTION_HEADER_PATTERNS: { regex: RegExp; section: keyof RawSections }[] =
   },
   // O - Pemfis / Objektif Umum - mendukung O/, O:, *O/*, *O:*
   {
-    regex: /^\s*(?:[*_~#]*\s*)?(?:O|Objektif|Objektive|Obyektif|Obyektive|Objective|Pemeriksaan\s*Fisik|Pemfis|Status\s*Generalis|Status\s*Neurologi|Status\s*Neurologis|Pemeriksaan)\b[*_~#:\s\-–—/]*\s*(.*)$/i,
+    regex: /^\s*(?:[*_~#]*\s*)?(?:O(?=\s*[:/\-–—*]|\s*$)|Objektif|Objektive|Obyektif|Obyektive|Objective|Pemeriksaan\s*Fisik|Pemfis|Status\s*Generalis|Status\s*Neurologi|Status\s*Neurologis|Pemeriksaan(?=\s*[:/\-–—*]|\s*$))\b[*_~#:\s\-–—/]*\s*(.*)$/i,
     section: 'O_pemfis',
   },
   // A (Assessment) - mendukung A/, A:, *A/*, *A:*, Dx, WD/, DD/ dan cegah kecocokan terhadap "A/n" (Atas Nama) atau "a.n"
   {
-    regex: /^\s*(?:[*_~#]*\s*)?(?:Assessment|Assesment|Asesmen|Diagnosis|Diagnosa|Dx|WD\/?|DD\/?|Impresi\s*Klinis|A(?!\s*[\/.]\s*n\b))\b[*_~#:\s\-–—/]*\s*(.*)$/i,
+    regex: /^\s*(?:[*_~#]*\s*)?(?:Assessment|Assesment|Asesmen|Diagnosis|Diagnosa|Dx|WD\/?|DD\/?|Impresi\s*Klinis|A(?!\s*[\/.]\s*n\b)(?=\s*[:/\-–—*]|\s*$))\b[*_~#:\s\-–—/]*\s*(.*)$/i,
     section: 'A',
   },
   // P (Planning / Advis) - mendukung P/, P:, *P/*, *P:*, PDx, PTx, PMx, PEx, Advis, Rekomendasi
   {
-    regex: /^\s*(?:[*_~#]*\s*)?(?:P|Plan|Planning|PDx|PTx|PMx|PEx|Tatalaksana|Penatalaksanaan|Terapi|Tx|Rencana|Advis|Rekomendasi)\b[*_~#:\s\-–—/]*\s*(.*)$/i,
+    regex: /^\s*(?:[*_~#]*\s*)?(?:P(?=\s*[:/\-–—*]|\s*$)|Plan|Planning|PDx|PTx|PMx|PEx|Tatalaksana|Penatalaksanaan|Terapi|Tx|Rencana|Advis|Rekomendasi)\b[*_~#:\s\-–—/]*\s*(.*)$/i,
     section: 'P',
   },
 ]
+
+const UNHEADED_TTV_RE =
+  /^\s*(?:[*_~#]*\s*)?(?:TD|Tensi|HR|Nadi|RR|SpO2|GCS|KU|Keadaan\s*Umum|Kesadaran)\s*[:=]/i
+
+const UNHEADED_LAB_RE =
+  /^\s*(?:[*_~#]*\s*)?(?:Hb|Hemoglobin|Hct|Ht|Leuko(?:sit)?|WBC|Trombosit|Plt|Eritrosit|RBC|GDA|GDS|GDP|HbA1c|Ureum|Ur|Kreatinin|Cr|Ur\/Cr|SGOT|SGPT|OT\/PT|Elektrolit|Na|K|Cl|Na\/K\/Cl|Albumin|CRP|PCT|Troponin|D-?dimer|BGA|AGD|pH|pCO2|pO2|HCO3)\s*[:=]/i
+
+const DEMOGRAPHIC_SLASH_LINE_RE =
+  /(?:a\s*[\/.]\s*n|atas\s*nama|bpjs|jkn|kis|umum|asuransi|\b\d{1,3}\s*(?:th|thn|tahun|yo)\b)/i
+
+export function splitConsultAndAdvis(rawText: string): { consult: string; advis: string } {
+  if (!rawText) return { consult: '', advis: '' }
+
+  const stripFillerLines = (text: string) =>
+    text
+      .split(/\r?\n/)
+      .map((line) => line.replace(GREETING_INTRO_PREFIX_RE, '').trim())
+      .filter((line) => line && !CHAT_FILLER_LINE_RE.test(line))
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+
+  const cleanAdvis = (text: string) => {
+    let cleaned = text.trim()
+    cleaned = cleaned.replace(/^[*_~#\s-]*(?:Jawaban\s*\/?\s*)?Advis\s*(?:Dokter)?[*_~#:\s-]*(?:\r?\n|$)/i, '').trim()
+    cleaned = cleaned.replace(/^(?:[\s*_~#:-]*\r?\n)+/, '').trim()
+    cleaned = cleaned.replace(/^[*\s]+|[*\s]+$/g, '').trim()
+    return stripFillerLines(cleaned)
+  }
+
+  // 1. Tag pemisah eksplisit dari gateway / server: "---" atau "*Jawaban / Advis Dokter:*"
+  const explicitMarker = rawText.match(/\n\s*---\s*\n\s*(?:[*_~#]*\s*(?:Jawaban\s*\/?\s*)?Advis\s*(?:Dokter)?[*_~#:\s-]*)/i)
+  if (explicitMarker && explicitMarker.index !== undefined) {
+    return {
+      consult: stripFillerLines(rawText.slice(0, explicitMarker.index)),
+      advis: cleanAdvis(rawText.slice(explicitMarker.index + explicitMarker[0].length)),
+    }
+  }
+
+  // 2. Pemisah "Mohon advis..." diikuti oleh jawaban dokter "A:" atau "PTx:"
+  const mohonAdvisMatch = rawText.match(/\n(Mohon\s*(?:advis|advice|tatalaksana|petunjuk|arahan)[^\n]*)\n+([\s\S]*)/i)
+  if (mohonAdvisMatch && mohonAdvisMatch.index !== undefined) {
+    const afterMohon = mohonAdvisMatch[2].trim()
+    if (afterMohon.length > 0) {
+      const doctorReplyMatch = afterMohon.match(/(?:^|\n)\s*(\*?(?:A|Assessment|Asesmen|Dx|Diagnosis|PTx|PDx|Planning|Plan|Terapi|Tx|Advis|Instruksi)\s*[:/][\s\S]*)/i)
+      if (doctorReplyMatch && doctorReplyMatch.index !== undefined) {
+        const offset = doctorReplyMatch[0].startsWith('\n') ? 1 : 0
+        const replyStart = doctorReplyMatch.index + offset
+        const preDoctorText = afterMohon.slice(0, replyStart).trim()
+        const actualAdvis = afterMohon.slice(replyStart).trim()
+
+        const consultEnd = mohonAdvisMatch.index + mohonAdvisMatch[1].length + 1
+        const fullConsult = preDoctorText
+          ? `${rawText.slice(0, consultEnd).trim()}\n\n${preDoctorText}`
+          : rawText.slice(0, consultEnd).trim()
+
+        return {
+          consult: stripFillerLines(fullConsult),
+          advis: cleanAdvis(actualAdvis),
+        }
+      }
+
+      const consultEnd = mohonAdvisMatch.index + mohonAdvisMatch[1].length + 1
+      return {
+        consult: stripFillerLines(rawText.slice(0, consultEnd)),
+        advis: cleanAdvis(afterMohon),
+      }
+    }
+  }
+
+  // 3. Deteksi balasan sekunder "A:" / "PTx:" / "P:" / "Advis:" setelah seksi Planning pertama
+  const secondReply = rawText.match(/(?:^|\n)\s*(?:P|Plan|Planning|PTx|Terapi|Tx)\s*[:/][\s\S]*?\n\s*\n\s*((?:\*?(?:A|Assessment|Asesmen|PTx|P|Plan|Planning|Advis)\s*[:/])[\s\S]+)/i)
+  if (secondReply && secondReply.index !== undefined) {
+    const splitIdx = rawText.lastIndexOf(secondReply[1])
+    if (splitIdx > 0) {
+      return {
+        consult: stripFillerLines(rawText.slice(0, splitIdx)),
+        advis: cleanAdvis(rawText.slice(splitIdx)),
+      }
+    }
+  }
+
+  return { consult: stripFillerLines(rawText), advis: '' }
+}
 
 function sectionize(raw: string): RawSections {
   // Bersihkan header chat WhatsApp (misal "[9/23, 15:03] Andrian: A:" -> "\nA:")
@@ -781,7 +897,8 @@ function sectionize(raw: string): RawSections {
     // Abaikan baris tanda baca liar atau garis pemisah (*, ---, ***, ///)
     if (/^[*_~#:\s\-–—/]+$/.test(line)) continue
 
-    // Abaikan kalimat basa-basi konsultasi di awal/akhir
+    // Abaikan kalimat basa-basi konsultasi & pengantar lampiran foto
+    if (CHAT_FILLER_LINE_RE.test(line)) continue
     if (NOISE_PHRASES.test(line) && !current) continue
     if (/^mohon\s*(?:advis|tatalaksana|petunjuk|arahan)/i.test(line)) continue
     if (/^---\s*$/i.test(line)) continue
@@ -846,26 +963,60 @@ function sectionize(raw: string): RawSections {
       } else if (inlineContent && !/^[*_~#:\s\-–—/]+$/.test(inlineContent)) {
         sections[current].push(inlineContent)
       }
-    } else if (current) {
-      // Jika baris temperatur berada di seksi O_pemfis atau sebelumnya, simpan di O_pemfis
-      if (isTemp) {
+    } else {
+      // Jika baris temperatur atau TTV muncul sebelum ada header O:, arahkan ke O_pemfis
+      if (isTemp || (UNHEADED_TTV_RE.test(line) && current !== 'P' && current !== 'A')) {
+        if (!current) current = 'O_pemfis'
         sections.O_pemfis.push(line)
         continue
       }
 
-      // Deteksi penunjang yang terselip di dalam O_pemfis atau P (misal: "GDA 186 mg/dl", "Hasil Foto Thorax:", "CT Scan Kepala:")
-      const isPenunjangLine = /^(?:(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)?(?:Hasil\s*)?(?:Pemeriksaan\s*|Bacaan\s*)?(?:Foto\s*(?:Thorax|Thoraks|Toraks|Torax)|Ro\s*(?:Thorax|Thoraks|Toraks|Torax)|Rontgen\s*(?:Thorax|Thoraks|Toraks|Torax)|(?:Thorax|Thoraks|Toraks|Torax)\s*Foto|Radiologi|CT[\s-]?Scan|MSCT|MRI|USG|Echo|EKG|GDA|GDS|GDP|HbA1c|Hasil\s*Lab|Lab:))\b/i.test(line)
-      if (isPenunjangLine) {
+      // PENTING: Di dalam seksi P / PDx, baris seperti "CT Scan Kepala", "EKG", "GDA", "Lab:" adalah rencana pemeriksaan,
+      // BUKAN hasil penunjang objektif (O_penunjang)! Hanya alihkan ke O_penunjang jika sedang di O atau belum masuk A/P.
+      const isPenunjangLine =
+        /^(?:(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)?(?:Hasil\s*)?(?:Pemeriksaan\s*|Bacaan\s*)?(?:Foto\s*(?:Thorax|Thoraks|Toraks|Torax)|Ro\s*(?:Thorax|Thoraks|Toraks|Torax)|Rontgen\s*(?:Thorax|Thoraks|Toraks|Torax)|(?:Thorax|Thoraks|Toraks|Torax)\s*Foto|Radiologi|CT[\s-]?Scan|MSCT|MRI|USG|Echo|EKG|GDA|GDS|GDP|HbA1c|Hasil\s*Lab|Lab:))\b/i.test(
+          line
+        ) || (current === 'O_pemfis' && UNHEADED_LAB_RE.test(line))
+
+      if (isPenunjangLine && current !== 'P' && current !== 'A') {
         current = 'O_penunjang'
         const cleanPenunjang = line.replace(/^\s*(?:[*_~#]*\s*)?(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)/i, '').trim()
         sections.O_penunjang.push(cleanPenunjang)
-      } else {
+      } else if (current) {
         sections[current].push(line)
+      } else if (!DEMOGRAPHIC_SLASH_LINE_RE.test(line) && !/^(?:no\.?\s*rm|rm|usia|umur|nama|pasien)\s*[:=]/i.test(line) && line.length >= 12) {
+        // Narasi keluhan awal sebelum header S: (mis. langsung menulis keluhan pasien)
+        current = 'S'
+        sections.S.push(line)
       }
     }
   }
 
   return sections
+}
+
+function splitOutsideParens(text: string): string[] {
+  const parts: string[] = []
+  let buf = ''
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '(') depth++
+    else if (ch === ')' && depth > 0) depth--
+
+    const next = text[i + 1] || ''
+    const isDecimalComma = ch === ',' && /\d/.test(next) && /\d/.test(text[i - 1] || '')
+    if (depth === 0 && !isDecimalComma && (ch === ',' || ch === ';')) {
+      const trimmed = buf.trim()
+      if (trimmed) parts.push(trimmed)
+      buf = ''
+    } else {
+      buf += ch
+    }
+  }
+  const last = buf.trim()
+  if (last) parts.push(last)
+  return parts
 }
 
 function parseDiagnosisLines(lines: string[]): DiagnosisItem[] {
@@ -889,15 +1040,14 @@ function parseDiagnosisLines(lines: string[]): DiagnosisItem[] {
       continue
     }
 
-    // Pisahkan jika ada koma di baris yang sama (mis. "CVA Infark, HT, DM")
-    // Jangan pecah angka desimal berkoma seperti "Hipokalemia 3,25" (koma diikuti digit)
-    const parts = clean.split(/,(?!\d)\s*|;\s*/).map((p) => p.trim()).filter(Boolean)
+    // Pisahkan diagnosis berdasarkan koma/titik koma di luar tanda kurung dan bukan desimal
+    const parts = splitOutsideParens(clean)
     for (const part of parts) {
       if (part.length >= 2) {
         results.push({
           kategori: results.length === 0 ? 'Utama' : 'Sekunder',
           nama_diagnosis: part,
-          icd10: '',
+          icd10: resolveIcd10(part),
         })
       }
     }
@@ -993,23 +1143,34 @@ export function parsePlanningLines(lines: string[], today: string): TerapiItem[]
       continue
     }
 
-    // 5. Deteksi Baris Rute Mandiri (mis. "PO", "IV", "Injeksi:", "Oral:")
+    // 5. Deteksi Baris Rute Mandiri (mis. "PO", "IV", "Injeksi:", "Oral:") atau Inline ("PO: Aspilet 1x80mg")
     const routeOnlyMatch = rawLine.match(/^(?:[*_~#]*\s*)?(PO|IV|IM|SC|Oral|Injeksi|Drip|Topikal|Inhalasi)\s*[:\-–—]?\s*$/i)
     if (routeOnlyMatch) {
       activeRoute = routeOnlyMatch[1].toUpperCase()
+      currentSubCat = 'Farmakologi'
       continue
     }
 
+    let lineRouteOverride = ''
+    let bodyLine = rawLine
+    const inlineRouteMatch = rawLine.match(/^(?:[*_~#]*\s*)?(PO|IV|IM|SC|Oral|Injeksi|Drip|Topikal|Inhalasi)\s*[:\-–—]\s*(.+)$/i)
+    if (inlineRouteMatch) {
+      lineRouteOverride = inlineRouteMatch[1].toUpperCase()
+      bodyLine = inlineRouteMatch[2].trim()
+    }
+
     // 6. Parsing Item Terapi Biasa
-    const cleanItem = rawLine.replace(/^[-•*•–—\d.)\]]+\s*/, '').trim()
+    const cleanItem = bodyLine.replace(/^[-•*•–—\d.)\]]+\s*/, '').trim()
     if (!cleanItem || /^[/\\*_\-~#.,;:\s]+$/.test(cleanItem)) continue
     if (isNonTherapyText(cleanItem)) continue
     if (/\b(?:Foto_\d+|image_\d+|\d{12,}\.(?:webp|jpg|jpeg|png))\b/i.test(cleanItem)) continue
     if (/\.(?:webp|jpg|jpeg|png)$/i.test(cleanItem)) continue
 
+    const parts = splitOutsideParens(cleanItem)
+
     if (currentSubCat === 'Diagnostik') {
-      const parts = cleanItem.split(/[,;]\s*/).map((p) => p.trim()).filter((p) => p && !isNonTherapyText(p))
       for (const p of parts) {
+        if (!p || isNonTherapyText(p)) continue
         items.push({
           nama_item: p,
           dosis_keterangan: '',
@@ -1020,31 +1181,46 @@ export function parsePlanningLines(lines: string[], today: string): TerapiItem[]
         })
       }
     } else if (currentSubCat === 'Monitoring') {
-      items.push({
-        nama_item: cleanItem,
-        dosis_keterangan: '',
-        tgl_mulai: today,
-        tgl_stop: null,
-        status: 'aktif',
-        kategori: 'Monitoring',
-      })
+      for (const p of parts) {
+        if (!p || isNonTherapyText(p)) continue
+        items.push({
+          nama_item: p,
+          dosis_keterangan: '',
+          tgl_mulai: today,
+          tgl_stop: null,
+          status: 'aktif',
+          kategori: 'Monitoring',
+        })
+      }
     } else if (currentSubCat === 'Edukasi') {
-      items.push({
-        nama_item: cleanItem,
-        dosis_keterangan: '',
-        tgl_mulai: today,
-        tgl_stop: null,
-        status: 'aktif',
-        kategori: 'Edukasi',
-      })
+      for (const p of parts) {
+        if (!p || isNonTherapyText(p)) continue
+        items.push({
+          nama_item: p,
+          dosis_keterangan: '',
+          tgl_mulai: today,
+          tgl_stop: null,
+          status: 'aktif',
+          kategori: 'Edukasi',
+        })
+      }
     } else {
       // Terapi (Farmakologi / Non-Farmakologi)
-      const parsed = lineToTerapi(cleanItem, today)
-      if (!isNonTherapyText(parsed.nama_item)) {
-        if (activeRoute && !new RegExp(`\\b${activeRoute}\\b`, 'i').test(parsed.nama_item) && !new RegExp(`\\b${activeRoute}\\b`, 'i').test(parsed.dosis_keterangan)) {
-          parsed.dosis_keterangan = parsed.dosis_keterangan ? `${parsed.dosis_keterangan} ${activeRoute}` : activeRoute
+      const effectiveRoute = lineRouteOverride || activeRoute
+      for (const p of parts) {
+        if (!p || isNonTherapyText(p)) continue
+        const parsed = lineToTerapi(p, today)
+        if (!isNonTherapyText(parsed.nama_item)) {
+          if (
+            parsed.kategori === 'Farmakologi' &&
+            effectiveRoute &&
+            !new RegExp(`\\b${effectiveRoute}\\b`, 'i').test(parsed.nama_item) &&
+            !new RegExp(`\\b${effectiveRoute}\\b`, 'i').test(parsed.dosis_keterangan)
+          ) {
+            parsed.dosis_keterangan = parsed.dosis_keterangan ? `${parsed.dosis_keterangan} ${effectiveRoute}` : effectiveRoute
+          }
+          items.push(parsed)
         }
-        items.push(parsed)
       }
     }
   }
@@ -1067,16 +1243,61 @@ export interface LocalParseResult {
   P: TerapiItem[]
 }
 
+function parseSingleBlock(raw: string, today: string) {
+  const sec = sectionize(raw)
+  return {
+    S: sec.S.join('\n').trim(),
+    O_pemfis: cleanDuplicateMedicalPrefixes(sec.O_pemfis.join('\n').trim()),
+    O_penunjang: normalizePenunjangText(sec.O_penunjang.join('\n').trim()),
+    A: parseDiagnosisLines(sec.A),
+    P: parsePlanningLines(sec.P, today),
+  }
+}
+
 export function localParse(raw: string, learnedRules: RegexRule[] = []): { data: LocalParseResult; success: boolean } {
   const demo = extractDemografi(raw, learnedRules)
-  const sec = sectionize(raw)
   const today = getLocalDateString()
+  const { consult, advis } = splitConsultAndAdvis(raw)
 
-  const S = sec.S.join('\n').trim()
-  const O_pemfis = cleanDuplicateMedicalPrefixes(sec.O_pemfis.join('\n').trim())
-  const O_penunjang = normalizePenunjangText(sec.O_penunjang.join('\n').trim())
-  const A = parseDiagnosisLines(sec.A)
-  const P = parsePlanningLines(sec.P, today)
+  const consultBlock = parseSingleBlock(consult || raw, today)
+  let S = consultBlock.S
+  let O_pemfis = consultBlock.O_pemfis
+  let O_penunjang = consultBlock.O_penunjang
+  let A = consultBlock.A
+  let P = consultBlock.P
+
+  if (advis) {
+    const advisBlock = parseSingleBlock(advis, today)
+    let advisA = advisBlock.A
+    let advisP = advisBlock.P
+    if (advisP.length === 0) {
+      const directP = parsePlanningLines(advis.split(/\r?\n/), today)
+      if (directP.length > 0) advisP = directP
+    }
+
+    if (advisBlock.S && !S) S = advisBlock.S
+    if (advisBlock.O_pemfis && !O_pemfis) O_pemfis = advisBlock.O_pemfis
+    if (advisBlock.O_penunjang) {
+      O_penunjang = [O_penunjang, advisBlock.O_penunjang].filter(Boolean).join('\n\n')
+    }
+
+    // Gabungkan A: Jawaban Dokter jadi prioritas utama (index 0 = Utama), sisanya dari IGD diturunkan ke Sekunder
+    if (advisA.length > 0) {
+      const seenA = new Set(advisA.map((d) => d.nama_diagnosis.trim().toLowerCase()))
+      const extraConsultA = A.filter((d) => !seenA.has(d.nama_diagnosis.trim().toLowerCase())).map((d) => ({
+        ...d,
+        kategori: 'Sekunder' as const,
+      }))
+      A = [...advisA.map((d, idx) => ({ ...d, kategori: (idx === 0 ? 'Utama' : 'Sekunder') as 'Utama' | 'Sekunder' })), ...extraConsultA]
+    }
+
+    // Gabungkan P: Jawaban Dokter di atas, disusul item IGD yang belum ada di Jawaban Dokter
+    if (advisP.length > 0) {
+      const seenP = new Set(advisP.map((p) => p.nama_item.trim().toLowerCase()))
+      const extraConsultP = P.filter((p) => !seenP.has(p.nama_item.trim().toLowerCase()))
+      P = [...advisP, ...extraConsultP]
+    }
+  }
 
   const data: LocalParseResult = {
     ...demo,

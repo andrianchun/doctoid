@@ -654,6 +654,10 @@ export default function PatientProfile() {
   const [showQuickHasilModal, setShowQuickHasilModal] = useState(false)
   const [quickHasilItem, setQuickHasilItem] = useState<PenunjangItem | null>(null)
   const [quickHasilText, setQuickHasilText] = useState('')
+  const [sumberModalItem, setSumberModalItem] = useState<PenunjangItem | null>(null)
+  const [sumberModalMode, setSumberModalMode] = useState<'view' | 'edit' | 'expertise'>('view')
+  const [sumberDraftText, setSumberDraftText] = useState('')
+  const [sumberAttachment, setSumberAttachment] = useState<{ id: string; name: string; type: string; dataUrl: string } | null>(null)
   const [viewerState, setViewerState] = useState<{
     isOpen: boolean
     images: ViewerImage[]
@@ -2196,6 +2200,24 @@ export default function PatientProfile() {
                     >
                       {item.status === 'selesai' ? 'Ada Hasil' : 'Menunggu'}
                     </span>
+                    {item.status === 'selesai' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSumberModalItem(item)
+                          setSumberModalMode('view')
+                          setSumberDraftText(item.expertise_text || item.hasil || '')
+                          setSumberAttachment(null)
+                        }}
+                        className={`text-xs font-semibold px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
+                          item.sumber === 'expertise' || Boolean(item.expertise_text)
+                            ? 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/20'
+                            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                        }`}
+                      >
+                        {item.sumber === 'expertise' || Boolean(item.expertise_text) ? 'Expertise' : 'Doctoid'}
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -3792,6 +3814,203 @@ export default function PatientProfile() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Sumber Penunjang (Doctoid vs Expertise Resmi) */}
+      {sumberModalItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in overscroll-contain touch-none select-none"
+          onClick={() => setSumberModalItem(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl space-y-4 touch-auto select-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-ink">
+                  {sumberModalMode === 'edit'
+                    ? 'Edit Bacaan'
+                    : sumberModalMode === 'expertise'
+                    ? 'Tambah Expertise Resmi'
+                    : sumberModalItem.sumber === 'expertise' || Boolean(sumberModalItem.expertise_text)
+                    ? 'Expertise Resmi'
+                    : 'Dibaca oleh Doctoid'}
+                </h3>
+                <p className="text-xs font-semibold text-primary mt-0.5">{sumberModalItem.nama_pemeriksaan}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSumberModalItem(null)}
+                className="rounded-full p-1.5 text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                aria-label="Tutup"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {sumberModalMode === 'view' ? (
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs text-ink whitespace-pre-line leading-relaxed">
+                  {sumberModalItem.sumber === 'expertise' || Boolean(sumberModalItem.expertise_text)
+                    ? sumberModalItem.expertise_text || sumberModalItem.hasil
+                    : sumberModalItem.bacaan_doctoid || sumberModalItem.hasil || '—'}
+                </div>
+
+                {(sumberModalItem.sumber === 'expertise' || Boolean(sumberModalItem.expertise_text)) &&
+                  sumberModalItem.bacaan_doctoid && (
+                    <div className="rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3 space-y-1">
+                      <div className="text-xs font-semibold text-slate-500">Versi Doctoid (Arsip Pembanding)</div>
+                      <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">
+                        {sumberModalItem.bacaan_doctoid}
+                      </p>
+                    </div>
+                  )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  {sumberModalItem.sumber === 'expertise' || Boolean(sumberModalItem.expertise_text) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSumberDraftText(sumberModalItem.expertise_text || sumberModalItem.hasil || '')
+                        setSumberModalMode('expertise')
+                      }}
+                      className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white cursor-pointer transition-colors"
+                    >
+                      Edit Expertise
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSumberDraftText(sumberModalItem.hasil || '')
+                          setSumberModalMode('edit')
+                        }}
+                        className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-ink cursor-pointer transition-colors"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSumberDraftText('')
+                          setSumberModalMode('expertise')
+                        }}
+                        className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white cursor-pointer transition-colors"
+                      >
+                        Tambah Expertise
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (!sumberModalItem.id || !sumberDraftText.trim()) return
+                  const cleanVal = sumberDraftText.trim()
+                  if (sumberModalMode === 'expertise') {
+                    const archivedDoctoid =
+                      sumberModalItem.bacaan_doctoid ||
+                      (sumberModalItem.sumber !== 'expertise' ? sumberModalItem.hasil : '') ||
+                      ''
+                    const nextAttachments = sumberAttachment
+                      ? [...(sumberModalItem.attachments || []), sumberAttachment]
+                      : sumberModalItem.attachments
+                    await db.penunjang.update(sumberModalItem.id, {
+                      hasil: cleanVal,
+                      expertise_text: cleanVal,
+                      sumber: 'expertise',
+                      bacaan_doctoid: archivedDoctoid,
+                      attachments: nextAttachments,
+                      status: 'selesai',
+                      updated_at: new Date().toISOString(),
+                    })
+                    notify('Expertise resmi disimpan; versi Doctoid tetap diarsipkan')
+                  } else {
+                    await db.penunjang.update(sumberModalItem.id, {
+                      hasil: cleanVal,
+                      bacaan_doctoid: cleanVal,
+                      sumber: 'doctoid',
+                      updated_at: new Date().toISOString(),
+                    })
+                    notify('Bacaan penunjang diperbarui')
+                  }
+                  setSumberModalItem(null)
+                  setSumberAttachment(null)
+                }}
+                className="space-y-3"
+              >
+                <textarea
+                  autoFocus
+                  required
+                  rows={4}
+                  value={sumberDraftText}
+                  onChange={(e) => setSumberDraftText(e.target.value)}
+                  placeholder={
+                    sumberModalMode === 'expertise'
+                      ? 'Ketik atau tempel hasil expertise resmi radiologi/lab...'
+                      : 'Edit bacaan penunjang...'
+                  }
+                  className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-ink outline-none focus:border-primary resize-y"
+                />
+
+                {sumberModalMode === 'expertise' && (
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-ink-muted">
+                      Lampiran Foto Expertise (Opsional)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        const dataUrl = file.type.startsWith('image/')
+                          ? await compressImage(file)
+                          : await new Promise<string>((resolve, reject) => {
+                              const reader = new FileReader()
+                              reader.onload = () => resolve(reader.result as string)
+                              reader.onerror = reject
+                              reader.readAsDataURL(file)
+                            })
+                        setSumberAttachment({
+                          id: `exp-${Date.now()}`,
+                          name: file.name || 'Expertise',
+                          type: file.type || 'image/jpeg',
+                          dataUrl,
+                        })
+                      }}
+                      className="block w-full text-xs text-ink-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border file:border-slate-300 file:bg-slate-50 file:text-xs file:font-semibold file:text-ink hover:file:bg-slate-100 cursor-pointer"
+                    />
+                    {sumberAttachment && (
+                      <p className="text-xs text-primary font-medium truncate">Terlampir: {sumberAttachment.name}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setSumberModalMode('view')}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!sumberDraftText.trim()}
+                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 cursor-pointer transition-colors"
+                  >
+                    Simpan
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

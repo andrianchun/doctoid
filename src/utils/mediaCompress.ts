@@ -19,13 +19,15 @@ export async function convertToWebP(
       img.onload = () => {
         const canvas = document.createElement('canvas')
         let { width, height } = img
+        // Pertahankan resolusi lebih tinggi untuk screenshot layar lebar (mis. SIMRS) agar teks kecil tetap terbaca
+        const effectiveMax = width >= 1200 && width / Math.max(1, height) >= 1.4 ? Math.max(maxDimension, 1600) : maxDimension
 
-        if (width > height && width > maxDimension) {
-          height = Math.round((height * maxDimension) / width)
-          width = maxDimension
-        } else if (height > maxDimension) {
-          width = Math.round((width * maxDimension) / height)
-          height = maxDimension
+        if (width > height && width > effectiveMax) {
+          height = Math.round((height * effectiveMax) / width)
+          width = effectiveMax
+        } else if (height > effectiveMax) {
+          width = Math.round((width * effectiveMax) / height)
+          height = effectiveMax
         }
 
         canvas.width = width

@@ -142,11 +142,11 @@ export function cleanDuplicateMedicalPrefixes(text?: string): string {
 
   let cleaned = text
 
-  // 1. Bersihkan Thorax yang menelan Abdomen / Ekstremitas di baris yang sama
-  cleaned = cleaned.replace(/(Thorax\s*:[^\n]*?)\s+(?:Abdomen|Abd)\s*:[^\n]*/gi, '$1')
+  // 1. Pisahkan Thorax / Abdomen / Ekstremitas yang tertulis sebaris ke baris terpisah (tanpa membuang isinya)
+  cleaned = cleaned.replace(/(Thorax\s*:[^\n]*?)\s+((?:Abdomen|Abd)\s*:[^\n]*)/gi, '$1\n$2')
 
-  // 2. Bersihkan Abdomen yang menelan Ekstremitas di baris yang sama
-  cleaned = cleaned.replace(/(Abdomen\s*:[^\n]*?)\s+(?:Ekstremitas|Ext)\s*:[^\n]*/gi, '$1')
+  // 2. Pisahkan Abdomen dan Ekstremitas yang tertulis sebaris ke baris terpisah
+  cleaned = cleaned.replace(/(Abdomen\s*:[^\n]*?)\s+((?:Ekstremitas|Ext)\s*:[^\n]*)/gi, '$1\n$2')
 
   // 3. Bersihkan duplikasi prefix berulang pada awal baris
   const prefixPatterns: { regex: RegExp; canonical: string }[] = [

@@ -144,31 +144,12 @@ export function initRealtimeCloudSync(uid: string): () => void {
         const isDeviceFresh = lastPush === 0 || lastImportedRemote === 0
         const isRemoteNewer = remoteUpdatedAt > lastPush
         const isNewRemoteSnapshot = remoteUpdatedAt > 0 && remoteUpdatedAt !== lastImportedRemote
-
-        // APK adalah Single Source of Truth (SSOT). Jika remote dari APK atau client saat ini adalah Web, terapkan snapshot secara presisi (authoritative)
-        const isClientWeb = !Capacitor.isNativePlatform()
-
-        // Proteksi Otoritas Mutlak APK (Single Source of Truth):
-        // Jika client saat ini adalah APK di HP, dan data di cloud berasal dari 'web' atau tidak authoritative,
-        // DILARANG MENARIK (pull) data tersebut agar 130 pasien di HP dokter tidak pernah tertimpa data usang web!
-        // Sebaliknya, APK menjadwalkan PUSH otoritasnya ke cloud.
-        if (!isClientWeb && (remote.source === 'web' || !remote.isAuthoritative)) {
-          console.log('[Sync SSOT] Cloud saat ini berasal dari Web/tidak authoritative. Menolak pull, menjadwalkan PUSH otoritas dari APK.')
-          triggerCloudSync(500)
-          return
-        }
-
-        const isAuthoritative = remote.source === 'apk' || remote.isAuthoritative === true || isClientWeb
         const sessionReconciled = sessionStorage.getItem('doctoid_reconciled_ts') === String(remoteUpdatedAt)
 
-        // Tarik data (pull) jika:
-        // 1. Ada snapshot remote baru yang belum diimpor oleh device ini, ATAU
-        // 2. Snapshot berasal dari perangkat lain (misal APK di HP), ATAU
-        // 3. Timestamp remote lebih baru, ATAU
-        // 4. Perangkat lokal baru belum pernah sinkron, ATAU
-        // 5. Client adalah Web dan belum rekonsiliasi authoritative di sesi ini
-        if (isNewRemoteSnapshot || isFromOtherDevice || isRemoteNewer || isDeviceFresh || (isClientWeb && !sessionReconciled)) {
-          const imported = await safeImportTables(remote.tables, remote.deletedIds, isAuthoritative)
+        // Sinkronisasi 2 arah aman (Web/Localhost/PWA <-> APK):
+        // Selalu merge data remote tanpa menghapus data lokal yang belum sempat di-push (penghapusan eksplisit memakai deletedIds).
+        if (isNewRemoteSnapshot || isFromOtherDevice || isRemoteNewer || isDeviceFresh || !sessionReconciled) {
+          const imported = await safeImportTables(remote.tables, remote.deletedIds, false)
           if (imported) {
             localStorage.setItem('doctoid_last_imported_remote', String(remoteUpdatedAt))
             localStorage.setItem('doctoid_last_push', String(remoteUpdatedAt || Date.now()))
@@ -731,7 +712,6 @@ export async function syncUserCloud(uid: string, forcePush = false): Promise<str
   }
   const { fs, doc, getDoc, setDoc } = await fb()
   const deviceId = getDeviceId()
-  const isClientNative = Capacitor.isNativePlatform()
   const ref = doc(fs, 'users', uid)
   const snap = await getDoc(ref)
 
@@ -762,19 +742,9 @@ export async function syncUserCloud(uid: string, forcePush = false): Promise<str
     const isFromOtherDevice = !!remote.lastModifiedBy && remote.lastModifiedBy !== deviceId
     const isNewRemoteSnapshot = remoteUpdatedAt > 0 && remoteUpdatedAt !== lastImportedRemote
 
-    const isRemoteFromWeb = remote.source === 'web' || !remote.isAuthoritative
-
-    // APK adalah Single Source of Truth (SSOT). Jika remote berasal dari APK atau client saat ini adalah Web, sinkronkan secara authoritative
-    const isAuthoritative = remote.source === 'apk' || remote.isAuthoritative === true || !isClientNative
-
-    // Jika client saat ini adalah APK di HP, dan remote berasal dari Web (tidak authoritative):
-    // DILARANG pull agar APK tidak menimpa 130 data pasien dokter dengan data web!
-    // Langsung lewati blok pull ini sehingga APK mengeksekusi PUSH otoritatif ke cloud.
-    const skipPullForApkMaster = isClientNative && isRemoteFromWeb
-
-    // PULL & MERGE DATA jika ada snapshot remote baru, berasal dari perangkat lain, atau remote lebih baru
-    if (!skipPullForApkMaster && !forcePush && (isNewRemoteSnapshot || isFromOtherDevice || (remoteUpdatedAt && remoteUpdatedAt > lastPush)) && remote.tables) {
-      const imported = await safeImportTables(remote.tables, remote.deletedIds, isAuthoritative)
+    // PULL & MERGE DATA 2 ARAH (Web/Localhost/PWA <-> APK) jika ada snapshot remote baru, berasal dari perangkat lain, atau remote lebih baru
+    if (!forcePush && (isNewRemoteSnapshot || isFromOtherDevice || (remoteUpdatedAt && remoteUpdatedAt > lastPush)) && remote.tables) {
+      const imported = await safeImportTables(remote.tables, remote.deletedIds, false)
       if (imported) {
         localStorage.setItem('doctoid_last_imported_remote', String(remoteUpdatedAt))
         localStorage.setItem('doctoid_last_push', String(remoteUpdatedAt || Date.now()))
@@ -809,14 +779,14 @@ export async function syncUserCloud(uid: string, forcePush = false): Promise<str
     }
   }
 
-  // Proteksi SSOT untuk Web Client:
-  // Jika client adalah Web biasa dan remote berasal dari APK authoritative,
-  // Web dilarang menimpa snapshot APK secara otomatis (kecuali dokter sengaja klik forcePush)
-  if (!isClientNative && !forcePush && snap.exists()) {
-    const remoteData = snap.data() as any
-    if (remoteData?.source === 'apk' && remoteData?.isAuthoritative) {
-      console.log('[Sync SSOT] Client Web menahan auto-push karena Cloud dikuasai oleh APK Android SSOT.')
-      return 'idle'
+  // Proteksi anti-timpa-kosong: jika lokal masih kosong (0 pasien) dan belum pernah pull, jangan push kosong ke cloud
+  const localPatientCount = await db.patients.count()
+  if (localPatientCount === 0 && !forcePush && snap.exists()) {
+    const remoteTables = (snap.data() as any)?.tables
+    if (Array.isArray(remoteTables?.patients) && remoteTables.patients.length > 0) {
+      await safeImportTables(remoteTables, (snap.data() as any)?.deletedIds, false)
+      window.dispatchEvent(new CustomEvent('doctoid_data_synced'))
+      return 'pull'
     }
   }
 
@@ -902,8 +872,7 @@ export async function forcePullCloud(uid: string): Promise<{ success: boolean; c
     return { success: false, count: 0, message: 'Format data di cloud tidak valid atau kosong.' }
   }
 
-  const isAuthoritative = remote.source === 'apk' || remote.isAuthoritative === true || !Capacitor.isNativePlatform()
-  const imported = await safeImportTables(remote.tables, remote.deletedIds, isAuthoritative)
+  const imported = await safeImportTables(remote.tables, remote.deletedIds, false)
   if (imported) {
     const updatedAt = typeof remote.updatedAt === 'number' ? remote.updatedAt : Date.now()
     localStorage.setItem('doctoid_last_imported_remote', String(updatedAt))

@@ -1102,71 +1102,72 @@ export default function Dasbor() {
       {/* Beban Kasus Donut Chart (Distribusi Pasien per Faskes) */}
       {hospitalStats.length > 0 && (
         <div className="glass-card rounded-3xl p-3.5 sm:p-4 shadow-sm">
-          <div className="h-36">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={chartSlices.length > 0 ? chartSlices : [{ name: 'Belum ada pasien', value: 1, fill: '#BFDBFE' }]}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={34}
-                  outerRadius={58}
-                  paddingAngle={chartSlices.length > 1 ? 4 : 0}
-                  stroke="none"
-                  style={{ outline: 'none' }}
-                >
-                  {(chartSlices.length > 0 ? chartSlices : [{ name: 'Belum ada pasien', fill: '#BFDBFE' }]).map((d) => (
-                    <Cell key={d.name} fill={d.fill} stroke="transparent" style={{ outline: 'none' }} />
-                  ))}
-                </Pie>
-                {chartSlices.length > 0 && (
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload || !payload.length) return null
-                      const item = payload[0]
-                      const stat = hospitalStats.find((s) => s.name === item.name)
-                      return (
-                        <div className="rounded-xl border border-primary/20 bg-white/95 px-3 py-1.5 shadow-md pointer-events-none">
-                          <p className="text-xs font-semibold text-primary tabular-nums">
-                            {item.name} : {item.value} pasien
-                          </p>
-                          {stat && (
-                            <p className="text-xs text-slate-500 font-medium mt-0.5 tabular-nums">
-                              {stat.ranapCount} Ranap · {stat.poliCount} Poli
+          <div className="flex items-center gap-3.5 sm:gap-5">
+            <div className="w-[116px] h-[116px] sm:w-32 sm:h-32 shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={chartSlices.length > 0 ? chartSlices : [{ name: 'Belum ada pasien', value: 1, fill: '#BFDBFE' }]}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={32}
+                    outerRadius={54}
+                    paddingAngle={chartSlices.length > 1 ? 4 : 0}
+                    stroke="none"
+                    style={{ outline: 'none' }}
+                  >
+                    {(chartSlices.length > 0 ? chartSlices : [{ name: 'Belum ada pasien', fill: '#BFDBFE' }]).map((d) => (
+                      <Cell key={d.name} fill={d.fill} stroke="transparent" style={{ outline: 'none' }} />
+                    ))}
+                  </Pie>
+                  {chartSlices.length > 0 && (
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null
+                        const item = payload[0]
+                        const stat = hospitalStats.find((s) => s.name === item.name)
+                        return (
+                          <div className="rounded-xl border border-primary/20 bg-white/95 px-3 py-1.5 shadow-md pointer-events-none">
+                            <p className="text-xs font-semibold text-primary tabular-nums">
+                              {item.name} : {item.value} pasien
                             </p>
-                          )}
-                        </div>
-                      )
-                    }}
-                  />
-                )}
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2 pt-1 text-xs">
-            {hospitalStats.map((d) => {
-              const isSelected = filterHospitalId === d.id
-              return (
-                <button
-                  key={d.name}
-                  type="button"
-                  onClick={() => handleFilterClick(filterHospitalId === d.id ? 0 : d.id)}
-                  className={`flex items-center gap-1.5 font-semibold cursor-pointer transition-colors px-3 py-1 rounded-full tabular-nums ${
-                    isSelected
-                      ? 'bg-primary text-white shadow-xs'
-                      : 'bg-primary/10 text-primary hover:bg-primary/15 border border-primary/15'
-                  }`}
-                >
-                  <span
-                    className={`size-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : ''}`}
-                    style={isSelected ? undefined : { backgroundColor: d.fill }}
-                  />
-                  <span>
-                    {d.name} ({d.value})
-                  </span>
-                </button>
-              )
-            })}
+                            {stat && (
+                              <p className="text-xs text-slate-500 font-medium mt-0.5 tabular-nums">
+                                {stat.ranapCount} Ranap · {stat.poliCount} Poli
+                              </p>
+                            )}
+                          </div>
+                        )
+                      }}
+                    />
+                  )}
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex-1 min-w-0 flex flex-col items-start gap-1.5 text-xs">
+              {hospitalStats.map((d) => {
+                const isSelected = filterHospitalId === d.id
+                return (
+                  <button
+                    key={d.name}
+                    type="button"
+                    onClick={() => handleFilterClick(filterHospitalId === d.id ? 0 : d.id)}
+                    className={`inline-flex items-center gap-2 max-w-full text-left font-semibold cursor-pointer transition-colors px-3 py-1.5 rounded-full tabular-nums ${
+                      isSelected
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'bg-primary/10 text-primary hover:bg-primary/15 border border-primary/15'
+                    }`}
+                  >
+                    <span
+                      className={`size-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : ''}`}
+                      style={isSelected ? undefined : { backgroundColor: d.fill }}
+                    />
+                    <span className="truncate">{d.name}</span>
+                    <span className="shrink-0">({d.value})</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         </div>
       )}

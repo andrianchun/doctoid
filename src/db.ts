@@ -198,6 +198,9 @@ export interface PenunjangItem {
   hasil: string // mis. "Hb 12.8, Leu 11.200, Plt 285.000" atau "Infark luas hemisfer kiri"
   status: 'selesai' | 'menunggu' // 'selesai' = ada hasil, 'menunggu' = menunggu hasil
   catatan?: string // indikasi / keterangan tambahan
+  sumber?: 'doctoid' | 'expertise' // sumber bacaan aktif di UI
+  bacaan_doctoid?: string // arsip bacaan AI Doctoid (tetap disimpan saat digantikan expertise resmi)
+  expertise_text?: string // teks expertise resmi radiologi/lab
   attachments?: { id?: string; name: string; type: string; dataUrl: string; url?: string }[]
   created_at?: string
   updated_at?: string

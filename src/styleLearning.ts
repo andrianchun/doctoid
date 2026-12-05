@@ -1,4 +1,5 @@
 import { db, type KategoriTerapi } from './db'
+import { isNonTherapyText } from './parser'
 
 /* Mesin Pembelajar Preferensi Terapi (lokal, TF-IDF cosine — bukan embedding model, tanpa dependency baru).
    ponytail: TF-IDF kata-kunci, bukan embedding semantik — upgrade jika sinonim medis (mis. "SNH" vs "stroke iskemik") perlu dicocokkan. */
@@ -53,6 +54,73 @@ const MIN_HISTORY = 3 // korpus terlalu kecil → IDF tidak bermakna, skip
 const MIN_OCCURRENCE = 2 // hindari saran dari satu kasus kebetulan
 const MIN_SCORE = 0.12
 
+const ROUTE_PREFIX_RE = /^(?:(?:po|iv|im|sc|drip|bolus|inj|injeksi|infus|inf|ivfd|tab|tablet|kaps|kapsul|syr|sirup|supp|oral|topikal)\s*\.?\s*)+/i
+
+function normalizeDrugKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(ROUTE_PREFIX_RE, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// Kelompok kelas terapi dasar agar saran tidak menawarkan obat segolongan (mis. Simvastatin saat Atorvastatin sudah ada)
+const DRUG_CLASS_GROUPS: Record<string, string> = {
+  simvastatin: 'statin',
+  atorvastatin: 'statin',
+  rosuvastatin: 'statin',
+  pravastatin: 'statin',
+  omeprazole: 'ppi',
+  pantoprazole: 'ppi',
+  lansoprazole: 'ppi',
+  esomeprazole: 'ppi',
+  rabeprazole: 'ppi',
+  candesartan: 'arb',
+  valsartan: 'arb',
+  losartan: 'arb',
+  telmisartan: 'arb',
+  irbesartan: 'arb',
+  captopril: 'acei',
+  ramipril: 'acei',
+  lisinopril: 'acei',
+  enalapril: 'acei',
+  amlodipine: 'ccb',
+  amlodipin: 'ccb',
+  nifedipine: 'ccb',
+  nicardipine: 'ccb',
+  diltiazem: 'ccb',
+  bisoprolol: 'betablocker',
+  propranolol: 'betablocker',
+  carvedilol: 'betablocker',
+  metoprolol: 'betablocker',
+  aspilet: 'antiplatelet_asa',
+  aspirin: 'antiplatelet_asa',
+  miniaspi: 'antiplatelet_asa',
+  clopidogrel: 'antiplatelet_p2y12',
+  ticagrelor: 'antiplatelet_p2y12',
+  ketorolac: 'nsaid',
+  ibuprofen: 'nsaid',
+  meloxicam: 'nsaid',
+  natrium_diklofenak: 'nsaid',
+  diklofenak: 'nsaid',
+  metamizole: 'nsaid',
+  santagesik: 'nsaid',
+  antrain: 'nsaid',
+  paracetamol: 'paracetamol',
+  ceftriaxone: 'sefalosporin3',
+  cefotaxime: 'sefalosporin3',
+  cefixime: 'sefalosporin3',
+}
+
+function getDrugClass(normalizedKey: string): string | null {
+  for (const [drug, cls] of Object.entries(DRUG_CLASS_GROUPS)) {
+    const token = drug.replace(/_/g, ' ')
+    if (normalizedKey === token || normalizedKey.includes(token)) return cls
+  }
+  return null
+}
+
 /* Cari terapi yang sering dipakai dokter pada kasus dengan konteks (S + diagnosis) serupa */
 export async function saranTerapi(konteks: string, sudahAda: string[]): Promise<Suggestion[]> {
   const history = await db.therapyHistory.toArray()
@@ -66,17 +134,26 @@ export async function saranTerapi(konteks: string, sudahAda: string[]): Promise<
   for (const [k, c] of df) idf.set(k, Math.log((N + 1) / (c + 1)) + 1)
 
   const queryVec = tf(tokenize(konteks))
-  const exclude = new Set(sudahAda.map((s) => s.toLowerCase().trim()))
+  const excludeKeys = new Set(sudahAda.map((s) => normalizeDrugKey(s)).filter(Boolean))
+  const excludeClasses = new Set(
+    sudahAda
+      .map((s) => getDrugClass(normalizeDrugKey(s)))
+      .filter((c): c is string => Boolean(c))
+  )
 
   const byItem = new Map<string, { total: number; count: number; sample: (typeof history)[0] }>()
   history.forEach((h, i) => {
-    const key = h.nama_item.toLowerCase().trim()
-    if (exclude.has(key)) return
+    if (isNonTherapyText(h.nama_item) || /\b(?:mohon|terima\s*kasih|advis|advice|konsul)\b/i.test(h.nama_item)) return
+    const normKey = normalizeDrugKey(h.nama_item)
+    if (!normKey || excludeKeys.has(normKey)) return
+    const cls = getDrugClass(normKey)
+    if (cls && excludeClasses.has(cls)) return
+
     const sim = cosineSim(queryVec, docs[i], idf)
-    const cur = byItem.get(key) ?? { total: 0, count: 0, sample: h }
+    const cur = byItem.get(normKey) ?? { total: 0, count: 0, sample: h }
     cur.total += sim
     cur.count += 1
-    byItem.set(key, cur)
+    byItem.set(normKey, cur)
   })
 
   return [...byItem.values()]

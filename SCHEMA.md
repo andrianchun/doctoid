@@ -13,7 +13,7 @@ Sepuluh tabel tersinkronisasi ([src/sync.ts](file:///e:/CODING/docto.id/src/sync
 - `templates`
 - `regexRules`
 - `therapyHistory`
-- `penunjang`
+- `penunjang` (mendukung `sumber`: `'doctoid' | 'expertise'`, `bacaan_doctoid`, `expertise_text` untuk arsip pembanding bacaan Doctoid vs Expertise resmi)
 - `poliLogs`
 
 ## 2. Koleksi Firestore (`docto-id` — [firestore.rules](file:///e:/CODING/docto.id/firestore.rules))
