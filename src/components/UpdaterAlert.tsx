@@ -34,12 +34,9 @@ function DownloadProgress({ progress, isApk }: { progress: number; isApk?: boole
       </div>
       <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface relative">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-primary to-primary-deep transition-all duration-150 ease-out"
+          className="h-full rounded-full bg-primary transition-[width] duration-150 ease-out"
           style={{ width: `${Math.max(progress, 3)}%` }}
         />
-        {isInstalling && (
-          <div className="absolute inset-0 bg-white/30 animate-pulse rounded-full" />
-        )}
       </div>
       {!isInstalling && (
         <p className="caption text-ink-muted text-center text-xs">
@@ -62,7 +59,7 @@ function DoctoidBrandIcon({ className = 'size-20' }: { className?: string }) {
     <img
       src={DOCTOID_D_ICON}
       alt="Doctoid"
-      className={`${className} shadow-xl shadow-primary/25 border border-white/20 p-2 bg-gradient-to-br from-white/10 to-white/5 backdrop-blur-md object-contain shrink-0`}
+      className={`${className} border border-slate-200 p-2 bg-slate-50 object-contain shrink-0`}
     />
   )
 }
@@ -284,7 +281,7 @@ export default function UpdaterAlert() {
         <div className="w-full max-w-sm rounded-3xl border border-white/20 bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-300 text-center overscroll-contain touch-auto select-auto">
           <div className="flex flex-col items-center gap-2 pt-2">
             <DoctoidBrandIcon className="size-20" />
-            <h2 className="text-xl font-black text-ink tracking-tight mt-1">Pembaruan Wajib!</h2>
+            <h2 className="text-xl font-semibold text-ink tracking-tight mt-1">Pembaruan Wajib!</h2>
             <p className="caption text-xs text-ink-muted px-2">
               Versi terbaru Doctoid telah tersedia. Dokter perlu memperbarui aplikasi untuk melanjutkan akses buku log pasien.
             </p>
@@ -293,7 +290,7 @@ export default function UpdaterAlert() {
 
           {manifest.release_notes && (
             <div className="rounded-2xl bg-surface/80 p-3.5 text-left border border-primary-soft/20 space-y-1">
-              <p className="text-xs font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
+              <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
                 <AlertCircle size={14} />
                 Yang Baru:
               </p>
@@ -316,7 +313,7 @@ export default function UpdaterAlert() {
               <div className="space-y-2">
                 <button
                   onClick={handleUpdate}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-deep py-3.5 text-sm font-bold text-white shadow-lg shadow-primary/30 hover:brightness-110 active:scale-95 transition-all"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-primary-deep py-3.5 text-sm font-semibold text-white active:scale-95 transition-colors"
                 >
                   <DownloadCloud size={18} />
                   <span>Update Sekarang</span>
@@ -326,7 +323,7 @@ export default function UpdaterAlert() {
                     href={manifest.ota_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="block text-[11px] font-medium text-ink-muted hover:text-primary underline underline-offset-2 transition-colors pt-1"
+                    className="block text-xs font-medium text-ink-muted hover:text-primary underline underline-offset-2 transition-colors pt-1"
                   >
                     Atau unduh berkas APK langsung di sini
                   </a>
@@ -386,7 +383,7 @@ export default function UpdaterAlert() {
         ) : (
           <button
             onClick={handleUpdate}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-deep py-3 text-xs font-bold text-white shadow-lg shadow-primary/25 hover:brightness-110 active:scale-95 transition-all"
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-primary-deep py-3 text-xs font-semibold text-white active:scale-95 transition-colors"
           >
             <DownloadCloud size={16} />
             <span>Update Sekarang</span>

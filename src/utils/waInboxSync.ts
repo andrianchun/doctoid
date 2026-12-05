@@ -6,12 +6,92 @@ import { db } from '../db'
 import { triggerCloudSync, autoRepairMissingAttachmentMedia } from '../sync'
 import { extractDemografi } from '../parser'
 import { getFirebaseAuth, ensureFirebaseAuthSession } from '../auth'
+import { isValidImageDataUrl, normalizeMediaUrl } from '../components/ClinicalMediaCard'
+
+function sanitizeInboxAttachments(incomingAtts: any[] = [], existingAtts: any[] = []): any[] {
+  return incomingAtts.map((att: any, idx: number) => {
+    const oldAtt = existingAtts[idx]
+    const cleanDataUrl = isValidImageDataUrl(att?.dataUrl)
+      ? att.dataUrl
+      : isValidImageDataUrl(oldAtt?.dataUrl)
+      ? oldAtt.dataUrl
+      : ''
+    const rawUrl = att?.url || oldAtt?.url || ''
+    const name = att?.name || oldAtt?.name
+    return {
+      ...att,
+      dataUrl: cleanDataUrl,
+      url: normalizeMediaUrl(rawUrl, name),
+    }
+  })
+}
 
 const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
 const DEFAULT_GATEWAY_URL = 'http://35.255.95.161:3001'
 
 function getGatewayUrl(): string {
   return localStorage.getItem('doctoid_wa_gateway_url') || DEFAULT_GATEWAY_URL
+}
+
+function canUseDirectGatewayHttp(): boolean {
+  return (
+    Capacitor.isNativePlatform() ||
+    (typeof window !== 'undefined' && window.location.protocol === 'http:') ||
+    (localStorage.getItem('doctoid_wa_gateway_url') || '').startsWith('https://')
+  )
+}
+
+const DISMISS_TOMBSTONE_TTL_MS = 5 * 60 * 1000
+const localDismissedUntil = new Map<string, number>()
+let localClearGraceUntil = 0
+let localClearGraceAtMs = 0
+let consecutiveEmptyReads = 0
+let isSyncRunning = false
+
+function recordLocalDismissal(idOrCreatedAt: number | string, createdAt?: string) {
+  const expiresAt = Date.now() + DISMISS_TOMBSTONE_TTL_MS
+  const k = String(idOrCreatedAt || '')
+  if (k) {
+    localDismissedUntil.set(k, expiresAt)
+  } else if (createdAt) {
+    localDismissedUntil.set(String(createdAt), expiresAt)
+  }
+}
+
+function isLocallyDismissed(item: { id?: number | string; created_at?: string }): boolean {
+  const now = Date.now()
+  if (now < localClearGraceUntil && item.created_at) {
+    const ts = new Date(item.created_at).getTime()
+    if (Number.isFinite(ts) && ts <= localClearGraceAtMs) return true
+  }
+  const hasId = item.id !== undefined && item.id !== null && String(item.id) !== ''
+  if (hasId) {
+    return (localDismissedUntil.get(String(item.id)) || 0) > now
+  }
+  const k2 = item.created_at ? String(item.created_at) : ''
+  return Boolean(k2 && (localDismissedUntil.get(k2) || 0) > now)
+}
+
+async function sendRelayCommand(action: string, extraFields: Record<string, any> = {}): Promise<void> {
+  try {
+    const authHeaders = await getFirestoreAuthHeaders()
+    if (!authHeaders.Authorization) return
+    const requestId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    const cmdUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/bot_command`
+    await fetch(cmdUrl, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify({
+        fields: {
+          requestId: { stringValue: requestId },
+          action: { stringValue: action },
+          status: { stringValue: 'pending' },
+          requestedAt: { integerValue: String(Date.now()) },
+          ...extraFields,
+        },
+      }),
+    })
+  } catch {}
 }
 
 export async function getFirestoreAuthHeaders(): Promise<Record<string, string>> {
@@ -52,7 +132,7 @@ async function fetchHttpJson(url: string, timeoutMs = 10000, headers?: Record<st
   return await fRes.json()
 }
 
-async function postToGateway(path: string, data: unknown, timeoutMs = 4000): Promise<void> {
+async function postToGateway(path: string, data: unknown, timeoutMs = 8000): Promise<void> {
   const url = `${getGatewayUrl()}${path}`
   if (Capacitor.isNativePlatform()) {
     await CapacitorHttp.post({
@@ -79,10 +159,7 @@ export async function requestBotHistorySync(force = false): Promise<{
   needsSeedMessage?: boolean
   error?: string
 }> {
-  const canUseDirectGateway =
-    Capacitor.isNativePlatform() ||
-    (typeof window !== 'undefined' && window.location.protocol === 'http:') ||
-    (localStorage.getItem('doctoid_wa_gateway_url') || '').startsWith('https://')
+  const canUseDirectGateway = canUseDirectGatewayHttp()
 
   if (canUseDirectGateway) {
     try {
@@ -429,73 +506,79 @@ export async function clearAllDeliveredNotifications() {
   } catch {}
 }
 
+async function updateInboxItemStatus(idOrCreatedAt: number | string, targetStatus: 'dismissed' | 'imported') {
+  let matchedId: number | string | undefined
+  let matchedCreatedAt: string | undefined
+  try {
+    const keyStr = String(idOrCreatedAt)
+    const numKey = Number(idOrCreatedAt)
+    let match = Number.isFinite(numKey) && numKey > 0 ? await db.inboxQueue.get(numKey) : undefined
+    if (!match) {
+      match = await db.inboxQueue
+        .filter((q) => String(q.id) === keyStr)
+        .first()
+    }
+    if (!match) {
+      match = await db.inboxQueue
+        .filter((q) => q.created_at === keyStr)
+        .first()
+    }
+    if (match) {
+      matchedId = match.id
+      matchedCreatedAt = match.created_at
+      if (match.id !== undefined) {
+        await db.inboxQueue.update(match.id, { status: targetStatus })
+      }
+    }
+  } catch {}
+
+  recordLocalDismissal(matchedId ?? idOrCreatedAt, matchedCreatedAt)
+  clearDeliveredNotifications(idOrCreatedAt)
+  triggerCloudSync(100)
+
+  const remoteOps: Promise<any>[] = [removeInboxItemFromFirestore(idOrCreatedAt)]
+  if (canUseDirectGatewayHttp()) {
+    remoteOps.push(postToGateway('/api/inbox/dismiss', { id: idOrCreatedAt }, 8000))
+  } else {
+    remoteOps.push(sendRelayCommand('dismiss_inbox', { itemId: { stringValue: String(idOrCreatedAt) } }))
+  }
+  await Promise.allSettled(remoteOps)
+}
+
 /**
  * Abaikan satu item konsulan WA dan sinkronkan ke server & cloud
  */
 export async function dismissInboxItem(idOrCreatedAt: number | string) {
-  try {
-    const query = db.inboxQueue.filter(
-      (q) => String(q.id) === String(idOrCreatedAt) || q.created_at === String(idOrCreatedAt)
-    )
-    const match = await query.first()
-    if (match && match.id) {
-      await db.inboxQueue.update(match.id, { status: 'dismissed' })
-    }
-  } catch {}
-
-  clearDeliveredNotifications(idOrCreatedAt)
-  triggerCloudSync(100)
-
-  // 1. Hubungi Gateway VM (Port 3001)
-  postToGateway('/api/inbox/dismiss', { id: idOrCreatedAt }).catch(() => {})
-
-  // 2. Hubungi Firestore doctoid/inbox_${USER_UID}
-  try {
-    await removeInboxItemFromFirestore(idOrCreatedAt)
-  } catch {}
+  await updateInboxItemStatus(idOrCreatedAt, 'dismissed')
 }
 
 /**
  * Tandai satu item konsulan WA sebagai 'imported' (sudah dicatat ke rekam medis) dan hapus dari antrean server
  */
 export async function markInboxItemImported(idOrCreatedAt: number | string) {
-  try {
-    const query = db.inboxQueue.filter(
-      (q) => String(q.id) === String(idOrCreatedAt) || q.created_at === String(idOrCreatedAt)
-    )
-    const match = await query.first()
-    if (match && match.id) {
-      await db.inboxQueue.update(match.id, { status: 'imported' })
-    }
-  } catch {}
-
-  clearDeliveredNotifications(idOrCreatedAt)
-  triggerCloudSync(100)
-
-  // Hapus dari antrean server gateway agar tidak muncul di device lain
-  postToGateway('/api/inbox/dismiss', { id: idOrCreatedAt }).catch(() => {})
-
-  try {
-    await removeInboxItemFromFirestore(idOrCreatedAt)
-  } catch {}
+  await updateInboxItemStatus(idOrCreatedAt, 'imported')
 }
 
 /**
  * Bersihkan seluruh antrean konsulan WA (Abaikan Semua) baik lokal maupun cloud server
  */
 export async function dismissAllInboxItems() {
+  const now = Date.now()
+  localClearGraceAtMs = now
+  localClearGraceUntil = now + 30000
+
   try {
+    const pendingList = await db.inboxQueue.where('status').equals('pending').toArray()
+    for (const loc of pendingList) {
+      recordLocalDismissal(loc.id || '', loc.created_at)
+    }
     await db.inboxQueue.where('status').equals('pending').modify({ status: 'dismissed' })
   } catch {}
 
   clearAllDeliveredNotifications()
   triggerCloudSync(100)
 
-  // 1. Hubungi Gateway VM
-  postToGateway('/api/inbox/clear', { all: true }).catch(() => {})
-
-  // 2. Kosongkan Firestore doctoid/inbox_${USER_UID}
-  try {
+  const firestoreClear = (async () => {
     const authHeaders = await getFirestoreAuthHeaders()
     if (!authHeaders.Authorization) return
     const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
@@ -508,8 +591,16 @@ export async function dismissAllInboxItems() {
           updatedAt: { integerValue: String(Date.now()) },
         },
       }),
-    }).catch(() => {})
-  } catch {}
+    })
+  })()
+
+  const remoteOps: Promise<any>[] = [firestoreClear]
+  if (canUseDirectGatewayHttp()) {
+    remoteOps.push(postToGateway('/api/inbox/clear', { all: true }, 8000))
+  } else {
+    remoteOps.push(sendRelayCommand('clear_inbox'))
+  }
+  await Promise.allSettled(remoteOps)
 }
 
 // Daftarkan listener klik notifikasi agar saat notifikasi di status bar ditekan, langsung membuka modal inbox
@@ -554,7 +645,18 @@ if (typeof window !== 'undefined') {
   } catch {}
 }
 
+const notifiedLocalIds = new Set<string>()
+
 export async function sendLocalNotification(item: any) {
+  const notifKey = String(item?.id || item?.created_at || '')
+  if (notifKey) {
+    if (notifiedLocalIds.has(notifKey)) return
+    notifiedLocalIds.add(notifKey)
+    if (notifiedLocalIds.size > 500) {
+      const oldest = notifiedLocalIds.values().next().value
+      if (oldest) notifiedLocalIds.delete(oldest)
+    }
+  }
   let patientName = item.parsed_data?.nama_depan || ''
   let rawAge = item.parsed_data?.usia || ''
 
@@ -656,12 +758,14 @@ function fromFirestoreMap(fields: Record<string, any>): any {
 }
 
 export async function syncWaInboxToDexie() {
-  try {
-    let items: any[] = []
-    let serverResponded = false
+  if (isSyncRunning) return
+  isSyncRunning = true
 
-    // Rute Cepat Paralel: Coba Firestore HTTPS (Port 443) & Gateway VM secara simultan
-    // Siapa yang pertama selesai (<200ms) langsung dipakai tanpa jeda tunggu timeout!
+  try {
+    let rawItems: any[] = []
+    let serverResponded = false
+    let usedSource: 'gateway' | 'firestore' = 'firestore'
+
     const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}?t=${Date.now()}`
     const gatewayUrl = getGatewayUrl()
 
@@ -674,128 +778,159 @@ export async function syncWaInboxToDexie() {
     }
 
     const fetchGateway = async (): Promise<any[]> => {
-      const gData = await fetchHttpJson(`${gatewayUrl}/api/inbox?t=${Date.now()}`, 8000)
-      if (!Array.isArray(gData)) throw new Error('Gateway response not array')
-      return gData
+      const isLocalBrowser =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+        !Capacitor.isNativePlatform()
+      try {
+        const gData = await fetchHttpJson(`${gatewayUrl}/api/inbox?t=${Date.now()}`, 15000)
+        if (!Array.isArray(gData)) throw new Error('Gateway response not array')
+        return gData
+      } catch (err) {
+        if (isLocalBrowser) {
+          const proxyData = await fetchHttpJson(`/api/inbox?t=${Date.now()}`, 15000)
+          if (Array.isArray(proxyData)) return proxyData
+        }
+        throw err
+      }
     }
 
-    try {
-      items = await Promise.any([fetchFirestore(), fetchGateway()])
-      serverResponded = true
-    } catch {
+    // Otoritas tunggal deterministik: tidak membalap Gateway vs Firestore (cegah kartu muncul-hilang)
+    const directHttp = canUseDirectGatewayHttp()
+    if (directHttp) {
       try {
-        items = await fetchFirestore()
+        rawItems = await fetchGateway()
         serverResponded = true
+        usedSource = 'gateway'
       } catch {
         try {
-          items = await fetchGateway()
+          rawItems = await fetchFirestore()
           serverResponded = true
+          usedSource = 'firestore'
         } catch {}
       }
+    } else {
+      try {
+        rawItems = await fetchFirestore()
+        serverResponded = true
+        usedSource = 'firestore'
+      } catch {}
     }
 
-    if (!serverResponded || !Array.isArray(items)) return
+    if (!serverResponded || !Array.isArray(rawItems)) return
 
-    // Sinkronisasi status: Jika item aktif di server sudah berkurang/dibersihkan,
-    // maka item lokal yang pending namun sudah tidak ada di server otomatis di-dismiss
-    const activeServerKeys = new Set<string>()
-    items.forEach((it) => {
-      if (it.id) activeServerKeys.add(String(it.id))
-      if (it.created_at) activeServerKeys.add(String(it.created_at))
-    })
+    const nowMs = Date.now()
+    for (const [k, exp] of localDismissedUntil.entries()) {
+      if (exp <= nowMs) localDismissedUntil.delete(k)
+    }
 
-    const localPending = await db.inboxQueue.where('status').equals('pending').toArray()
-    for (const loc of localPending) {
-      // Jika item sudah tidak ada di antrean server aktif (berarti sudah di-dismiss di HP lain/server)
-      const locKey1 = String(loc.id || '')
-      const locKey2 = String(loc.created_at || '')
-      if (!activeServerKeys.has(locKey1) && !activeServerKeys.has(locKey2)) {
-        await db.inboxQueue.update(loc.id!, { status: 'dismissed' })
+    const items = rawItems.filter((it) => !isLocallyDismissed(it))
+
+    // Sinkronisasi penghapusan & penulisan atomik dalam 1 transaksi Dexie agar tidak memicu re-render berulang
+    const isAuthoritativeSource = usedSource === 'gateway' || !directHttp
+    const inClearGrace = nowMs < localClearGraceUntil
+
+    if (items.length === 0) {
+      consecutiveEmptyReads += 1
+      if ((isAuthoritativeSource && consecutiveEmptyReads >= 2) || inClearGrace) {
+        await db.inboxQueue.where('status').equals('pending').modify({ status: 'dismissed' })
       }
+      return
     }
 
-    if (items.length === 0) return
+    consecutiveEmptyReads = 0
+    let dbChanged = false
 
-    for (const item of items) {
-      if (!item.raw_text && (!item.attachments || item.attachments.length === 0)) continue
-
-      const numId = typeof item.id === 'number' ? item.id : Number(item.id) || undefined
-      // Cek apakah item sudah pernah tercatat di inboxQueue lokal berdasarkan ID / timestamp unik
-      const existing = await db.inboxQueue
-        .filter((q) => {
-          const idMatch = Boolean(
-            (item.id && q.id && String(q.id) === String(item.id)) ||
-            (numId && q.id && q.id === numId)
-          )
-          const timeMatch = Boolean(item.created_at && q.created_at && q.created_at === item.created_at)
-          return idMatch || timeMatch
-        })
-        .first()
-
-      if (!existing) {
-        await db.inboxQueue.put({
-          ...(numId ? { id: numId } : {}),
-          source: 'whatsapp',
-          sender_name: item.sender_name || 'Konsulan WhatsApp',
-          sender_phone: item.sender_phone || '',
-          raw_text: item.raw_text || '',
-          parsed_data: item.parsed_data || undefined,
-          attachments: item.attachments || [],
-          status: 'pending',
-          created_at: item.created_at || new Date().toISOString(),
+    await db.transaction('rw', db.inboxQueue, async () => {
+      if (isAuthoritativeSource) {
+        const activeServerIds = new Set<string>()
+        const activeServerTimes = new Set<string>()
+        items.forEach((it) => {
+          if (it.id !== undefined && it.id !== null) activeServerIds.add(String(it.id))
+          else if (it.created_at) activeServerTimes.add(String(it.created_at))
         })
 
-        // Picu notifikasi di Notification Bar HP
-        sendLocalNotification(item)
-      } else {
-        // Jika item aktif di antrean server, pastikan statusnya 'pending' agar muncul di inbox dokter
-        // (memulihkan jika sebelumnya sempat salah tertandai 'imported' otomatis oleh pengecekan nama pasien lama)
-        const newAttachCount = item.attachments?.length || 0
-        const oldAttachCount = existing.attachments?.length || 0
-        const textChanged = Boolean(item.raw_text && item.raw_text !== existing.raw_text)
-        const existingDataLen = (existing.attachments?.[0]?.dataUrl || '').length
-        const incomingDataLen = (item.attachments?.[0]?.dataUrl || '').length
-        const incomingHasUrls = (item.attachments || []).some((a: any) => Boolean(a.url))
-        const existingHasUrls = (existing.attachments || []).some((a: any) => Boolean(a.url))
-        const attachUpdated = newAttachCount !== oldAttachCount || (incomingDataLen > existingDataLen) || (incomingHasUrls && !existingHasUrls)
-        const needsResurrect = existing.status !== 'pending'
-
-        if (attachUpdated || textChanged || needsResurrect) {
-          let resolvedAttachments = item.attachments || existing.attachments
-          // Jika server membawa URL Full-HD WebP/WebM, gabungkan dengan preview lokal agar instan & jernih
-          if (incomingHasUrls && existing.attachments && existing.attachments.length > 0) {
-            resolvedAttachments = (item.attachments || []).map((newAtt: any, idx: number) => {
-              const oldAtt = existing.attachments?.[idx]
-              return {
-                ...newAtt,
-                dataUrl: newAtt.dataUrl || oldAtt?.dataUrl || '',
-                url: newAtt.url || oldAtt?.url || '',
-              }
-            })
-          }
-
-          await db.inboxQueue.update(existing.id!, {
-            status: 'pending',
-            raw_text: item.raw_text || existing.raw_text,
-            attachments: resolvedAttachments,
-            parsed_data: item.parsed_data || existing.parsed_data,
-            created_at: item.created_at || existing.created_at,
-          })
-
-          if (needsResurrect) {
-            sendLocalNotification(item)
+        const localPending = await db.inboxQueue.where('status').equals('pending').toArray()
+        for (const loc of localPending) {
+          const locIdStr = loc.id !== undefined && loc.id !== null ? String(loc.id) : ''
+          const stillOnServer = locIdStr
+            ? activeServerIds.has(locIdStr)
+            : Boolean(loc.created_at && activeServerTimes.has(String(loc.created_at)))
+          if (!stillOnServer && loc.id !== undefined) {
+            await db.inboxQueue.update(loc.id, { status: 'dismissed' })
+            dbChanged = true
           }
         }
       }
+
+      for (const item of items) {
+        if (!item.raw_text && (!item.attachments || item.attachments.length === 0)) continue
+
+        const numId = typeof item.id === 'number' ? item.id : Number(item.id) || undefined
+        // Cocokkan ketat memakai ID primer agar 2 konsulan di detik yang sama tidak saling menimpa
+        const existing = numId
+          ? await db.inboxQueue.get(numId)
+          : item.id !== undefined && item.id !== null
+          ? await db.inboxQueue.filter((q) => String(q.id) === String(item.id)).first()
+          : item.created_at
+          ? await db.inboxQueue.filter((q) => q.created_at === item.created_at).first()
+          : undefined
+
+        if (!existing) {
+          await db.inboxQueue.put({
+            ...(numId ? { id: numId } : {}),
+            source: 'whatsapp',
+            sender_name: item.sender_name || 'Konsulan WhatsApp',
+            sender_phone: item.sender_phone || '',
+            raw_text: item.raw_text || '',
+            parsed_data: item.parsed_data || undefined,
+            attachments: sanitizeInboxAttachments(item.attachments || []),
+            status: 'pending',
+            created_at: item.created_at || new Date().toISOString(),
+          })
+          dbChanged = true
+          sendLocalNotification(item)
+        } else if (existing.status === 'pending') {
+          const incomingAtts = item.attachments || []
+          const existingAtts = existing.attachments || []
+          const newAttachCount = incomingAtts.length
+          const oldAttachCount = existingAtts.length
+          const textChanged = Boolean(item.raw_text && item.raw_text !== existing.raw_text)
+          const resolvedAttachments = sanitizeInboxAttachments(incomingAtts, existingAtts)
+
+          const anyNewDataUrl = resolvedAttachments.some(
+            (resolved, idx) => isValidImageDataUrl(resolved.dataUrl) && !isValidImageDataUrl(existingAtts[idx]?.dataUrl)
+          )
+          const anyUrlChanged = resolvedAttachments.some(
+            (resolved, idx) => resolved.url !== (existingAtts[idx]?.url || '')
+          )
+          const attachUpdated =
+            newAttachCount !== oldAttachCount || anyNewDataUrl || anyUrlChanged
+
+          if (attachUpdated || textChanged) {
+            await db.inboxQueue.update(existing.id!, {
+              raw_text: item.raw_text || existing.raw_text,
+              attachments: resolvedAttachments,
+              parsed_data: item.parsed_data || existing.parsed_data,
+              created_at: item.created_at || existing.created_at,
+            })
+            dbChanged = true
+          }
+        }
+      }
+    })
+
+    if (dbChanged) {
+      await autoRepairMissingAttachmentMedia().catch(() => {})
     }
-    // Periksa dan pulihkan secara otomatis jika ada catatan/penunjang yang lampirannya kehilangan dataUrl
-    await autoRepairMissingAttachmentMedia().catch(() => {})
-  } catch (err) {
+  } catch {
     // Silent catch agar tidak mengganggu UI dokter
+  } finally {
+    isSyncRunning = false
   }
 }
 
-export function useWaInboxSync(intervalMs = 2500) {
+export function useWaInboxSync(intervalMs = 4000) {
   useEffect(() => {
     let isCancelled = false
 

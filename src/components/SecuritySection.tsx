@@ -538,7 +538,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
                     <div
-                      className="h-full rounded-full bg-primary transition-all duration-75"
+                      className="h-full rounded-full bg-primary transition-[width] duration-75"
                       style={{ width: `${Math.min(100, Math.max(downloadProgress, 5))}%` }}
                     />
                   </div>

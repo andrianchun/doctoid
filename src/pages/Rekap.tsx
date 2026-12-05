@@ -8,7 +8,7 @@ import CustomSelect from '../components/CustomSelect'
 import { formatDate, hariKe } from '../utils/dateFormat'
 
 const inputCls =
-  'w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 shadow-2xs transition-all'
+  'w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 transition-colors'
 
 function renderTemplate(fmt: string, p: Patient, latest?: ProgressNote): string {
   const vars: Record<string, string> = {
@@ -133,7 +133,7 @@ export default function Rekap() {
     <main className="space-y-5 p-5">
       {/* Header Banner */}
       <div className="glass-blue-hero rounded-3xl p-5 text-white shadow-xl">
-        <h1 className="h1 text-2xl font-black text-white">Rekap & Alat Klinis</h1>
+        <h1 className="h1 text-2xl font-semibold text-white">Rekap & Alat Klinis</h1>
         <p className="caption text-xs font-medium text-white/85 mt-0.5">Arsip buku log pasien, kalkulator neurologi, & template operan</p>
       </div>
 
@@ -141,7 +141,7 @@ export default function Rekap() {
       <div className="flex rounded-2xl bg-slate-200/90 p-1 border border-slate-300 shadow-xs">
         <button
           onClick={() => setActiveTab('pasien')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+          className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer tabular-nums ${
             activeTab === 'pasien' ? 'bg-white text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -149,7 +149,7 @@ export default function Rekap() {
         </button>
         <button
           onClick={() => setActiveTab('template')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+          className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
             activeTab === 'template' ? 'bg-white text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -157,7 +157,7 @@ export default function Rekap() {
         </button>
         <button
           onClick={() => setActiveTab('kalkulator')}
-          className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+          className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
             activeTab === 'kalkulator' ? 'bg-white text-primary shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -186,11 +186,11 @@ export default function Rekap() {
                 <Link
                   key={p.id}
                   to={`/pasien/${p.id}`}
-                  className="glass-card glass-card-hover flex items-center justify-between rounded-3xl p-4 transition-all"
+                  className="glass-card glass-card-hover flex items-center justify-between rounded-3xl p-4 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className="flex size-11 shrink-0 items-center justify-center rounded-2xl font-black text-sm text-white shadow-sm"
+                      className="flex size-11 shrink-0 items-center justify-center rounded-2xl font-semibold text-sm text-white shadow-xs"
                       style={{ backgroundColor: warna }}
                     >
                       {p.nama_depan?.[0]?.toUpperCase() || (p as any).inisial?.[0]?.toUpperCase() || 'P'}
@@ -215,7 +215,7 @@ export default function Rekap() {
                             Rawat H-{hariKe(p.tgl_mrs)}
                           </span>
                         ) : p.keterangan_krs === 'Meninggal' ? (
-                          <span className="rounded-full bg-rose-100 text-rose-800 border border-rose-300 px-2.5 py-0.5 text-xs font-extrabold">
+                          <span className="rounded-full bg-rose-100 text-rose-800 border border-rose-300 px-2.5 py-0.5 text-xs font-semibold">
                             MD
                           </span>
                         ) : p.keterangan_krs === 'APS' ? (
@@ -231,7 +231,7 @@ export default function Rekap() {
                             Rujuk {p.detail_krs ? `(${p.detail_krs})` : ''}
                           </span>
                         ) : p.keterangan_krs === 'Lepas Rawat' ? (
-                          <span className="rounded-full bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-0.5 text-xs font-bold">
+                          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold">
                             Lepas Rawat
                           </span>
                         ) : (
@@ -286,13 +286,13 @@ export default function Rekap() {
             <button
               onClick={generate}
               disabled={!tplId || !tplPasienId}
-              className="flex h-10 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-5 text-xs font-bold text-white shadow-md shadow-primary/20 disabled:opacity-40 active:scale-95 transition-all"
+              className="flex h-10 cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep px-5 text-xs font-semibold text-white disabled:opacity-40 active:scale-95 transition-colors"
             >
               Render Teks
             </button>
             <button
               onClick={() => setShowNew((v) => !v)}
-              className="flex h-10 cursor-pointer items-center gap-1.5 rounded-2xl bg-surface px-4 text-xs font-bold text-ink hover:bg-surface/80 transition-all"
+              className="flex h-10 cursor-pointer items-center gap-1.5 rounded-2xl bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface/80 transition-colors"
             >
               <Plus size={14} /> Template Baru
             </button>
@@ -335,7 +335,7 @@ export default function Rekap() {
                   setShowNew(false)
                   notify('Template berhasil disimpan ✓')
                 }}
-                className="flex h-10 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-4 text-xs font-bold text-white shadow-md shadow-primary/20 disabled:opacity-40"
+                className="flex h-10 cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep px-4 text-xs font-semibold text-white disabled:opacity-40 transition-colors"
               >
                 Simpan Template
               </button>
@@ -354,7 +354,7 @@ export default function Rekap() {
                     notify('Clipboard tidak tersedia — salin manual')
                   }
                 }}
-                className="flex h-10 cursor-pointer items-center gap-1.5 rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-4 text-xs font-bold text-white shadow-md shadow-primary/20 active:scale-95 transition-all"
+                className="flex h-10 cursor-pointer items-center gap-1.5 rounded-2xl bg-primary hover:bg-primary-deep px-4 text-xs font-semibold text-white active:scale-95 transition-colors"
               >
                 <ClipboardCopy size={15} /> Salin Hasil
               </button>
@@ -368,11 +368,11 @@ export default function Rekap() {
           {/* Kalkulator GCS */}
           <div className="glass-card rounded-3xl p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
-              <p className="h3 text-xs font-bold text-ink flex items-center gap-2">
+              <p className="h3 text-xs font-semibold text-ink flex items-center gap-2">
                 <Calculator size={16} className="text-primary" />
                 <span>Glasgow Coma Scale (GCS)</span>
               </p>
-              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-black text-primary">
+              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold tabular-nums text-primary">
                 Total: E{gcsE}V{gcsV}M{gcsM} ({gcsE + gcsV + gcsM})
               </span>
             </div>
@@ -431,7 +431,7 @@ export default function Rekap() {
       )}
 
       {toast && (
-        <aside aria-label="Notifikasi" className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-2xl bg-gradient-to-r from-primary to-primary-deep px-5 py-2.5 text-xs font-bold text-white shadow-xl shadow-primary/35 border border-white/20 animate-in fade-in slide-in-from-bottom-2">
+        <aside aria-label="Notifikasi" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-primary-deep px-5 py-3 text-xs font-semibold text-white shadow-xl animate-in fade-in zoom-in-95">
           {toast}
         </aside>
       )}

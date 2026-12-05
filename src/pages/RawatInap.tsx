@@ -441,7 +441,7 @@ function PatientCardContent({
               onPointerDown={(e) => e.stopPropagation()}
               aria-label={unmasked ? 'Sensor Identitas Pasien' : 'Tampilkan Identitas Pasien (Biometrik)'}
               title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
-              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-xl text-ink-muted/70 hover:text-primary hover:bg-primary/10 active:scale-90 transition-all -mr-1"
+              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-xl text-ink-muted/70 hover:text-primary hover:bg-primary/10 active:scale-90 transition-colors -mr-1"
             >
               {unmasked ? <Eye size={15} /> : <EyeOff size={15} />}
             </button>
@@ -754,12 +754,12 @@ function PatientCardContent({
                 OH-{hariKe(patient.tgl_onset)}
               </span>
             )}
-            <span className="rounded-full bg-amber-50 border border-amber-200/60 px-2.5 py-0.5 text-xs font-bold text-amber-700">
+            <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
               P-{hariKe(patient.tgl_mrs)}
             </span>
             {isOnlyKajianAwal && (
               <span
-                className="rounded-full bg-blue-50 border border-blue-200/80 px-2 py-0.5 text-[10.5px] font-bold text-blue-800"
+                className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-800 tabular-nums"
                 title="Kajian Awal / OB masuk tercatat, belum visite siang"
               >
                 OB{latestNote?.waktu ? ` ${latestNote.waktu}` : ''}
@@ -773,15 +773,15 @@ function PatientCardContent({
             onClick={onOpenVisite}
             onPointerDown={(e) => e.stopPropagation()}
             title={isVisitedToday ? 'Sudah divisite hari ini (Klik untuk edit)' : 'Belum divisite hari ini (Klik untuk catat visite)'}
-            className={`shrink-0 h-7.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center cursor-pointer select-none ${
+            className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center cursor-pointer select-none ${
               isVisitedToday
-                ? 'bg-slate-100 hover:bg-slate-200/90 text-slate-500 hover:text-slate-700 border border-slate-200/90 shadow-2xs'
-                : 'bg-gradient-to-r from-primary to-primary-deep text-white shadow-sm shadow-primary/25 hover:shadow-md hover:shadow-primary/35 hover:brightness-105 animate-flicker-blue'
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-800 border border-slate-200'
+                : 'bg-primary hover:bg-primary-deep text-white shadow-xs'
             }`}
           >
             {isVisitedToday ? (
               <span className="flex items-center gap-1 text-slate-600">
-                Visite <Check size={13} className="stroke-[2.5] text-emerald-600" />
+                Visite <Check size={14} className="stroke-[2.5] text-emerald-600" />
               </span>
             ) : (
               <span>Visite</span>
@@ -789,15 +789,15 @@ function PatientCardContent({
           </button>
         ) : (
           <span
-            className={`shrink-0 h-7.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center select-none ${
+            className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold flex items-center justify-center select-none ${
               isVisitedToday
-                ? 'bg-slate-100 text-slate-400 border border-slate-200/60'
-                : 'bg-gradient-to-r from-primary to-primary-deep text-white shadow-sm shadow-primary/25 opacity-80'
+                ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                : 'bg-primary text-white opacity-85'
             }`}
           >
             {isVisitedToday ? (
               <span className="flex items-center gap-1">
-                Visite <Check size={13} className="stroke-[2.5]" />
+                Visite <Check size={14} className="stroke-[2.5]" />
               </span>
             ) : (
               <span>Visite</span>
@@ -889,16 +889,16 @@ function PatientCard({
           })
         }
       }}
-      className={`group rounded-2xl p-3.5 sm:p-4 select-none touch-manipulation transition-colors duration-150 ${
+      className={`group rounded-2xl p-4 select-none touch-manipulation transition-colors duration-150 ${
         isHighlighted
-          ? 'ring-2 ring-primary/80 shadow-md shadow-primary/15 bg-primary/[0.04]'
+          ? 'ring-2 ring-primary bg-primary/[0.04]'
           : ''
       } ${
         isDragging
           ? 'opacity-25 grayscale-[30%] border-2 border-dashed border-primary/50 bg-primary/5 shadow-none pointer-events-none'
           : isVisitedToday
-          ? 'bg-slate-50/80 border border-slate-200/80 opacity-70 hover:opacity-100 hover:border-primary/40 cursor-pointer shadow-2xs hover:shadow-md'
-          : 'glass-card border border-white/80 cursor-pointer hover:border-primary/40 shadow-xs hover:shadow-md'
+          ? 'bg-slate-50 border border-slate-200 opacity-75 hover:opacity-100 hover:border-primary/40 cursor-pointer'
+          : 'glass-card cursor-pointer hover:border-primary/40'
       }`}
     >
       <PatientCardContent
@@ -970,9 +970,9 @@ function WardColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-2xl border-2 transition-all duration-150 p-1.5 ${
+      className={`rounded-2xl border-2 transition-colors duration-150 p-1.5 ${
         isOverDifferentWard
-          ? 'border-primary/60 bg-primary/8 shadow-md ring-2 ring-primary/25'
+          ? 'border-primary/60 bg-primary/8 ring-2 ring-primary/20'
           : 'border-transparent bg-transparent'
       }`}
     >
@@ -987,18 +987,18 @@ function WardColumn({
             className="size-2.5 rounded-full ring-2 ring-white shadow-xs shrink-0"
             style={{ backgroundColor: ward.kode_warna }}
           />
-          <h3 className="text-xs font-bold text-ink tracking-tight truncate group-hover:text-primary transition-colors">
+          <h3 className="text-xs font-semibold text-ink truncate group-hover:text-primary transition-colors">
             {ward.nama}
           </h3>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-2xs min-w-[1.4rem] text-center transition-all ${
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold min-w-[1.5rem] text-center transition-colors tabular-nums ${
               isOverDifferentWard
-                ? 'bg-primary-deep text-white font-extrabold ring-2 ring-primary/40'
+                ? 'bg-primary-deep text-white ring-2 ring-primary/40'
                 : patients.length > 0
-                ? 'bg-primary text-white shadow-xs'
-                : 'bg-slate-100 border border-slate-200/60 text-ink-muted'
+                ? 'bg-primary text-white'
+                : 'bg-slate-100 border border-slate-200 text-ink-muted'
             }`}
             title={
               hasUnvisited
@@ -1041,10 +1041,10 @@ function WardColumn({
 
             {!patients.length && (
               <div
-                className={`rounded-2xl border-2 border-dashed py-3.5 px-4 text-center text-xs font-medium transition-all ${
+                className={`rounded-2xl border-2 border-dashed py-4 px-4 text-center text-xs font-medium transition-colors ${
                   isOverDifferentWard
-                    ? 'border-primary bg-primary/10 text-primary font-bold animate-pulse'
-                    : 'border-slate-300/80 bg-white/40 text-ink-muted/70'
+                    ? 'border-primary bg-primary/10 text-primary font-semibold'
+                    : 'border-slate-300 bg-white/60 text-ink-muted'
                 }`}
               >
                 {isOverDifferentWard ? `Lepas untuk menempatkan di ${ward.nama}` : 'Belum ada pasien di ruangan ini'}
@@ -1052,7 +1052,7 @@ function WardColumn({
             )}
 
             {patients.length > 0 && isOverDifferentWard && (
-              <div className="rounded-xl border-2 border-dashed border-primary bg-primary/10 py-2.5 text-center text-xs font-bold text-primary animate-pulse">
+              <div className="rounded-xl border-2 border-dashed border-primary bg-primary/10 py-3 text-center text-xs font-semibold text-primary">
                 Pindahkan ke {ward.nama}
               </div>
             )}
@@ -1061,7 +1061,7 @@ function WardColumn({
       )}
 
       {collapsed && isOverDifferentWard && (
-        <div className="rounded-xl border-2 border-dashed border-primary bg-primary/15 py-3 text-center text-xs font-bold text-primary animate-pulse">
+        <div className="rounded-xl border-2 border-dashed border-primary bg-primary/15 py-3 text-center text-xs font-semibold text-primary">
           Pindahkan ke {ward.nama} (Akan dibuka otomatis)
         </div>
       )}
@@ -1598,7 +1598,7 @@ export default function RawatInap() {
       {/* Header Rawat Inap Hero */}
       <div className="glass-blue-hero rounded-3xl p-5 text-white shadow-xl space-y-3.5">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-xl sm:text-2xl font-black text-white leading-tight">
+          <h1 className="text-xl sm:text-2xl font-semibold text-white leading-tight">
             Rawat Inap
           </h1>
 
@@ -1607,7 +1607,7 @@ export default function RawatInap() {
             <button
               onClick={handleToggleMask}
               aria-label={unmasked ? 'Sensor Identitas Pasien' : 'Tampilkan Identitas Pasien (Biometrik)'}
-              className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all border border-white/20"
+              className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors border border-white/15"
               title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
             >
               {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -1616,7 +1616,7 @@ export default function RawatInap() {
               onClick={() => navigate('/pengaturan')}
               aria-label="Pengaturan"
               title="Pengaturan"
-              className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all border border-white/20"
+              className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors border border-white/15"
             >
               <Settings size={16} />
             </button>
@@ -1626,36 +1626,36 @@ export default function RawatInap() {
         {/* Metrik Rawat Inap & Progress Visite Hari Ini */}
         <div className="grid grid-cols-2 divide-x divide-white/20 pt-2.5 border-t border-white/15">
           <div className="pr-4">
-            <span className="text-[11px] font-semibold text-white/80 block">Pasien Dirawat</span>
-            <p className="text-2xl sm:text-3xl font-black text-white mt-1 leading-none">
+            <span className="text-xs font-medium text-white/80 block">Pasien Dirawat</span>
+            <p className="text-2xl sm:text-3xl font-semibold text-white mt-1 leading-none tabular-nums">
               {aktif?.length ?? 0}
             </p>
           </div>
 
           <div className="pl-4">
-            <span className="text-[11px] font-semibold text-white/80 block">Visite Hari Ini</span>
-            <p className="text-2xl sm:text-3xl font-black text-white mt-1 leading-none">
-              {visitedTodayCount} <span className="text-xs font-semibold text-white/70">/ {aktif?.length ?? 0}</span>
+            <span className="text-xs font-medium text-white/80 block">Visite Hari Ini</span>
+            <p className="text-2xl sm:text-3xl font-semibold text-white mt-1 leading-none tabular-nums">
+              {visitedTodayCount} <span className="text-xs font-medium text-white/75">/ {aktif?.length ?? 0}</span>
             </p>
           </div>
         </div>
 
         {/* Input Pencarian Cepat Pasien Bangsal */}
         <div className="relative flex items-center">
-          <Search size={14} className="absolute left-3 text-white/70 pointer-events-none" />
+          <Search size={16} className="absolute left-3 text-white/75 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari"
-            className="w-full h-9.5 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 pl-8.5 pr-8 text-xs font-semibold text-white placeholder:text-white/70 outline-none focus:bg-white/25 focus:border-white transition-all"
+            className="w-full h-10 rounded-2xl bg-white/15 border border-white/20 pl-9 pr-8 text-xs font-medium text-white placeholder:text-white/75 outline-none focus:bg-white/25 focus:border-white transition-colors"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-0.5 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/75 hover:text-white p-0.5 cursor-pointer"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           )}
         </div>
@@ -1671,9 +1671,9 @@ export default function RawatInap() {
             type="button"
             data-active={!filterRs}
             onClick={(e) => handleFilterClick(0, e)}
-            className={`h-9 cursor-pointer rounded-full px-4 text-xs font-bold shrink-0 transition-all whitespace-nowrap ${
+            className={`h-9 cursor-pointer rounded-full px-4 text-xs font-semibold shrink-0 transition-colors whitespace-nowrap ${
               !filterRs
-                ? 'bg-gradient-to-br from-primary to-primary-deep text-white shadow-md shadow-primary/30'
+                ? 'bg-primary text-white shadow-xs'
                 : 'glass-card text-ink-muted hover:text-ink'
             }`}
           >
@@ -1685,8 +1685,8 @@ export default function RawatInap() {
               type="button"
               data-active={filterRs === h.id}
               onClick={(e) => handleFilterClick(h.id!, e)}
-              className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-bold transition-all whitespace-nowrap ${
-                filterRs === h.id ? 'text-white shadow-md' : 'glass-card text-ink-muted hover:text-ink'
+              className={`flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+                filterRs === h.id ? 'text-white shadow-xs' : 'glass-card text-ink-muted hover:text-ink'
               }`}
               style={filterRs === h.id ? { backgroundColor: h.kode_warna } : undefined}
             >
@@ -1704,9 +1704,9 @@ export default function RawatInap() {
           onClick={() => navigate('/pengaturan?tab=manajemen')}
           title="Kelola Faskes & Ruangan"
           aria-label="Kelola Faskes & Ruangan"
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full glass-card text-ink-muted hover:text-primary hover:bg-primary/10 active:scale-95 transition-all shadow-xs"
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full glass-card text-ink-muted hover:text-primary hover:bg-primary/10 active:scale-95 transition-colors shadow-xs"
         >
-          <Pencil size={15} />
+          <Pencil size={16} />
         </button>
       </div>
 
@@ -1732,16 +1732,16 @@ export default function RawatInap() {
                     <button
                       type="button"
                       onClick={() => toggleRs(h.id!, isRsCollapsed)}
-                      className="w-full flex items-center justify-between gap-2 rounded-full bg-gradient-to-r from-primary to-primary-deep text-white px-4 py-2 shadow-sm shadow-primary/25 cursor-pointer select-none active:scale-[0.99] transition-all text-left"
+                      className="w-full flex items-center justify-between gap-2 rounded-full bg-primary text-white px-4 py-2 shadow-xs cursor-pointer select-none active:scale-[0.99] transition-colors text-left"
                       aria-label={`Sembunyikan atau tampilkan faskes ${h.nama}`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <h2 className="text-xs sm:text-sm font-black tracking-tight truncate text-white">
+                        <h2 className="text-xs sm:text-sm font-semibold truncate text-white">
                           {h.nama}
                         </h2>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="rounded-full bg-white/20 backdrop-blur-md px-2 py-0.5 text-xs font-bold text-white min-w-[1.5rem] text-center">
+                        <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white min-w-[1.5rem] text-center tabular-nums">
                           {totalPasienRs}
                         </span>
                         <ChevronDown
@@ -1756,7 +1756,7 @@ export default function RawatInap() {
                 )}
 
                 {(!isRsCollapsed || !!filterRs) && (
-                  <div className="space-y-3.5">
+                  <div className="space-y-4">
                     {wardsInH.length > 0 ? (
                       wardsInH.map((w) => (
                         <WardColumn
@@ -1777,10 +1777,10 @@ export default function RawatInap() {
                       <div className="flex flex-col items-center justify-center gap-2.5 rounded-3xl glass-card p-6 text-center">
                         <BedDouble size={28} className="text-primary-soft" />
                         <p className="body-md text-xs text-ink-muted">
-                          Belum ada ruangan di <span className="font-bold text-ink">{h.nama}</span>.
+                          Belum ada ruangan di <span className="font-semibold text-ink">{h.nama}</span>
                         </p>
-                        <p className="caption text-[11px] text-ink-muted/70 max-w-xs">
-                          Buat ruangan terlebih dahulu untuk mulai menempatkan pasien di faskes ini.
+                        <p className="caption text-xs text-ink-muted max-w-xs">
+                          Buat ruangan untuk mulai menempatkan pasien di faskes ini
                         </p>
                         <div className="flex flex-wrap items-center justify-center gap-2 pt-1.5">
                           <button
@@ -1789,14 +1789,14 @@ export default function RawatInap() {
                               setAddWardHospital(h)
                               setNewWardInput('')
                             }}
-                            className="flex items-center gap-1.5 rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-4 py-2 text-xs font-bold text-white shadow-md shadow-primary/20 active:scale-95 transition-all cursor-pointer"
+                            className="flex items-center gap-1.5 rounded-2xl bg-primary hover:bg-primary-deep px-4 py-2 text-xs font-semibold text-white active:scale-[0.98] transition-colors cursor-pointer"
                           >
-                            <Plus size={15} /> Buat Ruangan
+                            <Plus size={16} /> Buat Ruangan
                           </button>
                           <button
                             type="button"
                             onClick={() => navigate('/pengaturan?tab=manajemen')}
-                            className="flex items-center gap-1.5 rounded-2xl glass-card px-3.5 py-2 text-xs font-semibold text-ink-muted hover:text-ink active:scale-95 transition-all cursor-pointer"
+                            className="flex items-center gap-1.5 rounded-2xl glass-card px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink active:scale-[0.98] transition-colors cursor-pointer"
                           >
                             Pengaturan Faskes
                           </button>
@@ -1811,8 +1811,8 @@ export default function RawatInap() {
           {!hospitals?.length && (
             <div className="flex flex-col items-center justify-center gap-3 rounded-3xl glass-card p-8 text-center">
               <Building2 size={32} className="text-primary-soft" />
-              <p className="body-md text-xs text-ink-muted">Belum ada faskes yang terdaftar.</p>
-              <Link to="/pengaturan?tab=manajemen" className="flex items-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-primary/20">
+              <p className="body-md text-xs text-ink-muted">Belum ada faskes terdaftar</p>
+              <Link to="/pengaturan?tab=manajemen" className="flex items-center gap-2 rounded-2xl bg-primary hover:bg-primary-deep px-4 py-2.5 text-xs font-semibold text-white transition-colors">
                 <Plus size={16} /> Tambah Faskes Baru
               </Link>
             </div>
@@ -1821,7 +1821,7 @@ export default function RawatInap() {
 
         <DragOverlay dropAnimation={dropAnimationConfig}>
           {activePatient ? (
-            <div className="glass-card rounded-2xl p-3.5 sm:p-4 bg-white/95 border-2 border-primary shadow-xl ring-2 ring-primary/20 select-none pointer-events-none cursor-grabbing">
+            <div className="glass-card rounded-2xl p-4 bg-white border-2 border-primary shadow-xl select-none pointer-events-none cursor-grabbing">
               <PatientCardContent
                 patient={activePatient}
                 latestNote={latestNoteMap.get(activePatient.id!)}
@@ -1906,7 +1906,7 @@ export default function RawatInap() {
                 <button
                   type="submit"
                   disabled={!newWardInput.trim()}
-                  className="h-9 px-4 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 disabled:opacity-40 active:scale-95 transition-all cursor-pointer"
+                  className="h-9 px-4 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 active:scale-[0.98] transition-colors cursor-pointer"
                 >
                   Simpan Ruangan
                 </button>
@@ -1920,16 +1920,16 @@ export default function RawatInap() {
       {pendingReorder && (
         <aside
           aria-label="Konfirmasi Perubahan Urutan"
-          className="fixed inset-x-2 bottom-[calc(4.75rem+max(1rem,env(safe-area-inset-bottom,0px)))] sm:bottom-24 z-50 mx-auto max-w-sm flex items-center justify-between px-4 py-2.5 bg-white/95 text-slate-800 rounded-3xl shadow-xl backdrop-blur-md animate-in slide-in-from-bottom-4 duration-200 select-none animate-bar-glow border border-sky-400/70"
+          className="fixed inset-x-2 bottom-[calc(4.75rem+max(1rem,env(safe-area-inset-bottom,0px)))] sm:bottom-24 z-50 mx-auto max-w-sm flex items-center justify-between px-4 py-2.5 bg-white text-slate-900 rounded-3xl shadow-[0_8px_24px_rgba(15,23,42,0.12)] border border-primary/40 select-none"
         >
-          <span className="text-xs font-bold text-slate-800 whitespace-nowrap tracking-tight pl-1">
+          <span className="text-xs font-semibold text-slate-800 whitespace-nowrap pl-1">
             Simpan Urutan
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleCancelReorder}
-              className="h-9 px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-bold text-xs transition-all cursor-pointer shadow-md shadow-rose-600/30 active:scale-95"
+              className="h-9 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors cursor-pointer active:scale-[0.98]"
               title="Kembalikan urutan semula"
               aria-label="Batalkan perubahan urutan"
             >
@@ -1938,7 +1938,7 @@ export default function RawatInap() {
             <button
               type="button"
               onClick={handleSaveReorder}
-              className="h-9 px-4 rounded-2xl bg-gradient-to-r from-primary to-primary-deep hover:from-primary-deep hover:to-primary text-white font-bold text-xs transition-all cursor-pointer shadow-md shadow-primary/30 active:scale-95 animate-flicker-blue"
+              className="h-9 px-4 rounded-2xl bg-primary hover:bg-primary-deep text-white font-semibold text-xs transition-colors cursor-pointer active:scale-[0.98]"
               title="Simpan urutan"
               aria-label="Simpan perubahan urutan"
             >
@@ -1959,7 +1959,7 @@ export default function RawatInap() {
       )}
 
       {toast && (
-        <aside aria-label="Notifikasi" className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit max-w-[90%] rounded-2xl bg-gradient-to-r from-primary to-primary-deep px-5 py-2.5 text-xs font-bold text-white shadow-xl shadow-primary/35 border border-white/20 animate-in fade-in slide-in-from-bottom-2">
+        <aside aria-label="Notifikasi" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none rounded-2xl bg-primary-deep px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(15,23,42,0.18)] whitespace-nowrap">
           {toast}
         </aside>
       )}

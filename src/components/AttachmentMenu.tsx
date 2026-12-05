@@ -132,9 +132,9 @@ export default function AttachmentMenu({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         aria-label={isListening ? 'Matikan Dikte' : 'Menu Lampiran & Dikte'}
-        className={`relative z-20 flex size-10 items-center justify-center rounded-full transition-all active:scale-95 disabled:opacity-50 cursor-pointer ${
+        className={`relative z-20 flex size-10 items-center justify-center rounded-full transition-colors active:scale-95 disabled:opacity-50 cursor-pointer ${
           isListening
-            ? 'bg-rose-500 text-white animate-pulse shadow-lg shadow-rose-500/40'
+            ? 'bg-rose-500 text-white animate-pulse shadow-md'
             : isOpen
               ? 'bg-white border-0 shadow-none'
               : 'bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 hover:text-primary shadow-sm'
@@ -153,13 +153,13 @@ export default function AttachmentMenu({
         <div
           className={`absolute bottom-0 ${
             align === 'right' ? 'right-0 origin-bottom-right' : 'left-0 origin-bottom-left'
-          } w-[150px] h-[150px] transition-all duration-300 ease-out ${
+          } w-[150px] h-[150px] transition-[opacity,transform] duration-300 ease-out ${
             isOpen ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-50 pointer-events-none'
           }`}
         >
           {/* Active Tooltip / Label */}
           {activeItem && (
-            <div className={`absolute -top-3 ${align === 'right' ? 'right-10' : 'left-10'} -translate-y-full px-2.5 py-1 rounded-full bg-slate-900/90 text-white text-[11px] font-semibold whitespace-nowrap shadow-lg pointer-events-none animate-in fade-in zoom-in-95 duration-100 z-40`}>
+            <div className={`absolute -top-3 ${align === 'right' ? 'right-10' : 'left-10'} -translate-y-full px-2.5 py-1 rounded-full bg-slate-900/90 text-white text-xs font-semibold whitespace-nowrap shadow-lg pointer-events-none animate-in fade-in zoom-in-95 duration-100 z-40`}>
               {activeItem === 'camera' && 'Ekstrak Kamera'}
               {activeItem === 'gallery' && 'Ekstrak Galeri'}
               {activeItem === 'mic' && 'Dikte Suara'}

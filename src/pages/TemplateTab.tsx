@@ -213,7 +213,7 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
     <>
       {!isEmbedded && (
         <div className="glass-blue-hero rounded-3xl px-5 py-4 text-white shadow-xl">
-          <h1 className="h1 text-2xl font-black text-white">Template Generator</h1>
+          <h1 className="h1 text-2xl font-semibold text-white">Template Generator</h1>
         </div>
       )}
 
@@ -359,7 +359,7 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
       {toast && (
         <aside
           aria-label="Notifikasi"
-          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-slate-900/95 px-5 py-3 text-base font-bold text-white shadow-2xl animate-in fade-in zoom-in-95"
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-primary-deep px-5 py-3 text-xs font-semibold text-white shadow-xl animate-in fade-in zoom-in-95"
         >
           {toast}
         </aside>

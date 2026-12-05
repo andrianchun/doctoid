@@ -12,6 +12,7 @@ import qrcodeTerminal from 'qrcode-terminal'
 import pino from 'pino'
 import sharp from 'sharp'
 import makeWASocket, {
+  Browsers,
   useMultiFileAuthState,
   DisconnectReason,
   downloadMediaMessage,
@@ -45,6 +46,7 @@ let botConfig = {
   lastGroupMsgKey: null,
   lastGroupMsgTsMs: 0,
   lastGroupSeenAtMs: 0,
+  clearedAtMs: 0,
 }
 
 if (fs.existsSync(CONFIG_JSON_PATH)) {
@@ -581,7 +583,7 @@ function extractWaPatientInfo(text) {
   return { title, nama_depan, usia, no_rm, jaminan }
 }
 
-const MAX_BACKFILL_AGE_MS = 14 * 24 * 60 * 60 * 1000
+const MAX_BACKFILL_AGE_MS = 48 * 60 * 60 * 1000
 
 async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live', notifyPush = true } = {}) {
   if (!Array.isArray(rawMessages) || rawMessages.length === 0) return { added: 0, merged: 0 }
@@ -639,7 +641,7 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
   let merged = 0
   let configChanged = false
   let processedIdsChanged = false
-  let latestItemForPush = null
+  const pushCandidatesById = new Map()
   let latestAnchorForGap = null
   let manualSyncAnchor = null
   const nowMs = Date.now()
@@ -669,7 +671,10 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
       continue
     }
 
-    if (source === 'history' && nowMs - msgTsMs > MAX_BACKFILL_AGE_MS) {
+    if (
+      source === 'history' &&
+      (nowMs - msgTsMs > MAX_BACKFILL_AGE_MS || (botConfig.clearedAtMs && msgTsMs <= botConfig.clearedAtMs))
+    ) {
       if (msgId && markMsgIdProcessed(msgId)) processedIdsChanged = true
       continue
     }
@@ -762,8 +767,8 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
             console.log(`✓ Foto Full-HD WebP disimpan: ${fileName} (${(highResWebp.length / 1024).toFixed(0)} KB)`)
 
             const previewWebp = await sharp(highResWebp)
-              .resize(1080, 1080, { fit: 'inside', withoutEnlargement: true })
-              .webp({ quality: 72 })
+              .resize(720, 720, { fit: 'inside', withoutEnlargement: true })
+              .webp({ quality: 60 })
               .toBuffer()
             mediaDataUrl = `data:image/webp;base64,${previewWebp.toString('base64')}`
           } catch (e) {
@@ -817,8 +822,9 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
       jaminan: parsedInfo.jaminan || '',
     }
 
+    const itemId = msgTsMs + seq
     const inboxItem = {
-      id: msgTsMs + seq,
+      id: itemId,
       wa_msg_id: msgId || undefined,
       wa_msg_ids: msgId ? [msgId] : [],
       source: 'whatsapp',
@@ -839,7 +845,7 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
           ]
         : [],
       status: 'pending',
-      created_at: new Date(msgTsMs).toISOString(),
+      created_at: new Date(itemId).toISOString(),
     }
 
     const recentItem = inboxList.find((it) => {
@@ -912,12 +918,15 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
       }
       recentItem.updated_at = new Date(Math.max(msgTsMs, new Date(recentItem.updated_at || recentItem.created_at).getTime())).toISOString()
       merged++
-      latestItemForPush = recentItem
+      const rKey = String(recentItem.id || '')
+      if (rKey && !recentItem.fcm_notified && !notifiedFcmInboxIds.has(rKey)) {
+        pushCandidatesById.set(rKey, recentItem)
+      }
       console.log(`✓ Pesan digabungkan ke konsulan [${recentItem.parsed_data?.nama_depan || 'Aktif'}] (${recentItem.attachments?.length || 0} lampiran)`)
     } else {
       inboxList.unshift(inboxItem)
       added++
-      latestItemForPush = inboxItem
+      pushCandidatesById.set(String(inboxItem.id), inboxItem)
       console.log(`✓ Konsulan baru [${inboxItem.parsed_data?.nama_depan || 'Pasien'}] ditambahkan ke inbox`)
     }
 
@@ -932,7 +941,7 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
 
   if (added > 0 || merged > 0) {
     inboxList.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
-    const trimmedList = inboxList.slice(0, 30)
+    const trimmedList = inboxList.slice(0, 20)
     try {
       fs.writeFileSync(INBOX_JSON_PATH, JSON.stringify(trimmedList, null, 2), 'utf-8')
       const distInbox = path.join(ROOT_DIR, 'dist', 'wa-inbox.json')
@@ -947,8 +956,10 @@ async function ingestClinicalMessages(rawMessages, { currentSock, source = 'live
     broadcastState()
     syncInboxToFirestoreDebounced(trimmedList, 600)
 
-    if (notifyPush && latestItemForPush) {
-      triggerFcmNotificationDebounced(latestItemForPush, 300)
+    if (notifyPush && pushCandidatesById.size > 0) {
+      for (const candidate of pushCandidatesById.values()) {
+        scheduleFcmNotificationOncePerPatient(candidate, 1500)
+      }
     }
   }
 
@@ -1004,9 +1015,9 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
       ...(version ? { version } : {}),
       logger: pino({ level: 'error' }),
       printQRInTerminal: false,
-      browser: ['docto.id Clinical Gateway', 'Chrome', '1.0.0'],
+      browser: Browsers.ubuntu('Chrome'),
       syncFullHistory: false,
-      shouldSyncHistoryMessage: () => true,
+      shouldSyncHistoryMessage: (msg) => msg?.syncType === 0 || msg?.syncType === 6,
       getMessage: async (key) => msgCache.get(key?.id),
     })
     sock = currentSock
@@ -1046,17 +1057,18 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
 
         botState.connected = false
         botState.qrDataUrl = null
+        botState.pairingCode = null
+        const hasRegistered = hasRegisteredSessionCreds()
         botState.error = isLoggedOut
           ? 'Sesi WhatsApp terputus atau logout dari HP. Silakan tautkan ulang.'
-          : statusCode
+          : statusCode && hasRegistered
           ? `Koneksi WhatsApp terputus (kode ${statusCode}). Mencoba sambungkan ulang...`
-          : 'Koneksi WhatsApp terputus. Mencoba sambungkan ulang...'
+          : null
 
         if (isLoggedOut) {
           console.log('Sesi logout oleh pengguna.')
           botState.phone = null
           botState.name = null
-          botState.pairingCode = null
           consecutiveFailures = 0
           fs.rmSync(AUTH_DIR, { recursive: true, force: true })
           broadcastState(true)
@@ -1064,6 +1076,11 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
             reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: true }), 2000)
           }
         } else if (shouldReconnect) {
+          if (!hasRegistered) {
+            // Sesi belum pernah selesai pairing (mis. QR/kode pairing kedaluwarsa 408) -> bersihkan creds setengah jadi
+            fs.rmSync(AUTH_DIR, { recursive: true, force: true })
+            fs.mkdirSync(AUTH_DIR, { recursive: true })
+          }
           consecutiveFailures += 1
           const delayMs = Math.min(60000, 3000 * Math.pow(2, Math.min(consecutiveFailures - 1, 4)))
           broadcastState()
@@ -1233,16 +1250,18 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
   }
 }
 
-function hasExistingSessionCreds() {
+function hasRegisteredSessionCreds() {
   try {
     const credsPath = path.join(AUTH_DIR, 'creds.json')
     if (!fs.existsSync(credsPath)) return false
     const c = JSON.parse(fs.readFileSync(credsPath, 'utf-8'))
-    return Boolean(c?.me?.id || c?.registered)
+    return Boolean(c?.registered && c?.me?.id)
   } catch {
-    return true
+    return false
   }
 }
+
+let activePairingPromise = null
 
 async function requestPairingCodeFlow(rawPhone) {
   let phone = String(rawPhone || '').replace(/[^0-9]/g, '')
@@ -1256,12 +1275,15 @@ async function requestPairingCodeFlow(rawPhone) {
     return { ok: false, status: 400, error: 'WhatsApp sudah terhubung.' }
   }
 
-  botState.active = true
-  botState.error = null
-  botState.pairingCode = null
+  if (activePairingPromise) {
+    return activePairingPromise
+  }
 
-  const needsReset = !sock || !botState.qrDataUrl || hasExistingSessionCreds()
-  if (needsReset) {
+  activePairingPromise = (async () => {
+    botState.active = true
+    botState.error = null
+    botState.pairingCode = null
+
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
@@ -1284,14 +1306,49 @@ async function requestPairingCodeFlow(rawPhone) {
     if (!ready || !sock) {
       return { ok: false, status: 503, error: 'Koneksi ke server WhatsApp belum siap. Coba lagi sebentar.' }
     }
-    await new Promise((r) => setTimeout(r, 300))
-  }
+    await new Promise((r) => setTimeout(r, 900))
+    if (!sock || botState.connected) {
+      return { ok: false, status: botState.connected ? 400 : 503, error: botState.connected ? 'WhatsApp sudah terhubung.' : 'Socket WhatsApp tertutup sebelum pairing siap.' }
+    }
 
-  const code = await sock.requestPairingCode(phone)
-  botState.pairingCode = code
-  broadcastState(true)
-  console.log(`\n🔑 KODE PAIRING WHATSAPP: ${code} (Untuk nomor: ${phone})`)
-  return { ok: true, status: 200, pairingCode: code }
+    const activeSock = sock
+    let iqError = null
+    const onIqError = (node) => {
+      if (node?.attrs?.type === 'error') {
+        const errNode = (Array.isArray(node.content) ? node.content : []).find((c) => c?.tag === 'error')
+        const code = errNode?.attrs?.code || node?.attrs?.code || ''
+        const text = errNode?.attrs?.text || ''
+        if (code || text) {
+          iqError = { code, text }
+          console.warn(`⚠️ Respon error IQ pairing WhatsApp: code=${code} text=${text}`)
+        }
+      }
+    }
+    try { activeSock.ws?.on('CB:iq', onIqError) } catch {}
+
+    const code = await activeSock.requestPairingCode(phone)
+    await new Promise((r) => setTimeout(r, 1200))
+    try { activeSock.ws?.off?.('CB:iq', onIqError) } catch {}
+
+    if (iqError && String(iqError.code) === '429') {
+      const msg = 'WhatsApp membatasi permintaan kode pairing sementara (429). Tunggu beberapa menit atau tautkan lewat QR Code.'
+      botState.error = msg
+      botState.pairingCode = null
+      broadcastState(true)
+      return { ok: false, status: 429, error: msg }
+    }
+
+    botState.pairingCode = code
+    broadcastState(true)
+    console.log(`\n🔑 KODE PAIRING WHATSAPP: ${code} (Untuk nomor: ${phone})`)
+    return { ok: true, status: 200, pairingCode: code }
+  })()
+
+  try {
+    return await activePairingPromise
+  } finally {
+    activePairingPromise = null
+  }
 }
 
 async function resetWhatsappSession({ reconnect = true } = {}) {
@@ -1399,10 +1456,10 @@ async function syncInboxToFirestore(inboxList) {
       return { stringValue: String(val) }
     }
 
-    // Ambil maksimal 15 item pending
+    // Ambil maksimal 20 item pending agar identik 1:1 dengan /public/wa-inbox.json
     let pendingItems = inboxList
       .filter((i) => i.status === 'pending')
-      .slice(0, 15)
+      .slice(0, 20)
       .map((it) => structuredClone(it))
 
     function buildPayload(items) {
@@ -1420,12 +1477,8 @@ async function syncInboxToFirestore(inboxList) {
       }
     }
 
-    let payload = buildPayload(pendingItems)
-    let payloadStr = JSON.stringify(payload)
-
     // Jaminan Lampiran Anti-Rusak & Batas Dokumen Firestore 1MB:
-    // Selalu sertakan dataUrl WebP terkompresi efisien (~25-35KB per foto) agar foto BISA DIBUKA LANGSUNG
-    // di HP APK maupun browser tanpa risiko kegagalan koneksi HTTP, mixed-content, atau firewall port operator seluler.
+    // Kompres dataUrl preview bila belum ada atau masih > 45KB (media full-HD tetap tersedia via a.url)
     for (const it of pendingItems) {
       if (it.attachments) {
         for (const a of it.attachments) {
@@ -1436,8 +1489,8 @@ async function syncInboxToFirestore(inboxList) {
               if (fs.existsSync(localPath)) {
                 const fBuf = fs.readFileSync(localPath)
                 const comp = await sharp(fBuf)
-                  .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
-                  .webp({ quality: 65 })
+                  .resize(720, 720, { fit: 'inside', withoutEnlargement: true })
+                  .webp({ quality: 58 })
                   .toBuffer()
                 a.dataUrl = `data:image/webp;base64,${comp.toString('base64')}`
               }
@@ -1448,8 +1501,8 @@ async function syncInboxToFirestore(inboxList) {
               if (b64) {
                 const buf = Buffer.from(b64, 'base64')
                 const comp = await sharp(buf)
-                  .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
-                  .webp({ quality: 65 })
+                  .resize(720, 720, { fit: 'inside', withoutEnlargement: true })
+                  .webp({ quality: 58 })
                   .toBuffer()
                 a.dataUrl = `data:image/webp;base64,${comp.toString('base64')}`
               }
@@ -1458,12 +1511,30 @@ async function syncInboxToFirestore(inboxList) {
         }
       }
     }
-    payload = buildPayload(pendingItems)
-    payloadStr = JSON.stringify(payload)
+    let payload = buildPayload(pendingItems)
+    let payloadStr = JSON.stringify(payload)
 
-    // Jika total payload masih > 850KB, batasi jumlah pasien pending menjadi 5 pasien teratas
-    if (payloadStr.length > 850000 && pendingItems.length > 5) {
-      pendingItems = pendingItems.slice(0, 5)
+    // Jika payload > 850KB, JANGAN pangkas item (agar ID item VM & Firestore tetap 100% identik):
+    // lepas inline dataUrl mulai dari item paling lama sementara URL media full-HD tetap dipertahankan
+    if (payloadStr.length > 850000) {
+      for (let i = pendingItems.length - 1; i >= 0 && payloadStr.length > 850000; i--) {
+        const atts = pendingItems[i].attachments
+        if (!Array.isArray(atts) || atts.length === 0) continue
+        let changed = false
+        for (const a of atts) {
+          if (a.dataUrl) {
+            a.dataUrl = ''
+            changed = true
+          }
+        }
+        if (changed) {
+          payload = buildPayload(pendingItems)
+          payloadStr = JSON.stringify(payload)
+        }
+      }
+    }
+    while (payloadStr.length > 900000 && pendingItems.length > 1) {
+      pendingItems.pop()
       payload = buildPayload(pendingItems)
       payloadStr = JSON.stringify(payload)
     }
@@ -1483,24 +1554,23 @@ async function syncInboxToFirestore(inboxList) {
     // Fallback darurat jika ukuran masih mendekati limit
     if (!res.ok) {
       console.warn('⚠️ Firestore menolak payload utama, mencoba fallback terkompresi...')
-      for (let i = 1; i < pendingItems.length; i++) {
-        if (pendingItems[i].attachments && pendingItems[i].attachments.length > 2) {
-          pendingItems[i].attachments = pendingItems[i].attachments.slice(0, 2)
-        }
+      for (const it of pendingItems) {
+        for (const a of it.attachments || []) a.dataUrl = ''
       }
-      const fallbackPayloadStr = JSON.stringify(buildPayload(pendingItems))
+      const fallbackPayload = buildPayload(pendingItems)
+      payloadStr = JSON.stringify(fallbackPayload)
       res = await fetch(firestoreUrl, {
         method: 'PATCH',
         headers: {
           Authorization: 'Bearer ' + accessToken,
           'Content-Type': 'application/json',
         },
-        body: fallbackPayloadStr,
+        body: payloadStr,
       })
     }
 
     if (res.ok) {
-      console.log(`☁️ Konsulan otomatis tersinkron ke Cloud Firestore (langsung muncul di APK HP dokter!)`)
+      console.log(`☁️ Konsulan tersinkron ke Cloud Firestore (${pendingItems.length} item, ${Math.round(payloadStr.length / 1024)} KB)`)
     } else {
       const err = await res.json().catch(() => ({}))
       console.warn('Gagal sync ke Cloud Firestore:', err.error?.message || res.statusText)
@@ -1722,11 +1792,11 @@ function saveLocalFcmTokens(tokens) {
   } catch {}
 }
 
-async function getAllFcmTokens() {
+async function getAllFcmTokens(accessToken) {
   const tokenSet = new Set(getLocalFcmTokens())
   try {
     const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/fcm_tokens`
-    const res = await fetch(firestoreUrl)
+    const res = await fetch(firestoreUrl, accessToken ? { headers: { Authorization: 'Bearer ' + accessToken } } : undefined)
     if (res.ok) {
       const data = await res.json()
       const vals = data.fields?.tokens?.arrayValue?.values || []
@@ -1746,7 +1816,7 @@ async function sendFcmPushNotification(item) {
       return
     }
 
-    const tokens = await getAllFcmTokens()
+    const tokens = await getAllFcmTokens(accessToken)
     if (!tokens || tokens.length === 0) {
       console.log('ℹ️ FCM: Belum ada device token yang terdaftar.')
       return
@@ -1831,12 +1901,84 @@ async function sendFcmPushNotification(item) {
   }
 }
 
-let fcmPushTimer = null
-function triggerFcmNotificationDebounced(item, delayMs = 300) {
-  if (fcmPushTimer) clearTimeout(fcmPushTimer)
-  fcmPushTimer = setTimeout(() => {
-    sendFcmPushNotification(item)
+const notifiedFcmInboxIds = new Set()
+const pendingFcmTimers = new Map()
+
+function markFcmInboxNotified(key) {
+  if (!key) return
+  notifiedFcmInboxIds.add(key)
+  if (notifiedFcmInboxIds.size > 500) {
+    const first = notifiedFcmInboxIds.values().next().value
+    if (first) notifiedFcmInboxIds.delete(first)
+  }
+}
+
+function scheduleFcmNotificationOncePerPatient(item, delayMs = 1500) {
+  const key = String(item?.id || '')
+  if (!key || item?.fcm_notified || notifiedFcmInboxIds.has(key)) return
+
+  const existing = pendingFcmTimers.get(key)
+  if (existing) {
+    // Perbarui data pasien/snippet dalam jendela 1.5 detik pertama tanpa mereset timer atau menambah bunyi
+    existing.item = item
+    return
+  }
+
+  const entry = { item, timer: null }
+  entry.timer = setTimeout(() => {
+    pendingFcmTimers.delete(key)
+    const latest = entry.item
+    latest.fcm_notified = true
+    markFcmInboxNotified(key)
+    sendFcmPushNotification(latest)
   }, delayMs)
+  pendingFcmTimers.set(key, entry)
+}
+
+async function mutateInboxItems({ dismissId = '', clearAll = false } = {}) {
+  let inboxList = []
+  if (fs.existsSync(INBOX_JSON_PATH)) {
+    try {
+      inboxList = JSON.parse(fs.readFileSync(INBOX_JSON_PATH, 'utf-8'))
+    } catch {}
+  }
+
+  if (clearAll) {
+    for (const it of inboxList) {
+      for (const idItem of it.wa_msg_ids || []) markMsgIdProcessed(idItem)
+      if (it.wa_msg_id) markMsgIdProcessed(it.wa_msg_id)
+    }
+    saveProcessedIds()
+    inboxList = []
+    botConfig.clearedAtMs = Date.now()
+    saveBotConfig()
+  } else if (dismissId) {
+    const removedItems = inboxList.filter(
+      (it) => String(it.id) === String(dismissId) || it.created_at === String(dismissId)
+    )
+    for (const it of removedItems) {
+      for (const idItem of it.wa_msg_ids || []) markMsgIdProcessed(idItem)
+      if (it.wa_msg_id) markMsgIdProcessed(it.wa_msg_id)
+    }
+    if (removedItems.length > 0) saveProcessedIds()
+    inboxList = inboxList.filter(
+      (it) => String(it.id) !== String(dismissId) && it.created_at !== String(dismissId)
+    )
+  }
+
+  fs.writeFileSync(INBOX_JSON_PATH, JSON.stringify(inboxList, null, 2), 'utf-8')
+  const distInbox = path.join(ROOT_DIR, 'dist', 'wa-inbox.json')
+  try {
+    if (fs.existsSync(path.dirname(distInbox))) {
+      fs.writeFileSync(distInbox, JSON.stringify(inboxList, null, 2), 'utf-8')
+    }
+  } catch {}
+
+  try {
+    await syncInboxToFirestore(inboxList)
+  } catch {}
+
+  return inboxList.length
 }
 
 // HTTP API Server (Port 3001)
@@ -1988,48 +2130,12 @@ const server = http.createServer(async (req, res) => {
     req.on('end', async () => {
       try {
         const { id, all } = JSON.parse(body || '{}')
-        let inboxList = []
-        if (fs.existsSync(INBOX_JSON_PATH)) {
-          try {
-            inboxList = JSON.parse(fs.readFileSync(INBOX_JSON_PATH, 'utf-8'))
-          } catch {}
-        }
-
-        if (all || url.pathname === '/api/inbox/clear') {
-          for (const it of inboxList) {
-            for (const idItem of it.wa_msg_ids || []) markMsgIdProcessed(idItem)
-            if (it.wa_msg_id) markMsgIdProcessed(it.wa_msg_id)
-          }
-          saveProcessedIds()
-          inboxList = []
-        } else if (id) {
-          const removedItems = inboxList.filter(
-            (it) => String(it.id) === String(id) || it.created_at === String(id)
-          )
-          for (const it of removedItems) {
-            for (const idItem of it.wa_msg_ids || []) markMsgIdProcessed(idItem)
-            if (it.wa_msg_id) markMsgIdProcessed(it.wa_msg_id)
-          }
-          if (removedItems.length > 0) saveProcessedIds()
-          inboxList = inboxList.filter(
-            (it) => String(it.id) !== String(id) && it.created_at !== String(id)
-          )
-        }
-
-        fs.writeFileSync(INBOX_JSON_PATH, JSON.stringify(inboxList, null, 2), 'utf-8')
-        const distInbox = path.join(ROOT_DIR, 'dist', 'wa-inbox.json')
-        try {
-          if (fs.existsSync(path.dirname(distInbox))) {
-            fs.writeFileSync(distInbox, JSON.stringify(inboxList, null, 2), 'utf-8')
-          }
-        } catch {}
-
-        try {
-          await syncInboxToFirestore(inboxList)
-        } catch {}
-
+        const count = await mutateInboxItems({
+          dismissId: id || '',
+          clearAll: Boolean(all || url.pathname === '/api/inbox/clear'),
+        })
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ success: true, count: inboxList.length }))
+        res.end(JSON.stringify({ success: true, count }))
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ error: err.message }))
@@ -2463,6 +2569,9 @@ async function sanitizeAndMigrateInbox() {
   if (!fs.existsSync(INBOX_JSON_PATH)) return
   try {
     let inboxList = JSON.parse(fs.readFileSync(INBOX_JSON_PATH, 'utf-8'))
+    for (const it of inboxList) {
+      if (it?.id !== undefined && it?.id !== null) markFcmInboxNotified(String(it.id))
+    }
     let modified = false
     for (const it of inboxList) {
       // 1. Sanitasi identitas pasien (perbaiki jika sebelumnya keliru "IGD atas nama", "muntah", dll)
@@ -2628,6 +2737,13 @@ async function pollBotCommandsFromFirestore() {
         } else {
           cmdMessage = 'Permintaan tarik riwayat grup dikirim ke WhatsApp.'
         }
+      } else if (action === 'dismiss_inbox') {
+        const itemId = fields.itemId?.stringValue || ''
+        if (itemId) {
+          await mutateInboxItems({ dismissId: itemId })
+        }
+      } else if (action === 'clear_inbox') {
+        await mutateInboxItems({ clearAll: true })
       }
     } catch (err) {
       cmdStatus = 'error'

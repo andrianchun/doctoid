@@ -10,6 +10,7 @@ import {
   generatePemfisText,
   parsePemfisFromText,
 } from '../utils/pemfisParser'
+import CustomSelect from './CustomSelect'
 
 interface PemfisVisualizerProps {
   value: string
@@ -119,9 +120,9 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             <button
               type="button"
               onClick={() => setMode('text')}
-              className={`px-2 py-0.5 rounded-md transition-all cursor-pointer text-[11px] ${
+              className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer text-xs ${
                 mode === 'text'
-                  ? 'bg-white text-primary font-bold shadow-xs'
+                  ? 'bg-white text-primary font-semibold shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -130,9 +131,9 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             <button
               type="button"
               onClick={handleSwitchToVisual}
-              className={`px-2 py-0.5 rounded-md transition-all cursor-pointer text-[11px] ${
+              className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer text-xs ${
                 mode === 'visual'
-                  ? 'bg-primary text-white font-bold shadow-xs'
+                  ? 'bg-primary text-white font-semibold shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -163,7 +164,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('ttv')}
-              className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'ttv'
                   ? 'bg-white text-primary shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -175,7 +176,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('interna')}
-              className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'interna'
                   ? 'bg-white text-primary shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -187,7 +188,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('lokalis')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'lokalis'
                   ? 'bg-white text-primary shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -195,7 +196,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             >
               <span>3. Status Lokalis</span>
               {state.markers.length > 0 && (
-                <span className="size-4 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-bold">
+                <span className="size-4 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center font-semibold tabular-nums">
                   {state.markers.length}
                 </span>
               )}
@@ -204,7 +205,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('neuro')}
-              className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'neuro'
                   ? 'bg-white text-primary shadow-xs border border-slate-200/60'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -232,14 +233,14 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {/* E */}
                     <div>
-                      <span className="text-[10px] text-slate-500 font-bold block mb-1">Eye (E 1-4)</span>
+                      <span className="text-xs text-slate-500 font-semibold block mb-1">Eye (E 1-4)</span>
                       <div className="grid grid-cols-4 gap-1">
                         {[1, 2, 3, 4].map((v) => (
                           <button
                             key={v}
                             type="button"
                             onClick={() => updateState((p) => ({ ...p, gcs_e: v }))}
-                            className={`py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                            className={`py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                               state.gcs_e === v
                                 ? 'bg-primary text-white border-primary'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -253,14 +254,14 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                     {/* V */}
                     <div>
-                      <span className="text-[10px] text-slate-500 font-bold block mb-1">Verbal (V 1-5 / ett)</span>
+                      <span className="text-xs text-slate-500 font-semibold block mb-1">Verbal (V 1-5 / ett)</span>
                       <div className="grid grid-cols-6 gap-1">
                         {[1, 2, 3, 4, 5, 'ett'].map((v) => (
                           <button
                             key={v}
                             type="button"
                             onClick={() => updateState((p) => ({ ...p, gcs_v: v }))}
-                            className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            className={`py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                               state.gcs_v === v
                                 ? 'bg-primary text-white border-primary'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -274,14 +275,14 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                     {/* M */}
                     <div>
-                      <span className="text-[10px] text-slate-500 font-bold block mb-1">Motor (M 1-6)</span>
+                      <span className="text-xs text-slate-500 font-semibold block mb-1">Motor (M 1-6)</span>
                       <div className="grid grid-cols-6 gap-1">
                         {[1, 2, 3, 4, 5, 6].map((v) => (
                           <button
                             key={v}
                             type="button"
                             onClick={() => updateState((p) => ({ ...p, gcs_m: v }))}
-                            className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            className={`py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                               state.gcs_m === v
                                 ? 'bg-primary text-white border-primary'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -298,13 +299,13 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                 {/* TTV Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[10px] text-slate-500 font-bold block mb-1">Tekanan Darah (mmHg)</span>
+                    <span className="text-xs text-slate-500 font-semibold block mb-1">Tekanan Darah (mmHg)</span>
                     <div className="flex items-center gap-1">
                       <input
                         type="text"
                         value={state.td_systolic}
                         onChange={(e) => updateState((p) => ({ ...p, td_systolic: e.target.value }))}
-                        className="w-full text-center text-xs font-bold border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
+                        className="w-full text-center text-xs font-semibold tabular-nums border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
                         placeholder="120"
                       />
                       <span className="text-slate-400">/</span>
@@ -312,36 +313,36 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                         type="text"
                         value={state.td_diastolic}
                         onChange={(e) => updateState((p) => ({ ...p, td_diastolic: e.target.value }))}
-                        className="w-full text-center text-xs font-bold border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
+                        className="w-full text-center text-xs font-semibold tabular-nums border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
                         placeholder="80"
                       />
                     </div>
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[10px] text-slate-500 font-bold block mb-1">Nadi / HR (x/menit)</span>
+                    <span className="text-xs text-slate-500 font-semibold block mb-1">Nadi / HR (x/menit)</span>
                     <input
                       type="text"
                       value={state.hr}
                       onChange={(e) => updateState((p) => ({ ...p, hr: e.target.value }))}
-                      className="w-full text-center text-xs font-bold border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
+                      className="w-full text-center text-xs font-semibold tabular-nums border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
                       placeholder="80"
                     />
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[10px] text-slate-500 font-bold block mb-1">Respirasi / RR (x/mnt)</span>
+                    <span className="text-xs text-slate-500 font-semibold block mb-1">Respirasi / RR (x/mnt)</span>
                     <input
                       type="text"
                       value={state.rr}
                       onChange={(e) => updateState((p) => ({ ...p, rr: e.target.value }))}
-                      className="w-full text-center text-xs font-bold border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
+                      className="w-full text-center text-xs font-semibold tabular-nums border border-slate-200 rounded-lg py-1 focus:border-primary outline-none"
                       placeholder="18"
                     />
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[10px] text-slate-500 font-bold block mb-1">Suhu (°C) & SpO2 (%)</span>
+                    <span className="text-xs text-slate-500 font-semibold block mb-1">Suhu (°C) & SpO2 (%)</span>
                     <div className="flex items-center gap-1">
                       <input
                         type="text"
@@ -368,12 +369,12 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
               <div className="space-y-3">
                 {/* Kepala & Leher */}
                 <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                  <span className="text-[11px] font-bold text-ink block mb-1.5">Kepala & Leher (K/L)</span>
+                  <span className="text-xs font-semibold text-ink block mb-1.5">Kepala & Leher (K/L)</span>
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => updateState((p) => ({ ...p, ca: !p.ca }))}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                         state.ca ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
@@ -382,7 +383,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     <button
                       type="button"
                       onClick={() => updateState((p) => ({ ...p, si: !p.si }))}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                         state.si ? 'bg-amber-50 text-amber-600 border-amber-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
@@ -391,7 +392,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     <button
                       type="button"
                       onClick={() => updateState((p) => ({ ...p, sianosis: !p.sianosis }))}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                         state.sianosis ? 'bg-blue-50 text-blue-600 border-blue-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
@@ -400,8 +401,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     <button
                       type="button"
                       onClick={() => updateState((p) => ({ ...p, kgb: !p.kgb }))}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                        state.kgb ? 'bg-purple-50 text-purple-600 border-purple-300' : 'bg-slate-50 text-slate-600 border-slate-200'
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        state.kgb ? 'bg-primary/10 text-primary-deep border-primary/30' : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
                       Pembesaran KGB: {state.kgb ? '(+)' : '(-)'}
@@ -412,12 +413,12 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                 {/* Thorax: Cor & Pulmo */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[11px] font-bold text-ink block mb-1.5">Thorax - Jantung (Cor)</span>
+                    <span className="text-xs font-semibold text-ink block mb-1.5">Thorax - Jantung (Cor)</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, cor_reguler: !p.cor_reguler }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.cor_reguler ? 'bg-emerald-50 text-emerald-600 border-emerald-300' : 'bg-rose-50 text-rose-600 border-rose-300'
                         }`}
                       >
@@ -426,7 +427,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, cor_murmur: !p.cor_murmur }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.cor_murmur ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -435,7 +436,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, cor_gallop: !p.cor_gallop }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.cor_gallop ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -445,12 +446,12 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[11px] font-bold text-ink block mb-1.5">Thorax - Paru (Pulmo)</span>
+                    <span className="text-xs font-semibold text-ink block mb-1.5">Thorax - Paru (Pulmo)</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, pulmo_vesikuler: !p.pulmo_vesikuler }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.pulmo_vesikuler ? 'bg-emerald-50 text-emerald-600 border-emerald-300' : 'bg-rose-50 text-rose-600 border-rose-300'
                         }`}
                       >
@@ -459,7 +460,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, pulmo_rhonki: !p.pulmo_rhonki }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.pulmo_rhonki ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -468,7 +469,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, pulmo_wheezing: !p.pulmo_wheezing }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.pulmo_wheezing ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -481,12 +482,12 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                 {/* Abdomen & Ekstremitas */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[11px] font-bold text-ink block mb-1.5">Abdomen</span>
+                    <span className="text-xs font-semibold text-ink block mb-1.5">Abdomen</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, abd_supel: !p.abd_supel }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.abd_supel ? 'bg-emerald-50 text-emerald-600 border-emerald-300' : 'bg-rose-50 text-rose-600 border-rose-300'
                         }`}
                       >
@@ -495,7 +496,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, abd_nt: !p.abd_nt }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.abd_nt ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -504,7 +505,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, abd_hepar_teraba: !p.abd_hepar_teraba }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.abd_hepar_teraba ? 'bg-amber-50 text-amber-600 border-amber-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -514,12 +515,12 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                   </div>
 
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white">
-                    <span className="text-[11px] font-bold text-ink block mb-1.5">Ekstremitas Interna</span>
+                    <span className="text-xs font-semibold text-ink block mb-1.5">Ekstremitas Interna</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, akral_hangat: !p.akral_hangat }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.akral_hangat ? 'bg-emerald-50 text-emerald-600 border-emerald-300' : 'bg-rose-50 text-rose-600 border-rose-300'
                         }`}
                       >
@@ -528,7 +529,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, crt_cepat: !p.crt_cepat }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.crt_cepat ? 'bg-emerald-50 text-emerald-600 border-emerald-300' : 'bg-rose-50 text-rose-600 border-rose-300'
                         }`}
                       >
@@ -537,7 +538,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <button
                         type="button"
                         onClick={() => updateState((p) => ({ ...p, edema_ekstremitas: !p.edema_ekstremitas }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                           state.edema_ekstremitas ? 'bg-rose-50 text-rose-600 border-rose-300' : 'bg-slate-50 text-slate-600 border-slate-200'
                         }`}
                       >
@@ -557,7 +558,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     <button
                       type="button"
                       onClick={() => setLokalisView('anterior')}
-                      className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
                         lokalisView === 'anterior' ? 'bg-white text-primary shadow-xs' : 'text-slate-600'
                       }`}
                     >
@@ -566,7 +567,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     <button
                       type="button"
                       onClick={() => setLokalisView('posterior')}
-                      className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                      className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
                         lokalisView === 'posterior' ? 'bg-white text-primary shadow-xs' : 'text-slate-600'
                       }`}
                     >
@@ -574,8 +575,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     </button>
                   </div>
 
-                  <span className="text-[11px] text-slate-400">
-                    💡 Ketuk pada tubuh untuk menaruh pin marker
+                  <span className="text-xs text-slate-400">
+                    Ketuk pada tubuh untuk menaruh pin marker
                   </span>
                 </div>
 
@@ -664,30 +665,32 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                             <div className="grid grid-cols-2 gap-2">
                               <div>
-                                <span className="text-[10px] text-slate-500 block mb-0.5">Jenis Temuan:</span>
-                                <select
+                                <span className="text-xs text-slate-500 block mb-0.5">Jenis Temuan:</span>
+                                <CustomSelect
                                   value={m.jenis}
-                                  onChange={(e) => updateMarker(m.id, { jenis: e.target.value as any })}
-                                  className="w-full text-xs font-semibold bg-white border border-slate-200 rounded-lg p-1 outline-none"
-                                >
-                                  <option value="luka">Luka / Vulnus</option>
-                                  <option value="nyeri">Nyeri Tekan</option>
-                                  <option value="fraktur">Fraktur / Deformitas</option>
-                                  <option value="benjolan">Benjolan / Tumor</option>
-                                  <option value="ruam">Ruam / Eritema</option>
-                                  <option value="edema">Edema</option>
-                                  <option value="lainnya">Lainnya</option>
-                                </select>
+                                  onChange={(val) => updateMarker(m.id, { jenis: val as LokalisMarker['jenis'] })}
+                                  ariaLabel="Jenis temuan lokalis"
+                                  buttonClassName="w-full h-8 text-xs font-semibold bg-white border border-slate-200 rounded-lg px-2"
+                                  options={[
+                                    { value: 'luka', label: 'Luka / Vulnus' },
+                                    { value: 'nyeri', label: 'Nyeri Tekan' },
+                                    { value: 'fraktur', label: 'Fraktur / Deformitas' },
+                                    { value: 'benjolan', label: 'Benjolan / Tumor' },
+                                    { value: 'ruam', label: 'Ruam / Eritema' },
+                                    { value: 'edema', label: 'Edema' },
+                                    { value: 'lainnya', label: 'Lainnya' },
+                                  ]}
+                                />
                               </div>
 
                               <div>
-                                <span className="text-[10px] text-slate-500 block mb-0.5">Deskripsi Singkat:</span>
+                                <span className="text-xs text-slate-500 block mb-0.5">Deskripsi Singkat:</span>
                                 <input
                                   type="text"
                                   value={m.catatan}
                                   onChange={(e) => updateMarker(m.id, { catatan: e.target.value })}
                                   placeholder="mis. Vulnus laceratum 3 cm"
-                                  className="w-full text-xs bg-white border border-slate-200 rounded-lg p-1 outline-none"
+                                  className="w-full h-8 text-xs bg-white border border-slate-200 rounded-lg px-2 outline-none"
                                 />
                               </div>
                             </div>
@@ -709,7 +712,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                   {/* N. VII Wajah */}
                   <div>
-                    <span className="text-[11px] font-bold text-slate-600 block mb-1">
+                    <span className="text-xs font-semibold text-slate-600 block mb-1">
                       N. VII (Fasialis / Parese Wajah):
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
@@ -726,7 +729,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                           onClick={() => updateState((p) => ({ ...p, n7_wajah: item.id as any }))}
                           className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors text-left cursor-pointer ${
                             state.n7_wajah === item.id
-                              ? 'bg-purple-100 text-purple-800 border-purple-400'
+                              ? 'bg-primary/10 text-primary-deep border-primary/30'
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                           }`}
                         >
@@ -740,11 +743,11 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-100">
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-600">Pupil & Refleks Cahaya:</span>
+                        <span className="text-xs font-semibold text-slate-600">Pupil & Refleks Cahaya:</span>
                         <button
                           type="button"
                           onClick={() => updateState((p) => ({ ...p, isokor: !p.isokor }))}
-                          className={`text-[10px] px-2 py-0.5 rounded font-bold cursor-pointer ${
+                          className={`text-xs px-2 py-0.5 rounded font-semibold cursor-pointer ${
                             state.isokor ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
                           }`}
                         >
@@ -755,8 +758,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                       <div className="flex items-center gap-3">
                         {/* Mata Kanan */}
                         <div className="flex flex-col items-center p-2 rounded-xl bg-slate-50 border border-slate-200 flex-1">
-                          <span className="text-[10px] font-bold text-slate-500 mb-1">Kanan</span>
-                          <div className="size-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-bold">
+                          <span className="text-xs font-semibold text-slate-500 mb-1">Kanan</span>
+                          <div className="size-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-xs font-semibold tabular-nums">
                             {state.pupil_kanan_mm}mm
                           </div>
                           <input
@@ -771,8 +774,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                         {/* Mata Kiri */}
                         <div className="flex flex-col items-center p-2 rounded-xl bg-slate-50 border border-slate-200 flex-1">
-                          <span className="text-[10px] font-bold text-slate-500 mb-1">Kiri</span>
-                          <div className="size-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-[11px] font-bold">
+                          <span className="text-xs font-semibold text-slate-500 mb-1">Kiri</span>
+                          <div className="size-8 rounded-full bg-slate-900 flex items-center justify-center text-white text-xs font-semibold tabular-nums">
                             {state.pupil_kiri_mm}mm
                           </div>
                           <input
@@ -790,14 +793,14 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                         <button
                           type="button"
                           onClick={() => updateState((p) => ({ ...p, rcl_kanan: !p.rcl_kanan, rcl_kiri: !p.rcl_kiri }))}
-                          className="px-2 py-1 rounded bg-slate-100 text-[11px] font-semibold text-slate-600 border border-slate-200 cursor-pointer"
+                          className="px-2 py-1 rounded bg-slate-100 text-xs font-semibold text-slate-600 border border-slate-200 cursor-pointer"
                         >
                           RCL: {state.rcl_kanan ? '(+/+)' : '(-/-)'}
                         </button>
                         <button
                           type="button"
                           onClick={() => updateState((p) => ({ ...p, rctl_kanan: !p.rctl_kanan, rctl_kiri: !p.rctl_kiri }))}
-                          className="px-2 py-1 rounded bg-slate-100 text-[11px] font-semibold text-slate-600 border border-slate-200 cursor-pointer"
+                          className="px-2 py-1 rounded bg-slate-100 text-xs font-semibold text-slate-600 border border-slate-200 cursor-pointer"
                         >
                           RCTL: {state.rctl_kanan ? '(+/+)' : '(-/-)'}
                         </button>
@@ -806,7 +809,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                     {/* N.XII Lidah */}
                     <div>
-                      <span className="text-[11px] font-bold text-slate-600 block mb-1">
+                      <span className="text-xs font-semibold text-slate-600 block mb-1">
                         N. XII (Hipoglosus / Deviasi Lidah):
                       </span>
                       <div className="grid grid-cols-3 gap-1">
@@ -849,7 +852,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                             motorik_iki: 5,
                           }))
                         }
-                        className="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
+                        className="text-xs px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
                       >
                         Reset 5/5
                       </button>
@@ -864,7 +867,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                             motorik_iki: 3,
                           }))
                         }
-                        className="text-[10px] px-2 py-0.5 rounded font-bold bg-amber-100 text-amber-700 cursor-pointer"
+                        className="text-xs px-2 py-0.5 rounded font-semibold bg-amber-100 text-amber-700 cursor-pointer"
                       >
                         Hemiparesis Sinistra (5/3)
                       </button>
@@ -873,8 +876,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                   <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto p-2 bg-slate-50 rounded-2xl border border-slate-200">
                     {/* Tangan Kanan */}
-                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 mb-1">Tangan Kanan</span>
+                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200">
+                      <span className="text-xs font-semibold text-slate-500 mb-1">Tangan Kanan</span>
                       <div className="flex gap-1">
                         {[0, 1, 2, 3, 4, 5].map((val) => (
                           <button
@@ -898,8 +901,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     </div>
 
                     {/* Tangan Kiri */}
-                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 mb-1">Tangan Kiri</span>
+                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200">
+                      <span className="text-xs font-semibold text-slate-500 mb-1">Tangan Kiri</span>
                       <div className="flex gap-1">
                         {[0, 1, 2, 3, 4, 5].map((val) => (
                           <button
@@ -923,8 +926,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     </div>
 
                     {/* Kaki Kanan */}
-                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 mb-1">Kaki Kanan</span>
+                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200">
+                      <span className="text-xs font-semibold text-slate-500 mb-1">Kaki Kanan</span>
                       <div className="flex gap-1">
                         {[0, 1, 2, 3, 4, 5].map((val) => (
                           <button
@@ -948,8 +951,8 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                     </div>
 
                     {/* Kaki Kiri */}
-                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                      <span className="text-[10px] font-bold text-slate-500 mb-1">Kaki Kiri</span>
+                    <div className="flex flex-col items-center p-2 rounded-xl bg-white border border-slate-200">
+                      <span className="text-xs font-semibold text-slate-500 mb-1">Kaki Kiri</span>
                       <div className="flex gap-1">
                         {[0, 1, 2, 3, 4, 5].map((val) => (
                           <button
@@ -982,7 +985,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                           key={t}
                           type="button"
                           onClick={() => updateState((p) => ({ ...p, tonus: t as any }))}
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold capitalize border cursor-pointer ${
+                          className={`px-2 py-0.5 rounded text-xs font-semibold capitalize border cursor-pointer ${
                             state.tonus === t
                               ? 'bg-primary text-white border-primary'
                               : 'bg-slate-50 text-slate-600 border-slate-200'
@@ -999,7 +1002,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {/* Sensorik */}
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white space-y-1.5">
-                    <span className="text-[11px] font-bold text-ink block">Pemeriksaan Sensorik</span>
+                    <span className="text-xs font-semibold text-ink block">Pemeriksaan Sensorik</span>
                     <div className="flex flex-col gap-1">
                       {[
                         { id: 'normal', label: 'Dalam Batas Normal' },
@@ -1014,7 +1017,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
                           onClick={() => updateState((p) => ({ ...p, sensorik_tipe: item.id as any }))}
                           className={`px-2.5 py-1 rounded-lg text-xs font-semibold text-left border cursor-pointer ${
                             state.sensorik_tipe === item.id
-                              ? 'bg-purple-100 text-purple-800 border-purple-400'
+                              ? 'bg-primary/10 text-primary-deep border-primary/30'
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                           }`}
                         >
@@ -1026,7 +1029,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
 
                   {/* Refleks & Meningeal */}
                   <div className="rounded-xl border border-slate-200 p-2.5 bg-white space-y-2">
-                    <span className="text-[11px] font-bold text-ink block">Refleks Patologis & Meningeal</span>
+                    <span className="text-xs font-semibold text-ink block">Refleks Patologis & Meningeal</span>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
@@ -1076,7 +1079,7 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
             </button>
 
             {showLivePreview && (
-              <div className="mt-2 p-2 rounded-xl bg-white border border-slate-200 text-[11px] font-mono leading-relaxed text-slate-700 whitespace-pre-wrap max-h-40 overflow-y-auto">
+              <div className="mt-2 p-2 rounded-xl bg-white border border-slate-200 text-xs font-mono leading-relaxed text-slate-700 whitespace-pre-wrap max-h-40 overflow-y-auto">
                 {value || generatePemfisText(state)}
               </div>
             )}

@@ -106,10 +106,10 @@ export default function CustomSelect({
         aria-label={ariaLabel || displayLabel}
         className={
           buttonClassName
-            ? `flex w-full items-center justify-between gap-1.5 transition-all cursor-pointer ${buttonClassName} ${
+            ? `flex w-full items-center justify-between gap-1.5 transition-colors cursor-pointer ${buttonClassName} ${
                 isOpen ? 'border-primary ring-2 ring-primary/20 bg-white' : ''
               } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`
-            : `flex w-full items-center justify-between gap-1.5 rounded-2xl border border-slate-300 bg-slate-100/90 px-3 py-3 text-xs font-bold text-slate-900 outline-none transition-all cursor-pointer ${
+            : `flex w-full items-center justify-between gap-1.5 rounded-2xl border border-slate-300 bg-slate-100/90 px-3 py-3 text-xs font-semibold text-slate-900 outline-none transition-colors cursor-pointer ${
                 isOpen
                   ? 'bg-white border-primary ring-2 ring-primary/20 shadow-xs'
                   : 'hover:bg-slate-200/60 focus:bg-white focus:border-primary'
@@ -161,7 +161,7 @@ export default function CustomSelect({
               return (
                 <div
                   key={`hdr-${idx}-${opt.value || opt.label}`}
-                  className="px-3 pt-2.5 pb-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider select-none"
+                  className="px-3 pt-2.5 pb-1 text-xs font-semibold text-slate-400 select-none"
                 >
                   {opt.label}
                 </div>

@@ -376,7 +376,7 @@ export default function Dasbor() {
             kategori: 'penunjang',
             judul: item.nama_pemeriksaan,
             badgeLabel: isUrgent ? 'Cito' : undefined,
-            badgeClass: isUrgent ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-teal-50 text-teal-700 border border-teal-200',
+            badgeClass: isUrgent ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-primary/10 text-primary border border-primary/20',
             penunjangId: item.id,
             isUrgent,
           })
@@ -440,7 +440,7 @@ export default function Dasbor() {
                   badgeLabel: isUrgent ? 'Cito' : undefined,
                   badgeClass: isUrgent
                     ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                    : 'bg-teal-50 text-teal-700 border border-teal-200',
+                    : 'bg-primary/10 text-primary border border-primary/20',
                   noteId: note.id,
                   itemNama: t.nama_item,
                   isUrgent,
@@ -685,7 +685,7 @@ export default function Dasbor() {
                   badgeLabel: isUrgent ? 'Cito' : undefined,
                   badgeClass: isUrgent
                     ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                    : 'bg-teal-50 text-teal-700 border border-teal-200',
+                    : 'bg-primary/10 text-primary border border-primary/20',
                   isUrgent,
                 })
               } else {
@@ -1001,39 +1001,38 @@ export default function Dasbor() {
     <main className="space-y-5 p-3.5 sm:p-5 pb-8">
       
       {/* Hero Banner: Foto Profil Dokter & Metrik Pasien */}
-      <div className="glass-blue-hero rounded-3xl text-white shadow-xl overflow-hidden relative">
-        <div className="flex items-stretch min-h-[148px]">
+      <div className="glass-blue-hero rounded-3xl text-white overflow-hidden relative">
+        <div className="flex items-stretch min-h-[144px]">
           {/* Sisi Kiri: Foto Profil Dokter (Full Height terisi rapi menyatu dengan frame) */}
           <button
             type="button"
             onClick={() => navigate('/profil')}
             title="Buka Profil Dokter"
             aria-label="Buka Profil Dokter"
-            className="relative w-28 sm:w-36 shrink-0 cursor-pointer group active:scale-98 transition-all overflow-hidden bg-primary-deep/40 border-r border-white/15"
+            className="relative w-28 sm:w-36 shrink-0 cursor-pointer active:scale-[0.98] transition-transform overflow-hidden bg-primary-deep/40 border-r border-white/15"
           >
             {user?.photoURL ? (
               <img
                 src={user.photoURL}
                 alt={user.displayName || 'Dokter'}
-                className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                className="w-full h-full object-cover object-top"
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-white/20 backdrop-blur-md text-white font-black text-3xl">
+              <div className="w-full h-full flex flex-col items-center justify-center bg-white/15 text-white font-semibold text-3xl">
                 {user?.displayName?.[0]?.toUpperCase() || 'D'}
               </div>
             )}
-            {/* Gradient halus di bawah foto */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent pointer-events-none" />
           </button>
 
           {/* Sisi Kanan: Identitas Dokter + Metrik + Tombol Aksi */}
-          <div className="flex-1 p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
+          <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between min-w-0">
             {/* Atas: Nama Dokter & Spesialisasi */}
             <div className="min-w-0 w-full">
-              <h2 className="text-sm sm:text-base font-black text-white leading-tight break-words">
+              <h2 className="text-sm sm:text-base font-semibold text-white leading-tight break-words">
                 {user?.displayName || 'Dokter'}
               </h2>
-              <p className="text-xs font-semibold text-white/80 leading-snug break-words mt-0.5">
+              <p className="text-xs font-medium text-white/80 leading-snug break-words mt-0.5">
                 {user?.specialty || 'Spesialis Neurologi (Sp.N)'}
               </p>
             </div>
@@ -1041,10 +1040,10 @@ export default function Dasbor() {
             {/* Bawah: Total Seluruh Pasien Ditangani di Kiri & Tombol Aksi Cepat di Kanan */}
             <div className="flex items-end justify-between gap-2 pt-2">
               <div className="min-w-0">
-                <span className="h1 text-2xl sm:text-3xl font-black text-white leading-none tracking-tight block">
+                <span className="h1 text-2xl sm:text-3xl font-semibold text-white leading-none tabular-nums block">
                   {totalPasienAllTime}
                 </span>
-                <span className="text-xs font-bold text-white/95 mt-1 tracking-wide block">
+                <span className="text-xs font-medium text-white/90 mt-1 block">
                   Total Pasien Ditangani
                 </span>
               </div>
@@ -1055,10 +1054,10 @@ export default function Dasbor() {
                   type="button"
                   onClick={handleToggleMask}
                   aria-label={unmasked ? 'Sensor Identitas Pasien' : 'Tampilkan Identitas Pasien (Biometrik)'}
-                  className="flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all border border-white/20"
+                  className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors border border-white/15"
                   title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
                 >
-                  {unmasked ? <Eye size={15} /> : <EyeOff size={15} />}
+                  {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
                 </button>
 
                 <button
@@ -1066,9 +1065,9 @@ export default function Dasbor() {
                   onClick={() => navigate('/pengaturan')}
                   aria-label="Pengaturan"
                   title="Pengaturan"
-                  className="flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all border border-white/20"
+                  className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors border border-white/15"
                 >
-                  <Settings size={15} />
+                  <Settings size={16} />
                 </button>
               </div>
             </div>
@@ -1106,11 +1105,11 @@ export default function Dasbor() {
                       const stat = hospitalStats.find((s) => s.name === item.name)
                       return (
                         <div className="rounded-xl border border-primary/20 bg-white/95 px-3 py-1.5 shadow-md pointer-events-none">
-                          <p className="text-xs font-bold text-primary">
+                          <p className="text-xs font-semibold text-primary tabular-nums">
                             {item.name} : {item.value} pasien
                           </p>
                           {stat && (
-                            <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                            <p className="text-xs text-slate-500 font-medium mt-0.5 tabular-nums">
                               {stat.ranapCount} Ranap · {stat.poliCount} Poli
                             </p>
                           )}
@@ -1130,10 +1129,10 @@ export default function Dasbor() {
                   key={d.name}
                   type="button"
                   onClick={() => handleFilterClick(filterHospitalId === d.id ? 0 : d.id)}
-                  className={`flex items-center gap-1.5 font-bold cursor-pointer transition-all px-3 py-1 rounded-full ${
+                  className={`flex items-center gap-1.5 font-semibold cursor-pointer transition-colors px-3 py-1 rounded-full tabular-nums ${
                     isSelected
-                      ? 'bg-gradient-to-r from-primary to-primary-deep text-white shadow-sm shadow-primary/25'
-                      : 'bg-primary/10 text-primary hover:bg-primary/20 active:scale-95 border border-primary/15'
+                      ? 'bg-primary text-white shadow-xs'
+                      : 'bg-primary/10 text-primary hover:bg-primary/15 border border-primary/15'
                   }`}
                 >
                   <span
@@ -1335,7 +1334,7 @@ export default function Dasbor() {
                             </span>
                             <span className="font-bold">{data.poli} px</span>
                           </div>
-                          <div className="border-t border-slate-700/80 pt-1 flex items-center justify-between gap-4 font-black">
+                          <div className="border-t border-slate-700/80 pt-1 flex items-center justify-between gap-4 font-semibold tabular-nums">
                             <span className="text-slate-200">Total:</span>
                             <span className="text-amber-400">{data.total} px</span>
                           </div>
@@ -1406,7 +1405,7 @@ export default function Dasbor() {
                             </span>
                             <span className="font-bold">{data.poli} px</span>
                           </div>
-                          <div className="border-t border-slate-700/80 pt-1 flex items-center justify-between gap-4 font-black">
+                          <div className="border-t border-slate-700/80 pt-1 flex items-center justify-between gap-4 font-semibold tabular-nums">
                             <span className="text-slate-200">Total:</span>
                             <span className="text-amber-400">{data.total} px</span>
                           </div>
@@ -1456,17 +1455,17 @@ export default function Dasbor() {
         {/* Card 1: Rawat Inap Aktif */}
         <Link
           to="/rawatinap"
-          className="group block p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs hover:border-primary/40 hover:shadow-md transition-all relative overflow-hidden"
+          className="group block p-4 rounded-3xl bg-white border border-slate-200 shadow-xs hover:border-primary/40 transition-colors relative overflow-hidden"
         >
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+          <span className="text-xs font-medium text-slate-500 block">
             Rawat Inap Aktif
           </span>
-          <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-1">
+          <div className="text-2xl sm:text-3xl font-semibold text-slate-900 tabular-nums mt-1">
             {filteredActivePatients.length}
-            <span className="text-xs font-bold text-slate-400 ml-1">pasien</span>
+            <span className="text-xs font-medium text-slate-500 ml-1">pasien</span>
           </div>
           <div className="mt-2.5 flex items-center">
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium tabular-nums ${
               visitedCountToday >= filteredActivePatients.length && filteredActivePatients.length > 0
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 : 'bg-primary/10 text-primary border border-primary/20'
@@ -1479,39 +1478,39 @@ export default function Dasbor() {
         {/* Card 2: Pasien Poli Hari Ini */}
         <Link
           to="/rawatjalan"
-          className="group block p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs hover:border-primary/40 hover:shadow-md transition-all relative overflow-hidden cursor-pointer"
+          className="group block p-4 rounded-3xl bg-white border border-slate-200 shadow-xs hover:border-primary/40 transition-colors relative overflow-hidden cursor-pointer"
         >
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+          <span className="text-xs font-medium text-slate-500 block">
             Poli Hari Ini
           </span>
-          <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-1">
+          <div className="text-2xl sm:text-3xl font-semibold text-slate-900 tabular-nums mt-1">
             {poliTodayCount}
-            <span className="text-xs font-bold text-slate-400 ml-1">pasien</span>
+            <span className="text-xs font-medium text-slate-500 ml-1">pasien</span>
           </div>
-          <div className="mt-2.5 text-[11px] text-slate-500 font-medium truncate flex items-center justify-between min-h-[18px]">
+          <div className="mt-2.5 text-xs text-slate-500 font-normal truncate flex items-center justify-between min-h-[20px] tabular-nums">
             <span>{poliTodayLogs.length > 0 ? `${poliTodayLogs.length} sesi tercatat` : ''}</span>
-            <ChevronRight size={14} className="text-slate-400 group-hover:text-primary group-hover:translate-x-0.5 transition-all ml-auto" />
+            <ChevronRight size={14} className="text-slate-400 group-hover:text-primary transition-colors ml-auto" />
           </div>
         </Link>
 
         {/* Card 3: Total Pasien Dikelola Hari Ini */}
-        <div className="p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs relative overflow-hidden">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
+          <span className="text-xs font-medium text-slate-500 block">
             Total Hari Ini
           </span>
-          <div className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-1">
+          <div className="text-2xl sm:text-3xl font-semibold text-slate-900 tabular-nums mt-1">
             {totalPasienToday}
-            <span className="text-xs font-bold text-slate-400 ml-1">pasien</span>
+            <span className="text-xs font-medium text-slate-500 ml-1">pasien</span>
           </div>
-          <div className="mt-2.5 text-[11px] text-slate-500 font-medium truncate">
+          <div className="mt-2.5 text-xs text-slate-500 font-normal truncate tabular-nums">
             {filteredActivePatients.length} Inap · {poliTodayCount} Poli
           </div>
         </div>
 
         {/* Card 4: Proyeksi Jasa Medis Hari Ini */}
-        <div className="p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs relative overflow-hidden">
+        <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span className="text-xs font-medium text-slate-500">
               Jasa Medis
             </span>
             <button
@@ -1523,31 +1522,31 @@ export default function Dasbor() {
               {unmasked ? <Eye size={15} /> : <EyeOff size={15} />}
             </button>
           </div>
-          <div className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight mt-1 truncate">
+          <div className="text-xl sm:text-2xl font-semibold text-slate-900 tabular-nums mt-1 truncate">
             {formatRupiah(financialProjection.todayTotal)}
           </div>
-          <div className="mt-2.5 text-[11px] font-medium text-slate-500 truncate">
-            Bulan Ini: <span className="font-bold text-slate-700">{formatRupiah(financialProjection.mtdTotal)}</span>
+          <div className="mt-2.5 text-xs font-normal text-slate-500 truncate tabular-nums">
+            Bulan Ini: <span className="font-semibold text-slate-700">{formatRupiah(financialProjection.mtdTotal)}</span>
           </div>
         </div>
 
       </div>
 
       {/* SECTION: DAFTAR PLANNING */}
-      <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-4 sm:p-5">
+      <div className="rounded-3xl bg-white border border-slate-200 shadow-xs p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <h2 className="text-sm sm:text-base font-bold text-slate-800 truncate">
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900 truncate">
             Daftar Planning
           </h2>
 
           {/* Kategori Tabs: Semua, Penunjang, Terapi */}
-          <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-full border border-slate-200/60 shrink-0">
+          <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-full border border-slate-200 shrink-0">
             <button
               type="button"
               onClick={() => setPlanTab('semua')}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 planTab === 'semua'
-                  ? 'bg-white text-slate-800 shadow-xs'
+                  ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -1556,10 +1555,10 @@ export default function Dasbor() {
             <button
               type="button"
               onClick={() => setPlanTab('penunjang')}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 planTab === 'penunjang'
-                  ? 'bg-white text-teal-800 shadow-xs'
-                  : 'text-slate-500 hover:text-teal-800'
+                  ? 'bg-white text-primary-deep shadow-xs'
+                  : 'text-slate-500 hover:text-primary-deep'
               }`}
             >
               Penunjang
@@ -1567,7 +1566,7 @@ export default function Dasbor() {
             <button
               type="button"
               onClick={() => setPlanTab('terapi')}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 planTab === 'terapi'
                   ? 'bg-white text-amber-800 shadow-xs'
                   : 'text-slate-500 hover:text-amber-800'
@@ -1580,14 +1579,14 @@ export default function Dasbor() {
 
         {filteredPatientPlans.length === 0 ? (
           <div className="py-6 text-center text-slate-400">
-            <p className="text-xs font-semibold text-slate-500">
+            <p className="text-xs font-medium text-slate-500">
               Tidak ada planning aktif yang menunggu tindak lanjut
             </p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredPatientPlans.map((group) => (
-              <div key={group.patient.id} className="py-3.5 space-y-2">
+              <div key={group.patient.id} className="py-4 space-y-2">
                 {/* Header Pasien: Nama di baris 1, Diagnosis seragam di bawahnya (sebaris) */}
                 <div className="space-y-0.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1596,7 +1595,7 @@ export default function Dasbor() {
                       onClick={() => navigate(`/pasien/${group.patient.id}`)}
                       className="text-left group/p cursor-pointer min-w-0"
                     >
-                      <span className="text-xs sm:text-sm font-bold text-slate-800 group-hover/p:text-primary transition-colors truncate block">
+                      <span className="text-xs sm:text-sm font-semibold text-slate-900 group-hover/p:text-primary transition-colors truncate block">
                         <Masked value={group.patient.nama_depan || 'Pasien'} type="name" />
                       </span>
                     </button>
@@ -1604,17 +1603,17 @@ export default function Dasbor() {
                     <button
                       type="button"
                       onClick={() => navigate(`/pasien/${group.patient.id}`)}
-                      className="text-[11px] font-semibold text-primary hover:text-primary-deep flex items-center gap-0.5 shrink-0 cursor-pointer"
+                      className="text-xs font-semibold text-primary hover:text-primary-deep flex items-center gap-0.5 shrink-0 cursor-pointer"
                     >
                       <span>Buka</span>
-                      <ChevronRight size={13} />
+                      <ChevronRight size={14} />
                     </button>
                   </div>
 
                   {group.formattedDx && (
                     <p
                       onClick={() => navigate(`/pasien/${group.patient.id}`)}
-                      className="text-xs text-slate-500 font-medium truncate cursor-pointer hover:text-slate-700 transition-colors"
+                      className="text-xs text-slate-500 font-normal truncate cursor-pointer hover:text-slate-700 transition-colors"
                       title={group.formattedDx}
                     >
                       {group.formattedDx}
@@ -1628,7 +1627,7 @@ export default function Dasbor() {
                   {(planTab === 'semua' || planTab === 'penunjang') && group.penunjang.length > 0 && (
                     <div className="space-y-1">
                       {planTab === 'semua' && (
-                        <span className="text-[10px] font-bold text-teal-700 uppercase tracking-wider block">
+                        <span className="text-xs font-semibold text-primary block">
                           Penunjang
                         </span>
                       )}
@@ -1639,7 +1638,7 @@ export default function Dasbor() {
                               <button
                                 type="button"
                                 onClick={() => handleCompletePlan(item)}
-                                className="mt-0.5 size-4.5 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 active:scale-90 transition-all shrink-0 cursor-pointer flex items-center justify-center"
+                                className="mt-0.5 size-4 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 active:scale-90 transition-colors shrink-0 cursor-pointer flex items-center justify-center"
                                 title="Tandai selesai"
                               />
                               <span className="text-xs font-medium text-slate-800 line-clamp-2 leading-snug break-words">
@@ -1647,7 +1646,7 @@ export default function Dasbor() {
                               </span>
                             </div>
                             {item.badgeLabel && (
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 self-start mt-0.5 ${item.badgeClass}`}>
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium shrink-0 self-start mt-0.5 tabular-nums ${item.badgeClass}`}>
                                 {item.badgeLabel}
                               </span>
                             )}
@@ -1661,7 +1660,7 @@ export default function Dasbor() {
                   {(planTab === 'semua' || planTab === 'terapi') && group.terapi.length > 0 && (
                     <div className="space-y-1">
                       {planTab === 'semua' && (
-                        <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">
+                        <span className="text-xs font-semibold text-amber-700 block">
                           Terapi
                         </span>
                       )}
@@ -1672,7 +1671,7 @@ export default function Dasbor() {
                               <button
                                 type="button"
                                 onClick={() => handleCompletePlan(item)}
-                                className="mt-0.5 size-4.5 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 active:scale-90 transition-all shrink-0 cursor-pointer flex items-center justify-center"
+                                className="mt-0.5 size-4 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 active:scale-90 transition-colors shrink-0 cursor-pointer flex items-center justify-center"
                                 title="Tandai selesai"
                               />
                               <span className="text-xs font-medium text-slate-800 line-clamp-2 leading-snug break-words">
@@ -1680,7 +1679,7 @@ export default function Dasbor() {
                               </span>
                             </div>
                             {item.badgeLabel && (
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 self-start mt-0.5 ${item.badgeClass}`}>
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium shrink-0 self-start mt-0.5 tabular-nums ${item.badgeClass}`}>
                                 {item.badgeLabel}
                               </span>
                             )}
@@ -1697,9 +1696,9 @@ export default function Dasbor() {
       </div>
 
       {/* SECTION: PROYEKSI PENGHASILAN / JASA MEDIS */}
-      <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5 space-y-2">
+      <div className="rounded-3xl bg-white border border-slate-200 shadow-xs p-5 space-y-2">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h2 className="text-sm sm:text-base font-bold text-slate-800">
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900">
             Proyeksi Jasa Medis
           </h2>
           <button
@@ -1717,14 +1716,14 @@ export default function Dasbor() {
           {/* Hari Ini */}
           <div className="py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-xs font-bold text-slate-700 block">
+              <span className="text-xs font-semibold text-slate-800 block tabular-nums">
                 Hari Ini ({formatDate(todayStr)})
               </span>
-              <span className="text-[11px] text-slate-400 mt-0.5 block truncate">
+              <span className="text-xs text-slate-500 mt-0.5 block truncate tabular-nums">
                 Visite: {formatRupiah(financialProjection.todayVisiteNominal)} · Poli: {formatRupiah(financialProjection.todayPoliNominal)}
               </span>
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-800 shrink-0 text-right">
+            <div className="text-base sm:text-lg font-semibold text-slate-900 shrink-0 text-right tabular-nums">
               {formatRupiah(financialProjection.todayTotal)}
             </div>
           </div>
@@ -1732,14 +1731,14 @@ export default function Dasbor() {
           {/* Bulan Ini */}
           <div className="py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-xs font-bold text-slate-700 block">
+              <span className="text-xs font-semibold text-slate-800 block tabular-nums">
                 Bulan Ini (H-{financialProjection.dayOfMonth})
               </span>
-              <span className="text-[11px] text-slate-400 mt-0.5 block">
+              <span className="text-xs text-slate-500 mt-0.5 block">
                 Akumulasi penerimaan berjalan
               </span>
             </div>
-            <div className="text-base sm:text-lg font-black text-slate-800 shrink-0 text-right">
+            <div className="text-base sm:text-lg font-semibold text-slate-900 shrink-0 text-right tabular-nums">
               {formatRupiah(financialProjection.mtdTotal)}
             </div>
           </div>
@@ -1747,27 +1746,27 @@ export default function Dasbor() {
           {/* Proyeksi Akhir Bulan */}
           <div className="py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-xs font-bold text-emerald-700 block">
+              <span className="text-xs font-semibold text-emerald-700 block">
                 Proyeksi Akhir Bulan
               </span>
-              <span className="text-[11px] text-slate-400 mt-0.5 block">
+              <span className="text-xs text-slate-500 mt-0.5 block tabular-nums">
                 Estimasi capaian ({financialProjection.totalDaysInMonth} hari)
               </span>
             </div>
-            <div className="text-base sm:text-lg font-black text-emerald-600 shrink-0 text-right">
+            <div className="text-base sm:text-lg font-semibold text-emerald-600 shrink-0 text-right tabular-nums">
               {formatRupiah(financialProjection.projectedMonthEnd)}
             </div>
           </div>
         </div>
 
-        {/* Tombol Biru Ala Docto.id */}
+        {/* Tombol Utama */}
         <div className="pt-2">
           <Link
             to="/pengaturan?tab=manajemen"
-            className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-primary to-primary-deep hover:from-primary-deep hover:to-primary text-white text-xs font-bold shadow-xs hover:shadow-md active:scale-98 transition-all cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-2xl bg-primary hover:bg-primary-deep text-white text-xs font-semibold active:scale-[0.98] transition-[background-color,transform] cursor-pointer"
           >
             <span>Atur Tarif Faskes</span>
-            <ChevronRight size={14} />
+            <ChevronRight size={16} />
           </Link>
         </div>
       </div>
@@ -1776,13 +1775,13 @@ export default function Dasbor() {
       {undoItem && (
         <aside
           aria-label="Notifikasi"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-primary to-primary-deep text-white text-xs px-5 py-2.5 rounded-2xl shadow-xl shadow-primary/35 flex items-center gap-3 border border-white/20 animate-in fade-in slide-in-from-bottom-2 whitespace-nowrap"
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] bg-primary-deep text-white text-xs px-5 py-2.5 rounded-2xl shadow-[0_8px_24px_rgba(15,23,42,0.18)] flex items-center gap-3 whitespace-nowrap"
         >
-          <span className="font-bold">Planning diselesaikan</span>
+          <span className="font-semibold">Planning diselesaikan</span>
           <button
             type="button"
             onClick={handleUndoComplete}
-            className="text-white font-black underline underline-offset-2 hover:opacity-85 cursor-pointer ml-1"
+            className="text-white font-semibold underline underline-offset-2 hover:opacity-85 cursor-pointer ml-1"
           >
             Urungkan
           </button>

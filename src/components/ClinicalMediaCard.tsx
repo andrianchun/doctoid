@@ -28,30 +28,95 @@ interface ClinicalMediaCardProps {
   defaultBlurred?: boolean
 }
 
-export function normalizeMediaUrl(url?: string, name?: string): string {
-  if (url && url.startsWith('data:')) return url
-  if (url && url.startsWith('blob:')) return url
+const DEFAULT_WA_GATEWAY_URL = 'http://35.255.95.161:3001'
 
-  // Tangkap nama berkas media klinis dari URL atau nama file
-  const candidate = `${url || ''} ${name || ''}`
-  const fileMatch = candidate.match(/(?:Foto_|file_|video_|audio_)[^/?#\s]+\.(?:webp|jpg|jpeg|png|mp4|webm|m4a|ogg|opus|pdf)/i)
-  if (fileMatch) {
-    return `https://docto-id.web.app/media/${fileMatch[0]}`
+export function getWaMediaGatewayBase(): string {
+  try {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('doctoid_wa_gateway_url') : ''
+    return (saved && saved.trim() ? saved.trim() : DEFAULT_WA_GATEWAY_URL).replace(/\/+$/, '')
+  } catch {
+    return DEFAULT_WA_GATEWAY_URL
   }
+}
+
+export function isValidImageDataUrl(value?: string): boolean {
+  return typeof value === 'string' && value.startsWith('data:') && value.includes('base64,') && value.length > 64
+}
+
+export function extractMediaFilename(url?: string, name?: string): string | null {
+  const candidate = `${url || ''} ${name || ''}`
+  const fileMatch = candidate.match(/(?:Foto_|file_|video_|audio_|Video_Pemeriksaan)[^/?#\s]+\.(?:webp|jpg|jpeg|png|mp4|webm|m4a|ogg|opus|pdf)/i)
+  if (fileMatch) return fileMatch[0]
 
   const mediaMatch = (url || '').match(/\/media\/([^/?#\s]+)/i)
-  if (mediaMatch) {
-    return `https://docto-id.web.app/media/${mediaMatch[1]}`
-  }
+  if (mediaMatch) return mediaMatch[1]
 
-  if (url && (url.includes(':3001') || url.startsWith('http://35.255.95.161'))) {
+  if (url && (url.includes(':3001') || url.includes('35.255.95.161') || url.includes('docto-id.web.app/media/'))) {
     const filename = url.split('/').pop()?.split('?')[0]
     if (filename && /\.(webp|jpg|jpeg|png|mp4|webm|m4a|ogg|opus|pdf)$/i.test(filename)) {
-      return `https://docto-id.web.app/media/${filename}`
+      return filename
     }
+  }
+  return null
+}
+
+export function normalizeMediaUrl(url?: string, name?: string): string {
+  if (url && (url.startsWith('data:') || url.startsWith('blob:'))) return url
+
+  const filename = extractMediaFilename(url, name)
+  if (filename) {
+    return `${getWaMediaGatewayBase()}/media/${filename}`
   }
 
   return url || ''
+}
+
+export function getMediaCandidateUrls(dataUrl?: string, url?: string, name?: string): string[] {
+  const list: string[] = []
+  const push = (u?: string) => {
+    if (u && !list.includes(u)) list.push(u)
+  }
+
+  if (isValidImageDataUrl(dataUrl)) {
+    push(dataUrl)
+  }
+
+  const filename = extractMediaFilename(url, name)
+  const gatewayUrl = filename ? `${getWaMediaGatewayBase()}/media/${filename}` : ''
+  const norm = normalizeMediaUrl(url, name)
+
+  const isLocalBrowser =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    !(window as any).Capacitor?.isNativePlatform?.()
+
+  if (isLocalBrowser && filename) {
+    push(`/media/${filename}`)
+  }
+
+  push(norm)
+  push(gatewayUrl)
+
+  if (url && !url.includes('docto-id.web.app/media/')) {
+    push(url)
+  }
+
+  return list
+}
+
+export function handleMediaImgError(
+  imgEl: HTMLImageElement,
+  candidates: string[],
+  onAllFailed?: () => void
+): void {
+  const currentIdx = Number(imgEl.dataset.retryIdx || '0')
+  const nextIdx = currentIdx + 1
+  if (nextIdx < candidates.length) {
+    imgEl.dataset.retryIdx = String(nextIdx)
+    imgEl.src = candidates[nextIdx]
+  } else {
+    onAllFailed?.()
+  }
 }
 
 export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
@@ -64,10 +129,9 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
   const isBlurred = isVisualMedia && !unmasked
   const [showViewer, setShowViewer] = useState(false)
 
-  const normalizedUrl = normalizeMediaUrl(item.url, item.name)
-  const initialSrc = item.dataUrl || normalizedUrl
+  const mediaCandidates = getMediaCandidateUrls(item.dataUrl, item.url, item.name)
+  const initialSrc = mediaCandidates[0] || ''
   const [imgError, setImgError] = useState(!initialSrc)
-  const [triedFallback, setTriedFallback] = useState(false)
 
   const handleMasterUnlock = async () => {
     if (await verifyBiometric()) {
@@ -82,10 +146,10 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
         <div className="size-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center mb-1">
           <VideoIcon size={16} />
         </div>
-        <span className="text-[10px] font-bold text-white truncate max-w-full px-1">
+        <span className="text-xs font-semibold text-white truncate max-w-full px-1">
           {item.name || 'Video Klinis'}
         </span>
-        <span className="text-[8px] text-slate-400">Media Terproteksi</span>
+        <span className="text-xs text-slate-400 truncate max-w-full">Terproteksi</span>
 
         {onDelete && (
           <button
@@ -110,9 +174,9 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
         </div>
 
         <div className="flex flex-col min-w-[90px] max-w-[140px]">
-          <span className="text-xs font-bold text-amber-950 truncate">{item.name || 'Voice Note WA'}</span>
-          <span className="text-[10px] text-amber-700 flex items-center gap-1 font-semibold">
-            <span>Audio Terproteksi</span>
+          <span className="text-xs font-semibold text-amber-950 truncate">{item.name || 'Voice Note WA'}</span>
+          <span className="text-xs text-amber-700 font-medium">
+            Terproteksi
           </span>
         </div>
 
@@ -134,16 +198,16 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
     return (
       <div className="relative group size-20 sm:size-24 rounded-2xl bg-rose-50 border border-rose-200 shrink-0 flex flex-col items-center justify-center p-1.5 shadow-xs">
         <FileText size={22} className="text-rose-600 mb-1" />
-        <span className="text-[10px] font-bold text-rose-950 text-center truncate w-full px-1">
+        <span className="text-xs font-semibold text-rose-950 text-center truncate w-full px-1">
           {item.name || 'Dokumen Lab.pdf'}
         </span>
         <a
           href={item.url || item.dataUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-1 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9px] font-bold hover:bg-rose-700 transition-colors"
+          className="mt-1 px-2 py-0.5 rounded-md bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition-colors"
         >
-          Buka PDF
+          Buka
         </a>
 
         {onDelete && (
@@ -172,7 +236,7 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
             title={item.name || 'Buka Gambar'}
           >
             <ImageIcon size={22} className="text-slate-400 mb-1" />
-            <span className="text-[9px] font-semibold text-slate-600 truncate max-w-full leading-tight px-1">
+            <span className="text-xs font-medium text-slate-600 truncate max-w-full leading-tight px-1">
               {item.name || 'Lampiran'}
             </span>
           </div>
@@ -181,18 +245,13 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
             src={initialSrc}
             alt={item.name}
             onError={(e) => {
-              if (!triedFallback && normalizedUrl && e.currentTarget.src !== normalizedUrl) {
-                setTriedFallback(true)
-                e.currentTarget.src = normalizedUrl
-              } else {
-                setImgError(true)
-              }
+              handleMediaImgError(e.currentTarget, mediaCandidates, () => setImgError(true))
             }}
             onClick={() => {
               if (!isBlurred) setShowViewer(true)
             }}
-            className={`size-full object-cover transition-all duration-200 ${
-              isBlurred ? 'blur-md scale-110' : 'cursor-pointer hover:scale-105'
+            className={`size-full object-cover transition-opacity duration-200 ${
+              isBlurred ? 'blur-md scale-110' : 'cursor-pointer'
             }`}
           />
         )}
@@ -200,13 +259,13 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
         {item.tag && !isBlurred && (
           <div className="absolute top-1 left-1 pointer-events-none z-10">
             <span
-              className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold tracking-tight shadow-xs backdrop-blur-md ${
+              className={`px-1.5 py-0.5 rounded-md text-xs font-semibold shadow-xs backdrop-blur-md ${
                 item.tag === 'EKG'
                   ? 'bg-amber-500/90 text-white'
                   : item.tag === 'Radiologi'
-                  ? 'bg-purple-600/90 text-white'
+                  ? 'bg-slate-800/90 text-white'
                   : item.tag === 'Lab'
-                  ? 'bg-teal-600/90 text-white'
+                  ? 'bg-primary/90 text-white'
                   : 'bg-slate-700/90 text-white'
               }`}
             >
@@ -219,12 +278,11 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
           <button
             type="button"
             onClick={handleMasterUnlock}
-            className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/50 p-1 text-center cursor-pointer hover:bg-slate-900/40 transition-colors"
+            className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/55 p-1 text-center cursor-pointer hover:bg-slate-900/45 transition-colors"
             title="Buka Sensor Privasi (Biometrik)"
           >
             <EyeOff size={16} className="text-white mb-0.5" />
-            <span className="text-[9px] font-bold text-white">Privasi</span>
-            <span className="text-[8px] text-white/80">Buka Sensor</span>
+            <span className="text-xs font-semibold text-white">Privasi</span>
           </button>
         ) : (
           <button

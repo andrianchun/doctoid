@@ -216,18 +216,18 @@ export default function RawatJalan() {
   return (
     <main className="space-y-4 p-4 sm:p-5">
       {/* Header Banner Rawat Jalan */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-5 text-white shadow-xl shadow-teal-900/20">
+      <div className="glass-blue-hero rounded-3xl p-5 text-white relative overflow-hidden">
         <div className="relative z-10 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex size-9 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md text-teal-200">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-9 items-center justify-center rounded-2xl bg-white/15 text-white">
                 <Stethoscope size={18} />
               </span>
               <div>
-                <h1 className="h1 text-xl sm:text-2xl font-black tracking-tight text-white">
+                <h1 className="h1 text-xl sm:text-2xl font-semibold tracking-tight text-white">
                   Rawat Jalan (Poli)
                 </h1>
-                <p className="caption text-xs text-teal-100/80 font-medium">
+                <p className="caption text-xs text-white/80 font-medium tabular-nums">
                   {formatDate(todayStr, 'DD MMM YYYY')}
                 </p>
               </div>
@@ -239,29 +239,29 @@ export default function RawatJalan() {
                 type="button"
                 onClick={handleToggleMask}
                 aria-label={unmasked ? 'Sensor Identitas Pasien' : 'Buka Sensor Identitas'}
-                className="flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all"
+                className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
                 title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas'}
               >
-                {unmasked ? <Eye size={15} /> : <EyeOff size={15} />}
+                {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
               </button>
 
               <button
                 type="button"
                 onClick={() => navigate('/pengaturan')}
                 aria-label="Pengaturan"
-                className="flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all"
+                className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
                 title="Pengaturan"
               >
-                <SettingsIcon size={15} />
+                <SettingsIcon size={16} />
               </button>
             </div>
           </div>
 
           {/* Quick CTA di Banner */}
-          <div className="flex items-center justify-between pt-1 border-t border-white/15">
-            <div className="text-xs font-semibold text-teal-100">
+          <div className="flex items-center justify-between pt-2 border-t border-white/15">
+            <div className="text-xs font-medium text-white/85 tabular-nums">
               Hari ini:{' '}
-              <span className="font-black text-white">
+              <span className="font-semibold text-white">
                 {poliLogs.filter((p) => p.tanggal === todayStr).reduce((acc, curr) => acc + (curr.jumlah_pasien || 0), 0)}{' '}
                 pasien
               </span>
@@ -272,9 +272,9 @@ export default function RawatJalan() {
                 setSelectedPoliForEdit(undefined)
                 setShowPoliModal(true)
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-white text-teal-900 text-xs font-extrabold shadow-md hover:bg-teal-50 active:scale-95 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-white text-primary-deep text-xs font-semibold hover:bg-slate-50 active:scale-[0.98] transition-[background-color,transform] cursor-pointer"
             >
-              <Plus size={15} className="text-teal-700" />
+              <Plus size={16} className="text-primary" />
               <span>Catat Pasien Poli</span>
             </button>
           </div>
@@ -286,9 +286,9 @@ export default function RawatJalan() {
         <button
           type="button"
           onClick={() => setFilterHospitalId(0)}
-          className={`h-8.5 rounded-full px-3.5 text-xs font-bold shrink-0 transition-all cursor-pointer whitespace-nowrap ${
+          className={`h-9 rounded-full px-4 text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap ${
             !filterHospitalId
-              ? 'bg-gradient-to-br from-teal-700 to-teal-800 text-white shadow-sm shadow-teal-700/25'
+              ? 'bg-primary text-white shadow-xs'
               : 'glass-card text-ink-muted hover:text-ink'
           }`}
         >
@@ -299,9 +299,9 @@ export default function RawatJalan() {
             key={h.id}
             type="button"
             onClick={() => setFilterHospitalId(h.id!)}
-            className={`flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
               filterHospitalId === h.id
-                ? 'text-white shadow-sm'
+                ? 'text-white shadow-xs'
                 : 'glass-card text-ink-muted hover:text-ink'
             }`}
             style={filterHospitalId === h.id ? { backgroundColor: h.kode_warna } : undefined}
@@ -318,7 +318,7 @@ export default function RawatJalan() {
       {/* Filter Baris 2: Periode & Tipe Poli */}
       <div className="flex flex-wrap items-center gap-2">
         {/* Pilihan Periode */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 text-xs">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs">
           {[
             { id: 'hari_ini' as const, label: 'Hari Ini' },
             { id: '7_hari' as const, label: '7 Hari' },
@@ -330,10 +330,10 @@ export default function RawatJalan() {
               key={item.id}
               type="button"
               onClick={() => setFilterPeriod(item.id)}
-              className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 filterPeriod === item.id
-                  ? 'bg-white text-slate-800 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               {item.label}
@@ -342,7 +342,7 @@ export default function RawatJalan() {
         </div>
 
         {/* Pilihan Tipe Poli */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 text-xs">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs">
           {[
             { id: 'semua' as const, label: 'Semua Tipe' },
             { id: 'reguler' as const, label: 'Reguler' },
@@ -352,10 +352,10 @@ export default function RawatJalan() {
               key={t.id}
               type="button"
               onClick={() => setFilterTipePoli(t.id)}
-              className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 filterTipePoli === t.id
-                  ? 'bg-white text-slate-800 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               {t.label}
@@ -370,86 +370,86 @@ export default function RawatJalan() {
           <DateInput
             value={customDate}
             onChange={(val) => setCustomDate(val)}
-            className="h-9 rounded-2xl border border-slate-200 px-3 text-xs text-ink bg-white shadow-2xs"
+            className="h-10 rounded-2xl border border-slate-200 px-3 text-xs text-ink bg-white shadow-2xs"
           />
         </div>
       )}
 
       {/* Search Input Bar */}
       <div className="relative">
-        <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari pasien poli (Nama, No RM, atau catatan)..."
-          className="w-full h-10 rounded-2xl border border-slate-200 bg-white pl-9 pr-9 text-xs font-medium text-ink outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 shadow-2xs transition-all"
+          placeholder="Cari nama, no. RM, atau catatan"
+          className="w-full h-11 rounded-2xl border border-slate-200 bg-white pl-10 pr-10 text-xs font-medium text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-2xs transition-colors"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
           >
-            <X size={14} />
+            <X size={16} />
           </button>
         )}
       </div>
 
       {/* Ringkasan Kartu Metrik Rawat Jalan */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* Total Pasien */}
-        <div className="p-3.5 sm:p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs relative overflow-hidden">
-          <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
+          <span className="text-xs font-medium text-slate-500 block">
             Total Pasien
           </span>
-          <div className="text-2xl font-black text-slate-800 tracking-tight mt-0.5">
+          <div className="text-2xl font-semibold text-slate-900 tabular-nums mt-1">
             {stats.totalPasien}
-            <span className="text-xs font-normal text-slate-400 ml-1">orang</span>
+            <span className="text-xs font-normal text-slate-500 ml-1">orang</span>
           </div>
-          <div className="mt-1 text-[10px] text-slate-500 font-medium">
+          <div className="mt-1 text-xs text-slate-500 font-medium tabular-nums">
             {stats.totalSesi} sesi tercatat
           </div>
         </div>
 
         {/* Reguler vs Eksekutif */}
-        <div className="p-3.5 sm:p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs relative overflow-hidden">
-          <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
+          <span className="text-xs font-medium text-slate-500 block">
             Tipe Layanan
           </span>
-          <div className="text-sm font-bold text-slate-800 mt-1.5 space-y-0.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-blue-700 font-semibold">Reguler:</span>
-              <span className="font-extrabold">{stats.countReguler}</span>
+          <div className="text-xs font-medium text-slate-800 mt-2 space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-primary font-semibold">Reguler:</span>
+              <span className="font-semibold tabular-nums">{stats.countReguler}</span>
             </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-purple-700 font-semibold">Eksekutif:</span>
-              <span className="font-extrabold">{stats.countEksekutif}</span>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-700 font-semibold">Eksekutif:</span>
+              <span className="font-semibold tabular-nums">{stats.countEksekutif}</span>
             </div>
           </div>
         </div>
 
         {/* Jaminan Pasien */}
-        <div className="p-3.5 sm:p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs relative overflow-hidden">
-          <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
+          <span className="text-xs font-medium text-slate-500 block">
             Jaminan Terdata
           </span>
-          <div className="text-xs font-semibold text-slate-700 mt-1.5 space-y-0.5">
+          <div className="text-xs font-medium text-slate-700 mt-2 space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-emerald-700">BPJS:</span>
-              <span className="font-bold">{stats.countBpjs}</span>
+              <span className="font-semibold tabular-nums">{stats.countBpjs}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-amber-700">Umum:</span>
-              <span className="font-bold">{stats.countUmum}</span>
+              <span className="font-semibold tabular-nums">{stats.countUmum}</span>
             </div>
           </div>
         </div>
 
         {/* Proyeksi Jasa Medis */}
-        <div className="p-3.5 sm:p-4 rounded-3xl bg-white border border-slate-200/90 shadow-xs relative overflow-hidden">
+        <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+            <span className="text-xs font-medium text-slate-500 block">
               Jasa Medis
             </span>
             <button
@@ -458,13 +458,13 @@ export default function RawatJalan() {
               className="text-slate-400 hover:text-slate-600 cursor-pointer"
               title={unmasked ? 'Sensor Identitas & Jasa Medis' : 'Buka Sensor Identitas & Jasa Medis (Biometrik)'}
             >
-              {unmasked ? <Eye size={13} /> : <EyeOff size={13} />}
+              {unmasked ? <Eye size={14} /> : <EyeOff size={14} />}
             </button>
           </div>
-          <div className="text-base sm:text-lg font-black text-emerald-700 tracking-tight mt-1 truncate">
+          <div className="text-base sm:text-lg font-semibold text-emerald-700 tabular-nums mt-1 truncate">
             {formatRupiah(stats.totalEstimasiJasa)}
           </div>
-          <div className="mt-1 text-[10px] text-slate-400 font-medium">
+          <div className="mt-1 text-xs text-slate-500 font-normal">
             Estimasi tarif faskes
           </div>
         </div>
@@ -473,7 +473,7 @@ export default function RawatJalan() {
       {/* Daftar Sesi Poli */}
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <h2 className="text-xs font-semibold text-slate-600 tabular-nums">
             Daftar Sesi Poli ({filteredLogs.length})
           </h2>
           <button
@@ -482,23 +482,23 @@ export default function RawatJalan() {
               setSelectedPoliForEdit(undefined)
               setShowPoliModal(true)
             }}
-            className="flex items-center gap-1 text-xs font-bold text-teal-700 hover:text-teal-900 cursor-pointer"
+            className="flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-deep cursor-pointer"
           >
             <Plus size={14} /> Tambah Sesi
           </button>
         </div>
 
         {filteredLogs.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-8 text-center space-y-3 shadow-xs">
-            <div className="size-12 mx-auto rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center">
+          <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-xs">
+            <div className="size-12 mx-auto rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
               <Stethoscope size={24} />
             </div>
             <div>
-              <p className="text-xs font-bold text-slate-700">Belum ada catatan rawat jalan</p>
-              <p className="caption text-[11px] text-slate-400 mt-0.5">
+              <p className="text-xs font-semibold text-slate-800">Belum ada catatan rawat jalan</p>
+              <p className="caption text-xs text-slate-500 mt-1">
                 {searchQuery
                   ? 'Tidak ada data poli yang cocok dengan pencarian'
-                  : 'Catat sesi poli hari ini dengan scan foto berkas atau hitung cepat'}
+                  : 'Catat sesi poli hari ini dengan foto berkas atau hitung cepat'}
               </p>
             </div>
             <button
@@ -507,10 +507,10 @@ export default function RawatJalan() {
                 setSelectedPoliForEdit(undefined)
                 setShowPoliModal(true)
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold shadow-sm hover:bg-teal-800 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep transition-colors cursor-pointer"
             >
-              <Plus size={15} />
-              <span>Catat Pasien Poli Sekarang</span>
+              <Plus size={16} />
+              <span>Catat Pasien Poli</span>
             </button>
           </div>
         ) : (
@@ -523,30 +523,30 @@ export default function RawatJalan() {
             return (
               <div
                 key={log.id}
-                className="rounded-3xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-3 transition-all hover:border-slate-300"
+                className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3 transition-colors hover:border-slate-300"
               >
                 {/* Header Sesi */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex size-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-800 font-black text-lg shrink-0 shadow-2xs">
+                    <div className="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary-deep font-semibold text-lg tabular-nums shrink-0">
                       {log.jumlah_pasien}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-slate-900 truncate">
+                        <span className="text-xs font-semibold text-slate-900 truncate">
                           {h?.nama || 'Faskes RS'}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
                             log.tipe_poli === 'eksekutif'
-                              ? 'bg-purple-100 text-purple-800'
-                              : 'bg-blue-100 text-blue-800'
+                              ? 'bg-primary/10 text-primary-deep'
+                              : 'bg-slate-100 text-slate-700'
                           }`}
                         >
                           Poli {log.tipe_poli === 'eksekutif' ? 'Eksekutif' : 'Reguler'}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-400 font-medium mt-0.5">
+                      <div className="flex items-center gap-2 text-xs text-slate-500 font-normal mt-0.5 tabular-nums">
                         <span>{formatDate(log.tanggal)}</span>
                         <span>•</span>
                         <span>
@@ -564,10 +564,10 @@ export default function RawatJalan() {
                         setSelectedPoliForEdit(log)
                         setShowPoliModal(true)
                       }}
-                      className="flex size-8 items-center justify-center rounded-xl hover:bg-slate-100 text-slate-600 hover:text-teal-700 transition-colors cursor-pointer"
+                      className="flex size-8 items-center justify-center rounded-xl hover:bg-slate-100 text-slate-600 hover:text-primary transition-colors cursor-pointer"
                       title="Ubah Sesi Poli"
                     >
-                      <Edit3 size={15} />
+                      <Edit3 size={16} />
                     </button>
                     <button
                       type="button"
@@ -575,14 +575,14 @@ export default function RawatJalan() {
                       className="flex size-8 items-center justify-center rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                       title="Hapus Sesi Poli"
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 </div>
 
                 {/* Catatan Sesi jika ada */}
                 {log.catatan && (
-                  <div className="rounded-2xl bg-slate-50/90 p-2.5 text-xs text-slate-700 border border-slate-100 font-medium">
+                  <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-700 border border-slate-100 font-normal">
                     {log.catatan}
                   </div>
                 )}
@@ -595,7 +595,7 @@ export default function RawatJalan() {
                         key={idx}
                         type="button"
                         onClick={() => setPreviewImage(url)}
-                        className="group relative size-14 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer shadow-2xs hover:opacity-90 transition-opacity shrink-0"
+                        className="group relative size-14 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
                       >
                         <img
                           src={url}
@@ -603,11 +603,11 @@ export default function RawatJalan() {
                           className="w-full h-full object-cover"
                         />
                         <span className="absolute inset-0 bg-black/25 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white">
-                          <Eye size={14} />
+                          <Eye size={16} />
                         </span>
                       </button>
                     ))}
-                    <span className="text-[11px] text-slate-400 font-medium">
+                    <span className="text-xs text-slate-500 font-normal">
                       Foto lembar registrasi / rekap
                     </span>
                   </div>
@@ -615,41 +615,41 @@ export default function RawatJalan() {
 
                 {/* Accordion Rincian Pasien jika ada data nama */}
                 {hasPatients && (
-                  <div className="pt-1 border-t border-slate-100">
+                  <div className="pt-2 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => log.id && toggleExpandSesi(log.id)}
-                      className="w-full flex items-center justify-between text-xs font-bold text-teal-800 hover:text-teal-950 py-1 cursor-pointer"
+                      className="w-full flex items-center justify-between text-xs font-semibold text-primary hover:text-primary-deep py-1 cursor-pointer"
                     >
                       <span>
                         {isExpanded
                           ? `Sembunyikan ${log.daftar_pasien!.length} Pasien`
                           : `Lihat Rincian ${log.daftar_pasien!.length} Pasien`}
                       </span>
-                      {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </button>
 
                     {isExpanded && (
-                      <div className="mt-2 divide-y divide-slate-100 rounded-2xl bg-slate-50/80 p-2 border border-slate-200/80 max-h-72 overflow-y-auto animate-in fade-in">
+                      <div className="mt-2 divide-y divide-slate-100 rounded-2xl bg-slate-50 p-2 border border-slate-200 max-h-72 overflow-y-auto">
                         {log.daftar_pasien!.map((p, pIdx) => (
                           <div key={pIdx} className="py-2 flex items-center justify-between gap-2 text-xs">
                             <div className="min-w-0">
-                              <div className="font-bold text-slate-900 truncate">
+                              <div className="font-semibold text-slate-900 truncate tabular-nums">
                                 {pIdx + 1}. <Masked value={p.nama} type="name" />
                               </div>
-                              <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                              <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5 tabular-nums">
                                 {p.no_rm && <span>RM: {p.no_rm}</span>}
                                 {p.keterangan && <span>• {p.keterangan}</span>}
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
                                   p.jaminan === 'Umum'
-                                    ? 'bg-amber-100 text-amber-800'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
                                     : p.jaminan === 'Asuransi'
-                                    ? 'bg-purple-100 text-purple-800'
-                                    : 'bg-emerald-100 text-emerald-800'
+                                    ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 }`}
                               >
                                 {p.jaminan || 'BPJS'}
@@ -657,10 +657,10 @@ export default function RawatJalan() {
                               <button
                                 type="button"
                                 onClick={() => handleMrsFromPoli(p, log)}
-                                className="text-[10.5px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200/80 rounded-xl px-2 py-1 flex items-center gap-1 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                                className="text-xs font-semibold text-primary-deep bg-primary/10 hover:bg-primary/15 border border-primary/20 rounded-xl px-2.5 py-1 flex items-center gap-1 active:scale-[0.98] transition-colors cursor-pointer"
                                 title="Rujuk ke Rawat Inap (MRS)"
                               >
-                                <BedDouble size={11} />
+                                <BedDouble size={14} />
                                 <span>MRS</span>
                               </button>
                             </div>
@@ -684,7 +684,7 @@ export default function RawatJalan() {
           initialData={selectedPoliForEdit}
           onSaved={() => {
             setShowPoliModal(false)
-            notify('Sesi poli berhasil disimpan ✓')
+            notify('Sesi poli tersimpan')
           }}
         />
       )}
@@ -692,7 +692,7 @@ export default function RawatJalan() {
       {/* Preview Foto Berkas Fullscreen */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
           onClick={() => setPreviewImage(null)}
         >
           <div
@@ -719,7 +719,7 @@ export default function RawatJalan() {
       {toast && (
         <aside
           aria-label="Notifikasi"
-          className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit max-w-[90%] rounded-2xl bg-gradient-to-r from-primary to-primary-deep px-5 py-2.5 text-xs font-bold text-white shadow-xl shadow-primary/35 border border-white/20 animate-in fade-in slide-in-from-bottom-2"
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none rounded-2xl bg-primary-deep px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(15,23,42,0.18)] whitespace-nowrap"
         >
           {toast}
         </aside>

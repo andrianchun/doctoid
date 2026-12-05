@@ -6,7 +6,7 @@
   --color-primary: #2563EB;
   --color-primary-deep: #1D4ED8;
   --color-primary-soft: #93C5FD;
-  --color-surface: #E5EBF4;
+  --color-surface: #F4F6FA;
   --color-card: #FFFFFF;
   --color-ink: #0F172A;
   --color-ink-muted: #64748B;
@@ -47,8 +47,8 @@
   font-family: var(--font-sans);
   font-size: 2.0625rem;
   line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 /* Tier 2: Judul Bagian, Kartu, & Angka Metrik (21px / 1.3125rem) */
@@ -56,15 +56,15 @@
   font-family: var(--font-sans);
   font-size: 1.3125rem;
   line-height: 1.35;
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .body-lg {
   font-family: var(--font-sans);
   font-size: 1.3125rem;
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Tier 3: Teks Isi, Label Seksi, Meta, & Badge (16px / 1.0000rem) */
@@ -72,8 +72,8 @@
   font-family: var(--font-sans);
   font-size: 1rem;
   line-height: 1.4;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .body-md {
@@ -123,12 +123,6 @@ body {
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   background-color: var(--color-surface);
-  background-image:
-    radial-gradient(ellipse 90% 55% at 15% -10%, rgba(37,99,235,0.12), transparent 60%),
-    radial-gradient(ellipse 70% 45% at 100% 0%, rgba(147,197,253,0.10), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(29,78,216,0.07), transparent 60%);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
   color: var(--color-ink);
 }
 
@@ -162,36 +156,34 @@ input, textarea, [contenteditable="true"] {
 }
 
 /* ==========================================================================
-   PERMUKAAN KACA & ELEVASI (GLASSMORPHISM SURFACES)
+   PERMUKAAN & ELEVASI TENANG (RAISED SURFACES + HAIRLINES)
    ========================================================================== */
 .glass-card {
   background-color: #FFFFFF;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(203, 213, 225, 0.85);
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.07), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .glass-card-hover {
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .glass-card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 36px -6px rgba(37, 99, 235, 0.12), 0 6px 16px -3px rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
 }
 
 .glass-nav {
   background-color: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(203, 213, 225, 0.85);
-  box-shadow: 0 16px 40px -8px rgba(15, 23, 42, 0.16);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
 .glass-blue-hero {
-  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 16px 36px -8px rgba(37, 99, 235, 0.35);
+  background-color: #1D4ED8;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
 /* Dot Notifikasi Putih Bersih */
@@ -200,7 +192,6 @@ input, textarea, [contenteditable="true"] {
   height: 6px;
   background-color: #FFFFFF;
   border-radius: 9999px;
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.9);
 }
 
 /* Scrollbar Minimalis */
@@ -230,61 +221,6 @@ input, textarea, [contenteditable="true"] {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-/* ==========================================================================
-   ANIMASI BERPENDAR (FLICKERING) TOMBOL VISITE & BADGE REKAP RUANGAN
-   ========================================================================== */
-@keyframes flicker-blue-btn {
-  0%, 100% {
-    box-shadow: 0 1px 3px 0 rgba(37, 99, 235, 0.3), 0 0 0 0 rgba(37, 99, 235, 0);
-    filter: brightness(1);
-    opacity: 1;
-  }
-  50% {
-    box-shadow: 0 4px 14px 0 rgba(37, 99, 235, 0.45), 0 0 0 3px rgba(37, 99, 235, 0.28);
-    filter: brightness(1.08);
-    opacity: 0.92;
-  }
-}
-
-@keyframes flicker-blue-badge {
-  0%, 100% {
-    background-color: rgba(37, 99, 235, 0.08);
-    border-color: rgba(37, 99, 235, 0.25);
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
-    color: #2563EB;
-  }
-  50% {
-    background-color: rgba(37, 99, 235, 0.22);
-    border-color: rgba(37, 99, 235, 0.6);
-    box-shadow: 0 0 8px rgba(37, 99, 235, 0.35), 0 0 0 2px rgba(37, 99, 235, 0.2);
-    color: #1D4ED8;
-  }
-}
-
-.animate-flicker-blue {
-  animation: flicker-blue-btn 2.8s ease-in-out infinite;
-}
-
-.animate-flicker-blue-badge {
-  animation: flicker-blue-badge 2.8s ease-in-out infinite;
-}
-
-/* Animasi berpendar (Glow & Flicker Biru Muda) untuk bilah simpan urutan melayang */
-@keyframes flicker-bar-glow {
-  0%, 100% {
-    box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.18), 0 0 0 1.5px rgba(96, 165, 250, 0.45), 0 0 10px 0 rgba(56, 189, 248, 0.35);
-    border-color: rgba(96, 165, 250, 0.6);
-  }
-  50% {
-    box-shadow: 0 14px 30px -5px rgba(37, 99, 235, 0.28), 0 0 0 2.5px rgba(56, 189, 248, 0.8), 0 0 22px 3px rgba(56, 189, 248, 0.65);
-    border-color: rgba(56, 189, 248, 0.95);
-  }
-}
-
-.animate-bar-glow {
-  animation: flicker-bar-glow 2.2s ease-in-out infinite;
 }
 
 /* Kunci scroll background saat dialog/modal terbuka */

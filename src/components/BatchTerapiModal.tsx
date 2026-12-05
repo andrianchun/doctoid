@@ -11,6 +11,7 @@ import { type TerapiItem, type KategoriTerapi } from '../db'
 import { lineToTerapi } from '../parser'
 import { getLocalDateString } from '../utils/dateFormat'
 import { useBodyScrollLock } from '../utils/useBodyScrollLock'
+import CustomSelect from './CustomSelect'
 
 const KATEGORI_OPTIONS: KategoriTerapi[] = [
   'Farmakologi',
@@ -294,8 +295,8 @@ export default function BatchTerapiModal({
         {/* Header Modal */}
         <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:px-5 shrink-0">
           <div>
-            <h3 className="text-sm font-bold text-ink">Batch Edit Planning & Terapi</h3>
-            <p className="text-[11px] text-ink-muted">
+            <h3 className="text-sm font-semibold text-ink">Batch Edit Planning & Terapi</h3>
+            <p className="text-xs text-ink-muted">
               Ubah daftar obat (PTX), pemeriksaan (PDX), & rencana monitoring sekaligus
             </p>
           </div>
@@ -314,7 +315,7 @@ export default function BatchTerapiModal({
           <button
             type="button"
             onClick={() => handleSwitchTab('text')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'text'
                 ? 'bg-primary text-white shadow-xs'
                 : 'text-ink-muted hover:text-ink hover:bg-slate-200/50'
@@ -325,7 +326,7 @@ export default function BatchTerapiModal({
           <button
             type="button"
             onClick={() => handleSwitchTab('rows')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'rows'
                 ? 'bg-primary text-white shadow-xs'
                 : 'text-ink-muted hover:text-ink hover:bg-slate-200/50'
@@ -340,7 +341,7 @@ export default function BatchTerapiModal({
           {activeTab === 'text' ? (
             <div className="space-y-2.5">
               {/* Tombol Cepat Sisipkan Kategori */}
-              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1 text-xs">
                 <span className="text-ink-muted font-semibold mr-1">Sisipkan:</span>
                 <button
                   type="button"
@@ -373,7 +374,7 @@ export default function BatchTerapiModal({
                 <button
                   type="button"
                   onClick={() => insertCategoryHeader('# Edukasi (PEX)')}
-                  className="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700 border border-violet-200/70 font-semibold hover:bg-violet-100 cursor-pointer transition-colors"
+                  className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary border border-primary/20 font-semibold hover:bg-primary/15 cursor-pointer transition-colors"
                 >
                   + PEX
                 </button>
@@ -387,17 +388,17 @@ export default function BatchTerapiModal({
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
                   placeholder="Ketik atau tempel daftar terapi..."
-                  className="w-full rounded-2xl border border-slate-200/90 bg-slate-50/40 p-3 font-mono text-xs text-ink leading-relaxed outline-none focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all resize-y min-h-[220px]"
+                  className="w-full rounded-2xl border border-slate-200/90 bg-slate-50/40 p-3 font-mono text-xs text-ink leading-relaxed outline-none focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors resize-y min-h-[220px]"
                 />
               </div>
 
               {/* Status Bar Parser */}
-              <div className="flex items-center justify-between text-[11px] text-ink-muted px-1">
-                <span className="flex items-center gap-1.5 font-semibold text-primary">
+              <div className="flex items-center justify-between text-xs text-ink-muted px-1">
+                <span className="flex items-center gap-1.5 font-semibold text-primary tabular-nums">
                   <Check size={13} /> {textParsedCount} item terdeteksi
                 </span>
                 <span className="text-slate-400">
-                  Tambahkan <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px]">[stop]</code> untuk terapi selesai
+                  Tambahkan <code className="bg-slate-100 px-1 py-0.5 rounded text-xs">[stop]</code> untuk terapi selesai
                 </span>
               </div>
             </div>
@@ -420,21 +421,18 @@ export default function BatchTerapiModal({
                       >
                         <div className="flex items-center gap-2">
                           {/* Selector Kategori */}
-                          <select
+                          <CustomSelect
                             value={row.kategori}
-                            onChange={(e) =>
+                            onChange={(val) =>
                               handleUpdateRow(idx, {
-                                kategori: e.target.value as KategoriTerapi,
+                                kategori: val as KategoriTerapi,
                               })
                             }
-                            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-bold text-ink outline-none focus:border-primary cursor-pointer shrink-0"
-                          >
-                            {KATEGORI_OPTIONS.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {cat}
-                              </option>
-                            ))}
-                          </select>
+                            options={KATEGORI_OPTIONS}
+                            ariaLabel="Kategori terapi"
+                            className="w-36 shrink-0"
+                            buttonClassName="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-ink"
+                          />
 
                           {/* Nama Item */}
                           <div className="min-w-0 flex-1">
@@ -455,7 +453,7 @@ export default function BatchTerapiModal({
                                 tgl_stop: isStop ? null : todayStr,
                               })
                             }
-                            className={`px-2 h-8 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer transition-colors ${
+                            className={`px-2 h-8 rounded-lg text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
                               isStop
                                 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                                 : 'text-slate-500 border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200'
@@ -487,7 +485,7 @@ export default function BatchTerapiModal({
                                 ? 'Keterangan klinis (mis. cari data saat mrs)...'
                                 : 'Dosis & rute (mis. 1x750mg iv, 1000cc/24jam)...'
                             }
-                            className="w-full h-7 rounded-lg border border-slate-100 px-2.5 text-[11px] text-ink-muted outline-none focus:border-primary focus:bg-white bg-slate-50/50"
+                            className="w-full h-7 rounded-lg border border-slate-100 px-2.5 text-xs text-ink-muted outline-none focus:border-primary focus:bg-white bg-slate-50/50"
                           />
                         </div>
                       </div>
@@ -537,7 +535,7 @@ export default function BatchTerapiModal({
             type="button"
             onClick={handleSave}
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 transition-colors cursor-pointer"
           >
             <Check size={14} /> Simpan Perubahan Batch
           </button>

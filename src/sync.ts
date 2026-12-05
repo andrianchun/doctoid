@@ -9,7 +9,7 @@ import {
 import { cachePatients, cacheAllPatients, cacheNotes, cacheHospitals, cacheWards } from './utils/dataCache'
 import { isNonTherapyText } from './parser'
 import { getLocalDateString } from './utils/dateFormat'
-import { normalizeMediaUrl } from './components/ClinicalMediaCard'
+import { getWaMediaGatewayBase, isValidImageDataUrl, normalizeMediaUrl } from './components/ClinicalMediaCard'
 
 /* Zero-knowledge sync & Cloud sync engine dengan proteksi Wipe-Out, Auto-Trigger, & Anti-Pingpong. */
 
@@ -342,59 +342,79 @@ export async function autoRepairMissingAttachmentMedia(): Promise<number> {
       }
     }
 
-    // Jika antrean lokal kosong/belum memiliki dataUrl WebP, ambil fallback dari wa-inbox.json CDN
-    if (mediaMap.size === 0) {
-      try {
-        const res = await fetch('https://docto-id.web.app/wa-inbox.json', { signal: AbortSignal.timeout(3000) })
-        if (res.ok) {
-          const remoteList = await res.json()
-          if (Array.isArray(remoteList)) {
-            for (const item of remoteList) {
-              if (Array.isArray(item.attachments)) {
-                for (const att of item.attachments) {
-                  if (att.dataUrl && att.dataUrl.startsWith('data:image/')) {
-                    if (att.name) mediaMap.set(att.name, att.dataUrl)
-                    if (att.url) {
-                      mediaMap.set(att.url, att.dataUrl)
-                      const bName = att.url.split('/').pop()?.split('?')[0]
-                      if (bName) mediaMap.set(bName, att.dataUrl)
+    // Jika antrean lokal kosong/belum memiliki dataUrl WebP, ambil fallback dari gateway WA (HTTP/localhost proxy)
+    if (mediaMap.size === 0 && typeof window !== 'undefined') {
+      const isHttps = window.location.protocol === 'https:'
+      const isLocalBrowser =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      const candidateUrls = isLocalBrowser
+        ? ['/api/inbox', `${getWaMediaGatewayBase()}/api/inbox`]
+        : !isHttps
+        ? [`${getWaMediaGatewayBase()}/api/inbox`]
+        : []
+      for (const endpoint of candidateUrls) {
+        try {
+          const res = await fetch(endpoint, { signal: AbortSignal.timeout(8000) })
+          if (res.ok) {
+            const remoteList = await res.json()
+            if (Array.isArray(remoteList)) {
+              for (const item of remoteList) {
+                if (Array.isArray(item.attachments)) {
+                  for (const att of item.attachments) {
+                    if (isValidImageDataUrl(att.dataUrl)) {
+                      if (att.name) mediaMap.set(att.name, att.dataUrl)
+                      if (att.url) {
+                        mediaMap.set(att.url, att.dataUrl)
+                        const bName = att.url.split('/').pop()?.split('?')[0]
+                        if (bName) mediaMap.set(bName, att.dataUrl)
+                      }
                     }
                   }
                 }
               }
+              break
             }
           }
-        }
-      } catch {}
+        } catch {}
+      }
     }
 
     let repairedCount = 0
 
+    const repairAttachmentsList = (list: any[]) => {
+      let changed = false
+      const next = list.map((att: any) => {
+        const bName = att.name || (att.url ? att.url.split('/').pop()?.split('?')[0] : '')
+        const normUrl = normalizeMediaUrl(att.url, att.name)
+        const updatedAtt = { ...att }
+
+        if (normUrl && normUrl !== att.url) {
+          updatedAtt.url = normUrl
+          changed = true
+        }
+
+        if (!isValidImageDataUrl(att.dataUrl)) {
+          const restored =
+            (att.name && mediaMap.get(att.name)) ||
+            (bName && mediaMap.get(bName)) ||
+            (normUrl && mediaMap.get(normUrl)) ||
+            (att.url && mediaMap.get(att.url))
+          if (restored) {
+            updatedAtt.dataUrl = restored
+            changed = true
+          }
+        }
+        return updatedAtt
+      })
+      return { changed, next }
+    }
+
     // 1. Periksa progressNotes
     for (const n of notes) {
       if (Array.isArray(n.attachments)) {
-        let noteChanged = false
-        const newAtts = n.attachments.map((att: any) => {
-          const bName = att.name || (att.url ? att.url.split('/').pop()?.split('?')[0] : '')
-          const normUrl = normalizeMediaUrl(att.url, att.name)
-          let updatedAtt = { ...att }
-
-          // Perbaiki URL ke CDN HTTPS
-          if (normUrl && normUrl !== att.url) {
-            updatedAtt.url = normUrl
-            noteChanged = true
-          }
-
-          // Pulihkan dataUrl jika hilang
-          if (!att.dataUrl && (mediaMap.has(att.name) || mediaMap.has(bName) || (att.url && mediaMap.has(att.url)))) {
-            const restored = mediaMap.get(att.name) || mediaMap.get(bName) || mediaMap.get(att.url)!
-            updatedAtt.dataUrl = restored
-            noteChanged = true
-          }
-          return updatedAtt
-        })
-        if (noteChanged && n.id != null) {
-          await db.progressNotes.update(n.id, { attachments: newAtts })
+        const { changed, next } = repairAttachmentsList(n.attachments)
+        if (changed && n.id != null) {
+          await db.progressNotes.update(n.id, { attachments: next })
           repairedCount++
         }
       }
@@ -403,28 +423,20 @@ export async function autoRepairMissingAttachmentMedia(): Promise<number> {
     // 2. Periksa penunjang
     for (const p of penunjangList) {
       if (Array.isArray(p.attachments)) {
-        let penChanged = false
-        const newAtts = p.attachments.map((att: any) => {
-          const bName = att.name || (att.url ? att.url.split('/').pop()?.split('?')[0] : '')
-          const normUrl = normalizeMediaUrl(att.url, att.name)
-          let updatedAtt = { ...att }
+        const { changed, next } = repairAttachmentsList(p.attachments)
+        if (changed && p.id != null) {
+          await db.penunjang.update(p.id, { attachments: next })
+          repairedCount++
+        }
+      }
+    }
 
-          // Perbaiki URL ke CDN HTTPS
-          if (normUrl && normUrl !== att.url) {
-            updatedAtt.url = normUrl
-            penChanged = true
-          }
-
-          // Pulihkan dataUrl jika hilang
-          if (!att.dataUrl && (mediaMap.has(att.name) || mediaMap.has(bName) || (att.url && mediaMap.has(att.url)))) {
-            const restored = mediaMap.get(att.name) || mediaMap.get(bName) || mediaMap.get(att.url)!
-            updatedAtt.dataUrl = restored
-            penChanged = true
-          }
-          return updatedAtt
-        })
-        if (penChanged && p.id != null) {
-          await db.penunjang.update(p.id, { attachments: newAtts })
+    // 3. Periksa inboxQueue (pulihkan URL docto-id.web.app/media/ yang sempat tertulis)
+    for (const q of inboxItems) {
+      if (Array.isArray(q.attachments)) {
+        const { changed, next } = repairAttachmentsList(q.attachments)
+        if (changed && q.id != null) {
+          await db.inboxQueue.update(q.id, { attachments: next })
           repairedCount++
         }
       }

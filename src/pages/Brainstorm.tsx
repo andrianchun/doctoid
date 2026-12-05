@@ -22,7 +22,7 @@ const ShareReceiver: ShareReceiverPlugin | null = Capacitor.isNativePlatform()
 import {
   Mic,
   Loader2, X, ChevronDown, Send,
-  Search, Paperclip, Bell, ScanEye, RotateCw, Play, Check
+  Search, Paperclip, MessageSquare, ScanEye, RotateCw, Play, Check
 } from 'lucide-react'
 import { db, type Jaminan, type TerapiItem, type DiagnosisItem, type RegexField, type Patient, type RawatEpisode, type PeranRawat, type InboxItem, type AttachmentTag } from '../db'
 import { DEPT_ALIH_RAWAT } from './PatientProfile'
@@ -31,7 +31,7 @@ import ResizableTextarea from '../components/ResizableTextarea'
 import AttachmentMenu from '../components/AttachmentMenu'
 import CustomSelect from '../components/CustomSelect'
 import { PemfisVisualizer } from '../components/PemfisVisualizer'
-import { ClinicalMediaCard, normalizeMediaUrl } from '../components/ClinicalMediaCard'
+import { ClinicalMediaCard, getMediaCandidateUrls, handleMediaImgError, normalizeMediaUrl } from '../components/ClinicalMediaCard'
 import { ImageViewerModal, type ViewerImage } from '../components/ImageViewerModal'
 import PredictiveInput from '../components/PredictiveInput'
 import { lineToTerapi, localParse, parsePlanningLines, classifyFragment, synthesizeRegexRule, isGenderToken, isNonTherapyText, extractDemografi, type LocalParseResult } from '../parser'
@@ -158,10 +158,10 @@ const emptyForm = (): FormState => ({
 })
 
 const inputCls =
-  'w-full rounded-2xl border border-slate-300 bg-slate-100/90 px-4 py-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal outline-none focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/20 transition-all shadow-2xs'
+  'w-full rounded-2xl border border-slate-300 bg-slate-100/90 px-4 py-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal outline-none focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/20 transition-colors'
 
 const textareaCls =
-  'w-full min-h-[140px] rounded-2xl border border-slate-300 bg-slate-100/90 p-4 text-xs font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal outline-none focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/20 transition-all shadow-2xs resize-none leading-relaxed'
+  'w-full min-h-[140px] rounded-2xl border border-slate-300 bg-slate-100/90 p-4 text-xs font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal outline-none focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/20 transition-colors resize-none leading-relaxed'
 
 const compressImage = async (file: File): Promise<string> => {
   return new Promise((resolve, reject) => {
@@ -1927,18 +1927,19 @@ export default function Brainstorm() {
 
       {/* Banner Utama — 1 Baris */}
       <div className="glass-blue-hero rounded-3xl px-5 py-4 text-white shadow-xl flex items-center justify-between">
-        <h1 className="h1 text-2xl font-black text-white">Catat Pasien</h1>
+        <h1 className="h1 text-2xl font-semibold text-white">Catat Pasien</h1>
         <div className="flex items-center gap-2">
-          {/* Tombol Lonceng Konsulan WhatsApp */}
+          {/* Tombol Pesan Konsulan WhatsApp */}
           <button
             type="button"
             onClick={() => setShowInboxModal(true)}
-            className="relative flex items-center justify-center size-9 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-95 text-white transition-all cursor-pointer border border-white/20 shadow-xs"
+            className="relative flex items-center justify-center size-9 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-95 text-white transition-colors cursor-pointer border border-white/20"
             title="Pesan Konsulan Masuk"
+            aria-label="Pesan Konsulan Masuk"
           >
-            <Bell size={18} />
+            <MessageSquare size={18} />
             {pendingInboxItems.length > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white shadow-md animate-pulse">
+              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-xs font-semibold tabular-nums text-white shadow-sm">
                 {pendingInboxItems.length}
               </span>
             )}
@@ -1948,7 +1949,7 @@ export default function Brainstorm() {
             <button
               type="button"
               onClick={() => setShowClearConfirmModal(true)}
-              className="flex items-center justify-center size-9 rounded-2xl bg-white/15 hover:bg-rose-500/80 active:scale-95 text-white transition-all cursor-pointer border border-white/20 shadow-xs animate-in fade-in zoom-in-95 duration-200"
+              className="flex items-center justify-center size-9 rounded-2xl bg-white/15 hover:bg-rose-500/80 active:scale-95 text-white transition-colors cursor-pointer border border-white/20 animate-in fade-in zoom-in-95 duration-200"
               title="Kosongkan formulir"
               aria-label="Kosongkan formulir"
             >
@@ -1988,8 +1989,8 @@ export default function Brainstorm() {
             {detectedPatient.status_rawat === 'aktif' ? (
               <>
                 <div className="flex items-center gap-2">
-                  <span className="inline-block size-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <p className="text-xs font-bold text-ink">Pasien sedang dirawat</p>
+                  <span className="inline-block size-2 rounded-full bg-emerald-500" />
+                  <p className="text-xs font-semibold text-ink">Pasien sedang dirawat</p>
                 </div>
                 <p className="text-sm font-bold text-ink mt-1">
                   {detectedPatient.title ? `${detectedPatient.title} ` : ''}
@@ -2010,14 +2011,14 @@ export default function Brainstorm() {
                   <button
                     type="button"
                     onClick={() => handleUpdateActivePatientSoap(detectedPatient)}
-                    className="rounded-xl bg-gradient-to-br from-primary to-primary-deep px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-primary/25 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                    className="rounded-xl bg-primary hover:bg-primary-deep px-3.5 py-1.5 text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer"
                   >
                     Update CPPT
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSelectExistingPatient(detectedPatient, true)}
-                    className="rounded-xl bg-surface px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface/80 active:scale-95 transition-all cursor-pointer"
+                    className="rounded-xl bg-surface px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface/80 active:scale-95 transition-colors cursor-pointer"
                   >
                     Readmisi
                   </button>
@@ -2027,7 +2028,7 @@ export default function Brainstorm() {
                       setDismissedPatientId(detectedPatient.id!)
                       setDetectedPatient(null)
                     }}
-                    className="rounded-xl bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface/80 active:scale-95 transition-all cursor-pointer"
+                    className="rounded-xl bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface/80 active:scale-95 transition-colors cursor-pointer"
                   >
                     Pasien Berbeda
                   </button>
@@ -2062,7 +2063,7 @@ export default function Brainstorm() {
                   <button
                     type="button"
                     onClick={() => handleSelectExistingPatient(detectedPatient)}
-                    className="rounded-xl bg-gradient-to-br from-primary to-primary-deep px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-primary/20 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                    className="rounded-xl bg-primary hover:bg-primary-deep px-3.5 py-1.5 text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer"
                   >
                     Readmisi
                   </button>
@@ -2072,7 +2073,7 @@ export default function Brainstorm() {
                       setDismissedPatientId(detectedPatient.id!)
                       setDetectedPatient(null)
                     }}
-                    className="rounded-xl bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface/80 active:scale-95 transition-all cursor-pointer"
+                    className="rounded-xl bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface/80 active:scale-95 transition-colors cursor-pointer"
                   >
                     Pasien Berbeda
                   </button>
@@ -2115,7 +2116,7 @@ export default function Brainstorm() {
       {/* KARTU 1: IDENTITAS & LOKASI PASIEN */}
       <div className="glass-card rounded-3xl p-5 shadow-sm space-y-4 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative z-10">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-          <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-slate-800">
             {selectedPatient ? 'Identitas Pasien (Readmisi)' : 'Identitas Pasien'}
           </h2>
           <div className="w-28 shrink-0">
@@ -2207,7 +2208,7 @@ export default function Brainstorm() {
                     dpjp_utama: role === 'Leader' ? 'Neuro' : form.dpjp_utama === 'Neuro' ? 'IPD' : form.dpjp_utama,
                   })
                 }}
-                className={`py-2.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
+                className={`py-2.5 rounded-2xl text-xs font-semibold border transition-colors cursor-pointer ${
                   form.peran_rawat === role
                     ? role === 'Leader'
                       ? 'bg-primary text-white border-primary shadow-xs'
@@ -2237,9 +2238,9 @@ export default function Brainstorm() {
         <div className="grid grid-cols-2 gap-2">
           <div>
             <div className="h-5 flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-700">Tgl Onset</label>
+              <label className="block text-xs font-semibold text-slate-700">Tgl Onset</label>
               {form.tgl_onset && (
-                <span className="text-[11px] font-semibold text-slate-500 italic">
+                <span className="text-xs font-semibold text-slate-500 italic tabular-nums">
                   OH-{hariKe(form.tgl_onset)}
                 </span>
               )}
@@ -2252,9 +2253,9 @@ export default function Brainstorm() {
           </div>
           <div>
             <div className="h-5 flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-700">Tgl MRS</label>
+              <label className="block text-xs font-semibold text-slate-700">Tgl MRS</label>
               {form.tgl_mrs && (
-                <span className="text-[11px] font-semibold text-slate-500 italic">
+                <span className="text-xs font-semibold text-slate-500 italic tabular-nums">
                   P-{hariKe(form.tgl_mrs)}
                 </span>
               )}
@@ -2298,7 +2299,7 @@ export default function Brainstorm() {
       {/* S (SUBJEKTIF) */}
       <div className="glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative z-0">
         <div className="pb-2 border-b border-slate-200">
-          <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-slate-800">
             S (Subjektif)
           </h2>
         </div>
@@ -2316,7 +2317,7 @@ export default function Brainstorm() {
       {/* O (OBJEKTIF) */}
       <div className="glass-card rounded-3xl p-5 shadow-sm space-y-5 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative z-0">
         <div className="pb-2 border-b border-slate-200">
-          <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+          <h2 className="text-xs font-semibold text-slate-800">
             O (Objektif)
           </h2>
         </div>
@@ -2370,7 +2371,7 @@ export default function Brainstorm() {
                   type="button"
                   onClick={handleRescanAttachments}
                   title="Pindai Ulang Lampiran & Ekstrak Lab"
-                  className="px-2 py-1 rounded-xl text-slate-600 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer text-[11px] font-semibold flex items-center gap-1 border border-slate-200 shadow-2xs"
+                  className="px-2 py-1 rounded-xl text-slate-600 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1 border border-slate-200"
                 >
                   <ScanEye size={13} className="text-primary" />
                   <span>Pindai Lampiran</span>
@@ -2414,17 +2415,17 @@ export default function Brainstorm() {
       {/* KARTU 3: A (ASSESSMENT) */}
       <div className={'glass-card rounded-3xl p-5 shadow-sm space-y-4 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30 ' + hl('A')}>
         <div className="pb-2 border-b border-slate-200">
-          <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">A (Assessment)</h2>
+          <h2 className="text-xs font-semibold text-slate-800">A (Assessment)</h2>
         </div>
 
         {/* Subjudul 1: Diagnosis Utama (1 item) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="block text-xs font-extrabold text-primary uppercase tracking-wider">
+            <label className="block text-xs font-semibold text-primary">
               Diagnosis Utama
             </label>
             {form.A[0]?.icd10 && (
-              <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md">
+              <span className="text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md tabular-nums">
                 ICD-10: {form.A[0].icd10}
               </span>
             )}
@@ -2452,13 +2453,13 @@ export default function Brainstorm() {
             }}
             placeholder="Diagnosis utama pasien (mis. Stroke Iskemik Akut, ICH)..."
             className="w-full"
-            inputClassName="w-full rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-bold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 shadow-2xs transition-all"
+            inputClassName="w-full rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-semibold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors"
           />
         </div>
 
         {/* Subjudul 2: Diagnosis Sekunder */}
         <div className="space-y-2 pt-2 border-t border-slate-100">
-          <label className="block text-xs font-extrabold text-slate-600 uppercase tracking-wider">
+          <label className="block text-xs font-semibold text-slate-600">
             Diagnosis Sekunder
           </label>
 
@@ -2482,11 +2483,11 @@ export default function Brainstorm() {
                     }}
                     placeholder={`Diagnosis sekunder ${actualIndex} (mis. Hipertensi, DM)...`}
                     className="w-full"
-                    inputClassName="w-full rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-semibold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 shadow-2xs transition-all"
+                    inputClassName="w-full rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-semibold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors"
                   />
                 </div>
                 {dx.icd10 && (
-                  <span className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-1 rounded-md shrink-0">
+                  <span className="text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-1 rounded-md shrink-0 tabular-nums">
                     {dx.icd10}
                   </span>
                 )}
@@ -2523,7 +2524,7 @@ export default function Brainstorm() {
       {/* KARTU 4: PLANNING DIAGNOSTIK */}
       <div className="glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30">
         <div className="pb-2 border-b border-slate-200">
-          <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Planning Diagnostik</h2>
+          <h2 className="text-xs font-semibold text-slate-800">Planning Diagnostik</h2>
         </div>
 
         <div className="space-y-2">
@@ -2539,11 +2540,11 @@ export default function Brainstorm() {
                     set({ P: newP })
                   }}
                   placeholder="Nama Prosedur / Lab"
-                  className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-bold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 shadow-2xs transition-all"
+                  className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-semibold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors"
                 />
 
                 {it.icd9 && (
-                  <span className="text-[10px] font-mono font-bold text-teal-700 bg-teal-50 border border-teal-200/80 px-2 py-1 rounded-md shrink-0">
+                  <span className="text-xs font-mono font-semibold text-primary bg-primary/10 border border-primary/20 px-2 py-1 rounded-md shrink-0 tabular-nums">
                     {it.icd9}
                   </span>
                 )}
@@ -2556,7 +2557,7 @@ export default function Brainstorm() {
                     set({ P: newP })
                   }}
                   placeholder="Keterangan"
-                  className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary shadow-2xs transition-all"
+                  className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors"
                 />
 
                 <button
@@ -2611,7 +2612,7 @@ export default function Brainstorm() {
       {/* KARTU 5: PLANNING TERAPI */}
       <div className={'glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30 ' + hl('P')}>
         <div className="pb-2 border-b border-slate-200">
-          <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Planning Terapi</h2>
+          <h2 className="text-xs font-semibold text-slate-800">Planning Terapi</h2>
         </div>
 
         <div className="space-y-2">
@@ -2635,7 +2636,7 @@ export default function Brainstorm() {
                       set({ P: newP })
                     }}
                     placeholder="Nama Obat / Terapi"
-                    className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-bold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 shadow-2xs transition-all"
+                    className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-semibold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors"
                   />
 
                   <input
@@ -2646,7 +2647,7 @@ export default function Brainstorm() {
                       set({ P: newP })
                     }}
                     placeholder="Dosis / Ket."
-                    className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary shadow-2xs transition-all"
+                    className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors"
                   />
 
                   <button
@@ -2669,7 +2670,7 @@ export default function Brainstorm() {
                 key={s.nama_item}
                 type="button"
                 onClick={() => tambahSaran(s)}
-                className="cursor-pointer rounded-full bg-primary-soft/20 px-2.5 py-1 caption font-bold text-primary hover:bg-primary-soft/30 transition-all"
+                className="cursor-pointer rounded-full bg-primary-soft/20 px-2.5 py-1 caption font-semibold text-primary hover:bg-primary-soft/30 transition-colors"
                 title={`Sering ditambahkan pada kasus serupa (${s.dosis_keterangan || 'lihat riwayat'})`}
               >
                 + {s.nama_item}
@@ -2736,7 +2737,7 @@ export default function Brainstorm() {
         <button
           onClick={handleAnalisisClick}
           disabled={busy === 'analisis'}
-          className={`flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-blue-100 px-4 py-3 text-xs font-bold text-blue-700 transition-all hover:bg-blue-200 active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || (!form.S.trim() && !form.O_pemfis.trim()) ? 'opacity-50' : ''}`}
+          className={`flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-blue-100 px-4 py-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-200 active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || (!form.S.trim() && !form.O_pemfis.trim()) ? 'opacity-50' : ''}`}
         >
           {busy === 'analisis' && <Loader2 size={16} className="animate-spin" />}
           <span>Analisis</span>
@@ -2744,7 +2745,7 @@ export default function Brainstorm() {
         <button
           onClick={simpan}
           disabled={busy === 'analisis'}
-          className={`flex-[2] flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-5 py-3 text-xs font-bold text-white shadow-md shadow-primary/30 transition-all hover:brightness-110 active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || !form.nama_depan.trim() ? 'opacity-50' : ''}`}
+          className={`flex-[2] flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-primary hover:bg-primary-deep px-5 py-3 text-xs font-semibold text-white transition-colors active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || !form.nama_depan.trim() ? 'opacity-50' : ''}`}
         >
           <span>Simpan Pasien</span>
         </button>
@@ -2754,7 +2755,7 @@ export default function Brainstorm() {
       {stagedAnalysis && (
         <div className="glass-card rounded-3xl p-5 shadow-md space-y-4 border-2 border-blue-300 bg-blue-50/30 animate-in fade-in slide-in-from-bottom-2">
           <div className="pb-2 border-b border-blue-200">
-            <h3 className="text-xs font-extrabold text-blue-900 uppercase tracking-wider">
+            <h3 className="text-xs font-semibold text-blue-900">
               Usulan Analisis Klinis (Periksa & Edit Sebelum ACC)
             </h3>
             <p className="caption text-blue-700 mt-0.5">
@@ -2771,12 +2772,12 @@ export default function Brainstorm() {
 
           {/* Staged Diagnoses */}
           <div className="space-y-2">
-            <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+            <label className="block text-xs font-semibold text-slate-700">
               Usulan Diagnosis
             </label>
             {stagedAnalysis.A.map((dx, idx) => (
               <div key={idx} className="flex gap-2 items-center">
-                <span className="text-xs font-bold text-slate-500 w-5 text-right shrink-0">{idx + 1}.</span>
+                <span className="text-xs font-semibold text-slate-500 w-5 text-right shrink-0 tabular-nums">{idx + 1}.</span>
                 <input
                   value={dx.nama_diagnosis}
                   onChange={(e) => {
@@ -2785,7 +2786,7 @@ export default function Brainstorm() {
                     setStagedAnalysis({ ...stagedAnalysis, A: newA })
                   }}
                   placeholder="Nama diagnosis..."
-                  className="flex-1 min-w-0 rounded-xl bg-white border border-slate-300 px-3.5 py-2 outline-none font-bold text-slate-900 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                  className="flex-1 min-w-0 rounded-xl bg-white border border-slate-300 px-3.5 py-2 outline-none font-semibold text-slate-900 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors"
                 />
                 <button
                   type="button"
@@ -2816,7 +2817,7 @@ export default function Brainstorm() {
 
           {/* Staged Terapi */}
           <div className="space-y-2 pt-2 border-t border-blue-200">
-            <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+            <label className="block text-xs font-semibold text-slate-700">
               Usulan Terapi & Prosedur
             </label>
             {stagedAnalysis.P.map((item, idx) => (
@@ -2835,7 +2836,7 @@ export default function Brainstorm() {
                     setStagedAnalysis({ ...stagedAnalysis, P: newP })
                   }}
                   placeholder="Nama Obat / Terapi"
-                  className="flex-1 min-w-0 rounded-xl bg-white border border-slate-300 px-3.5 py-2 outline-none font-bold text-slate-900 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all shadow-2xs"
+                  className="flex-1 min-w-0 rounded-xl bg-white border border-slate-300 px-3.5 py-2 outline-none font-semibold text-slate-900 text-xs focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors"
                 />
 
                 <input
@@ -2846,7 +2847,7 @@ export default function Brainstorm() {
                     setStagedAnalysis({ ...stagedAnalysis, P: newP })
                   }}
                   placeholder="Dosis / Ket."
-                  className="w-28 sm:w-36 rounded-xl bg-white border border-slate-300 px-3 py-2 outline-none text-xs text-slate-800 font-semibold focus:border-blue-500 shadow-2xs transition-all"
+                  className="w-28 sm:w-36 rounded-xl bg-white border border-slate-300 px-3 py-2 outline-none text-xs text-slate-800 font-semibold focus:border-blue-500 transition-colors"
                 />
 
                 <button
@@ -2907,7 +2908,7 @@ export default function Brainstorm() {
                 notify('Usulan analisis telah diterapkan ke formulir!')
                 window.scrollTo({ top: 350, behavior: 'smooth' })
               }}
-              className="flex-[2] py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs cursor-pointer shadow-md shadow-blue-500/20 transition-all active:scale-95"
+              className="flex-[2] py-3 px-4 rounded-2xl bg-primary hover:bg-primary-deep text-white font-semibold text-xs cursor-pointer transition-colors active:scale-95"
             >
               ACC & Terapkan ke Form
             </button>
@@ -2987,9 +2988,9 @@ export default function Brainstorm() {
                     onClick={parseAi}
                     disabled={busy === 'ai' || (!raw.trim() && attachments.length === 0)}
                     aria-label="Proses Catatan"
-                    className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all ${
+                    className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-colors ${
                       raw.trim() || attachments.length > 0
-                        ? 'bg-gradient-to-br from-primary to-primary-deep text-white shadow-md shadow-primary/30 active:scale-95 cursor-pointer'
+                        ? 'bg-primary hover:bg-primary-deep text-white active:scale-95 cursor-pointer'
                         : 'bg-slate-100 border border-slate-200 text-slate-300 cursor-not-allowed'
                     } ${busy === 'ai' ? 'opacity-70 cursor-wait' : ''}`}
                   >
@@ -3077,8 +3078,8 @@ export default function Brainstorm() {
                 filteredFaskesList.map(({ hospital: h, wards: hWards }) => (
                   <div key={h.id} className="space-y-1.5">
                     <div className="flex items-center justify-between px-3 py-1.5 bg-slate-100/80 rounded-xl">
-                      <span className="text-xs font-bold text-slate-700 tracking-wide">{h.nama}</span>
-                      <span className="text-[10px] font-semibold text-slate-400">{hWards.length} ruangan</span>
+                      <span className="text-xs font-semibold text-slate-700">{h.nama}</span>
+                      <span className="text-xs font-semibold text-slate-400 tabular-nums">{hWards.length} ruangan</span>
                     </div>
                     <div className="space-y-1">
                       {hWards.map((w) => {
@@ -3093,7 +3094,7 @@ export default function Brainstorm() {
                               setShowFaskesModal(false)
                               setFaskesSearchQ('')
                             }}
-                            className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl transition-all cursor-pointer text-left ${
+                            className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl transition-colors cursor-pointer text-left ${
                               isSelected
                                 ? 'bg-primary/10 border border-primary/30 text-primary-deep font-bold shadow-xs'
                                 : 'hover:bg-slate-50 active:bg-slate-100 text-slate-800 border border-transparent font-medium'
@@ -3258,12 +3259,12 @@ export default function Brainstorm() {
             {importingInboxId && (
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/90 backdrop-blur-xs p-6 animate-in fade-in duration-200">
                 <div className="w-full max-w-xs p-6 space-y-4 text-center animate-in zoom-in-95 duration-200">
-                  <div className="w-12 h-12 mx-auto rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-primary shadow-xs">
+                  <div className="w-12 h-12 mx-auto rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                     <Loader2 className="w-6 h-6 animate-spin text-primary" />
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-sm font-bold text-slate-900">Memproses Buku Log Pasien</h4>
+                    <h4 className="text-sm font-semibold text-slate-900">Memproses Buku Log Pasien</h4>
                     <p className="text-xs text-slate-500 leading-relaxed px-1">
                       {importStepText || 'Sedang memproses lampiran & data konsul...'}
                     </p>
@@ -3271,11 +3272,11 @@ export default function Brainstorm() {
 
                   <div className="space-y-1.5 pt-1">
                     <div className="flex justify-end items-center text-xs font-semibold">
-                      <span className="font-mono text-primary font-bold">{Math.floor(importProgress)}%</span>
+                      <span className="font-mono text-primary font-semibold tabular-nums">{Math.floor(importProgress)}%</span>
                     </div>
                     <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-primary transition-all duration-200 ease-out rounded-full shadow-xs"
+                        className="h-full bg-primary transition-[width] duration-200 ease-out rounded-full"
                         style={{ width: `${Math.max(importProgress, 5)}%` }}
                       />
                     </div>
@@ -3297,9 +3298,9 @@ export default function Brainstorm() {
             {/* Header Modal */}
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900">Inbox</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Inbox</h3>
                 {pendingInboxItems.length > 0 && (
-                  <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                  <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full tabular-nums">
                     {pendingInboxItems.length}
                   </span>
                 )}
@@ -3311,7 +3312,7 @@ export default function Brainstorm() {
                   onClick={() => handleManualSyncInbox(true, true)}
                   title="Segarkan antrean konsul"
                   aria-label="Segarkan antrean konsul"
-                  className={`rounded-full p-1.5 text-slate-400 transition-all ${
+                  className={`rounded-full p-1.5 text-slate-400 transition-colors ${
                     importingInboxId
                       ? 'opacity-40 pointer-events-none'
                       : 'cursor-pointer hover:text-slate-700 hover:bg-slate-100 active:scale-95'
@@ -3334,7 +3335,7 @@ export default function Brainstorm() {
                 <button
                   type="button"
                   onClick={() => setShowInboxModal(false)}
-                  className="rounded-full p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all cursor-pointer ml-1"
+                  className="rounded-full p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer ml-1"
                   title="Tutup Inbox"
                   aria-label="Tutup Inbox"
                 >
@@ -3404,7 +3405,7 @@ export default function Brainstorm() {
                           )}
                         </div>
                         {item.created_at && (
-                          <span className="text-[11px] text-slate-400 shrink-0">
+                          <span className="text-xs text-slate-400 shrink-0 tabular-nums">
                             {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         )}
@@ -3414,7 +3415,7 @@ export default function Brainstorm() {
                       {consult && (
                         <div className="space-y-1">
                           {advis && (
-                            <div className="text-[11px] font-semibold text-slate-500">
+                            <div className="text-xs font-semibold text-slate-500">
                               Pesan Konsul
                             </div>
                           )}
@@ -3427,16 +3428,17 @@ export default function Brainstorm() {
                       {/* Lampiran Gambar/Dokumen */}
                       {item.attachments && item.attachments.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                          <div className="flex items-center justify-between text-xs font-semibold text-slate-600 tabular-nums">
                             <span>Lampiran ({item.attachments.length})</span>
-                            <span className="text-[10px] text-slate-400 font-normal">Ketuk untuk memperbesar</span>
+                            <span className="text-xs text-slate-400 font-normal">Ketuk untuk memperbesar</span>
                           </div>
                           <div className="grid grid-cols-3 gap-2">
                             {item.attachments.map((att: any, idx: number) => {
                               const isVid = att.type?.startsWith('video/') || /\.(?:mp4|webm|mov|m4v|mkv|avi|3gp)(?:$|\?)/i.test(att.url || '') || att.is_video
                               const isAud = att.type?.startsWith('audio/') || /\.(?:ogg|opus|mp3|wav|m4a|aac|flac)(?:$|\?)/i.test(att.url || '')
                               const isPdf = att.type === 'application/pdf' || /\.pdf(?:$|\?)/i.test(att.url || '')
-                              const isImg = !isVid && !isAud && !isPdf && (att.type?.startsWith('image/') || att.dataUrl?.startsWith('data:image/') || Boolean(att.url))
+                              const isImg = !isVid && !isAud && !isPdf && (att.type?.startsWith('image/') || att.dataUrl?.startsWith('data:image/') || Boolean(att.url) || /\.(?:webp|jpg|jpeg|png)(?:$|\?)/i.test(att.name || ''))
+                              const imgCandidates = isImg ? getMediaCandidateUrls(att.dataUrl, att.url, att.name) : []
                               return (
                                 <div
                                   key={att.id || idx}
@@ -3458,37 +3460,42 @@ export default function Brainstorm() {
                                       })
                                     }
                                   }}
-                                  className={`relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video flex items-center justify-center text-[11px] text-slate-500 p-1 ${
+                                  className={`relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-video flex items-center justify-center text-xs text-slate-500 p-1 ${
                                     isImg || isVid ? 'cursor-pointer hover:border-primary group transition-colors' : ''
                                   }`}
                                 >
                                   {isVid ? (
                                     <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900 text-white p-2">
-                                      <div className="size-7 rounded-full bg-white/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                      <div className="size-7 rounded-full bg-white/20 flex items-center justify-center">
                                         <Play size={14} className="text-white fill-white ml-0.5" />
                                       </div>
-                                      <span className="text-[10px] font-semibold mt-1 truncate max-w-full text-slate-200">
+                                      <span className="text-xs font-semibold mt-1 truncate max-w-full text-slate-200">
                                         {att.name || 'Video Klinis'}
                                       </span>
                                     </div>
-                                  ) : isImg && (att.dataUrl || att.url) ? (
+                                  ) : isImg && imgCandidates.length > 0 ? (
                                     <>
                                       <img
-                                        src={att.dataUrl || normalizeMediaUrl(att.url, att.name) || att.url}
+                                        key={imgCandidates[0]}
+                                        src={imgCandidates[0]}
                                         alt={att.name || 'Lampiran'}
                                         onError={(e) => {
-                                          const norm = normalizeMediaUrl(att.url, att.name)
-                                          if (norm && e.currentTarget.src !== norm) {
-                                            e.currentTarget.src = norm
-                                          } else if (att.dataUrl && e.currentTarget.src !== att.dataUrl) {
-                                            e.currentTarget.src = att.dataUrl
-                                          }
+                                          handleMediaImgError(e.currentTarget, imgCandidates, () => {
+                                            const fb = e.currentTarget.parentElement?.querySelector('[data-media-fallback]')
+                                            if (fb) fb.classList.remove('hidden')
+                                            e.currentTarget.style.display = 'none'
+                                          })
                                         }}
-                                        loading="lazy"
-                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                        className="w-full h-full object-cover"
                                       />
+                                      <span
+                                        data-media-fallback
+                                        className="hidden text-xs font-medium text-slate-400 px-2 text-center"
+                                      >
+                                        Foto gagal dimuat
+                                      </span>
                                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                        <span className="text-[10px] font-bold text-white bg-slate-900/70 px-2 py-0.5 rounded-md">
+                                        <span className="text-xs font-semibold text-white bg-slate-900/70 px-2 py-0.5 rounded-md">
                                           Zoom
                                         </span>
                                       </div>
@@ -3508,10 +3515,10 @@ export default function Brainstorm() {
                       {/* Jawaban / Advis Dokter (ditempatkan tepat di bawah lampiran!) */}
                       {advis && (
                         <div className="space-y-1 pt-1">
-                          <div className="text-[11px] font-bold text-teal-800">
+                          <div className="text-xs font-semibold text-primary-deep">
                             Advis Dokter
                           </div>
-                          <div className="p-3 bg-teal-50/70 rounded-2xl border border-teal-200/80 text-xs text-teal-950 leading-relaxed whitespace-pre-wrap select-text max-h-52 overflow-y-auto font-sans">
+                          <div className="p-3 bg-primary/5 rounded-2xl border border-primary/20 text-xs text-slate-800 leading-relaxed whitespace-pre-wrap select-text max-h-52 overflow-y-auto font-sans">
                             {advis}
                           </div>
                         </div>
@@ -3535,7 +3542,7 @@ export default function Brainstorm() {
                           type="button"
                           disabled={Boolean(importingInboxId)}
                           onClick={() => handleImportInboxItem(item)}
-                          className={`px-4 py-1.5 bg-primary text-white text-xs font-bold rounded-xl active:scale-95 transition-all cursor-pointer shadow-xs ${
+                          className={`px-4 py-1.5 bg-primary text-white text-xs font-semibold rounded-xl active:scale-95 transition-colors cursor-pointer ${
                             importingInboxId ? 'opacity-40 pointer-events-none' : 'hover:bg-primary-deep'
                           }`}
                         >
@@ -3571,14 +3578,14 @@ export default function Brainstorm() {
               <button
                 type="button"
                 onClick={() => setShowClearConfirmModal(false)}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 active:scale-95 transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleClearConfirmed}
-                className="rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 px-4 py-2 text-xs font-bold text-white shadow-sm shadow-rose-950/20 transition-all cursor-pointer"
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 Kosongkan
               </button>
@@ -3588,13 +3595,13 @@ export default function Brainstorm() {
       )}
 
       {toast && (
-        <div className="fixed inset-x-0 bottom-28 z-[60] mx-auto w-fit max-w-[90%] rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-4 py-2.5 text-center shadow-lg shadow-primary/30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+        <aside aria-label="Notifikasi" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-primary-deep px-5 py-3 text-center shadow-xl animate-in fade-in zoom-in-95">
           {toast.split('\n').map((line, i) => (
-            <p key={i} className={i === 0 ? 'text-xs font-bold text-white' : 'mt-0.5 caption font-medium text-white/85'}>
+            <p key={i} className={i === 0 ? 'text-xs font-semibold text-white' : 'mt-0.5 caption font-medium text-white/85'}>
               {line}
             </p>
           ))}
-        </div>
+        </aside>
       )}
       <ImageViewerModal
         isOpen={viewerState.isOpen}

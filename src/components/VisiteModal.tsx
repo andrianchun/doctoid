@@ -8,7 +8,7 @@ import {
   Image as ImageIcon,
   Plus,
   Check,
-  Sparkles,
+  ChevronDown,
   ArrowRightLeft,
   ArrowDown,
   ArrowUp,
@@ -85,7 +85,7 @@ function GcsDigitBox({
 
   return (
     <div className="flex items-center gap-1 select-none">
-      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</span>
+      <span className="text-xs font-semibold text-slate-400">{label}</span>
       <button
         type="button"
         onClick={() => handleCycle(1)}
@@ -109,7 +109,7 @@ function GcsDigitBox({
             touchStartY.current = null
           }
         }}
-        className="size-7 rounded-lg border border-slate-200 bg-white font-bold text-xs text-slate-800 flex items-center justify-center hover:border-emerald-500 hover:text-emerald-700 active:scale-95 transition-all shadow-2xs cursor-pointer"
+        className="size-7 rounded-lg border border-slate-200 bg-white font-semibold tabular-nums text-xs text-slate-800 flex items-center justify-center hover:border-emerald-500 hover:text-emerald-700 active:scale-95 transition-colors cursor-pointer"
         title={`${label}: Klik / swipe untuk ubah (${min}-${max})`}
       >
         {value || min}
@@ -884,7 +884,7 @@ export default function VisiteModal({
                 )}
               </h2>
               {patient.no_rm && (
-                <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md shrink-0">
+                <span className="text-xs font-semibold tabular-nums text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md shrink-0">
                   RM {patient.no_rm}
                 </span>
               )}
@@ -929,7 +929,7 @@ export default function VisiteModal({
               {isOcrBusy ? (
                 <Loader2 size={13} className="animate-spin shrink-0 text-primary" />
               ) : pendingOcrResult ? (
-                <Sparkles size={13} className="shrink-0 text-primary" />
+                <Check size={13} className="shrink-0 text-primary" />
               ) : (
                 <AlertCircle size={13} className="shrink-0 text-amber-600" />
               )}
@@ -964,7 +964,7 @@ export default function VisiteModal({
         {/* Strip Foto Lampiran SIMRS / WA (Minimalis ala LogMeal) */}
         {attachments.length > 0 && (
           <div className="px-4 sm:px-5 py-2 bg-slate-50/70 border-b border-slate-100 flex items-center gap-2 overflow-x-auto shrink-0">
-            <span className="text-[11px] font-bold text-slate-500 shrink-0">
+            <span className="text-xs font-semibold text-slate-500 shrink-0 tabular-nums">
               Lampiran ({attachments.length}):
             </span>
             <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -973,7 +973,7 @@ export default function VisiteModal({
                 return (
                   <div
                     key={att.id}
-                    className="flex items-center gap-2 px-2 py-1 rounded-xl bg-white border border-slate-200 shadow-2xs shrink-0"
+                    className="flex items-center gap-2 px-2 py-1 rounded-xl bg-white border border-slate-200 shrink-0"
                   >
                     {/* Thumbnail Foto - Klik untuk zoom layar SIMRS */}
                     <div
@@ -984,7 +984,7 @@ export default function VisiteModal({
                       <img
                         src={att.dataUrl || att.url}
                         alt={att.name}
-                        className="size-full object-cover hover:scale-105 transition-transform"
+                        className="size-full object-cover"
                       />
                       {isAnalyzingThis && (
                         <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
@@ -995,10 +995,10 @@ export default function VisiteModal({
 
                     {/* Info Ringkas */}
                     <div className="flex flex-col min-w-0">
-                      <span className="text-[11px] font-bold text-slate-800 truncate max-w-[110px]">
+                      <span className="text-xs font-semibold text-slate-800 truncate max-w-[110px]">
                         {att.name}
                       </span>
-                      <span className="text-[10px] text-slate-500 font-medium">
+                      <span className="text-xs text-slate-500 font-medium">
                         {isAnalyzingThis
                           ? 'Menganalisis...'
                           : pendingOcrResult
@@ -1013,7 +1013,7 @@ export default function VisiteModal({
                         <button
                           type="button"
                           onClick={() => runOcrOnAttachment(att)}
-                          className="h-6 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                          className="h-6 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
                           title="Ulangi parsing AI dari foto ini"
                         >
                           <RotateCw size={11} />
@@ -1060,7 +1060,7 @@ export default function VisiteModal({
             {/* S (Subjektif) - List Keluhan dengan Status Switcher & Preset */}
             <div className="space-y-2">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-base font-black text-blue-600 tracking-wide">S</span>
+                <span className="text-base font-semibold text-blue-600">S</span>
                 {complaints.length > 0 && (
                   <button
                     type="button"
@@ -1086,9 +1086,9 @@ export default function VisiteModal({
                       data-complaint-row
                       onTouchStart={handleTouchStart}
                       onTouchEnd={(e) => handleTouchEnd(e, item.id)}
-                      className="relative flex items-center justify-between gap-2 py-1.5 px-0.5 text-xs transition-all overflow-visible"
+                      className="relative flex items-center justify-between gap-2 py-1.5 px-0.5 text-xs transition-colors overflow-visible"
                     >
-                      <span className="text-slate-400 font-black text-sm shrink-0 select-none leading-none pl-0.5">
+                      <span className="text-slate-400 font-semibold text-sm shrink-0 select-none leading-none pl-0.5">
                         •
                       </span>
                       <input
@@ -1106,16 +1106,16 @@ export default function VisiteModal({
 
                       {/* Mode A: Muncul saat baris di-SWIPE ke kiri */}
                       {isSwiped ? (
-                        <div className="flex items-center gap-1 shrink-0 bg-slate-50 p-0.5 rounded-lg border border-slate-200 animate-in fade-in slide-in-from-right-3 duration-150 shadow-2xs">
+                        <div className="flex items-center gap-1 shrink-0 bg-slate-50 p-0.5 rounded-lg border border-slate-200 animate-in fade-in slide-in-from-right-3 duration-150">
                           <button
                             type="button"
                             onClick={() => {
                               handleSetComplaintStatus(item.id, '-')
                               setSwipedComplaintId(null)
                             }}
-                            className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                               item.status === '-'
-                                ? 'bg-slate-300 text-slate-900 font-black'
+                                ? 'bg-slate-300 text-slate-900 font-semibold'
                                 : 'text-slate-500 hover:bg-slate-200'
                             }`}
                             title="Hilang (-)"
@@ -1128,9 +1128,9 @@ export default function VisiteModal({
                               handleSetComplaintStatus(item.id, '+')
                               setSwipedComplaintId(null)
                             }}
-                            className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                               item.status === '+'
-                                ? 'bg-amber-500 text-white font-black'
+                                ? 'bg-amber-500 text-white font-semibold'
                                 : 'text-slate-500 hover:bg-amber-50 hover:text-amber-600'
                             }`}
                             title="Masih menetap (+)"
@@ -1143,9 +1143,9 @@ export default function VisiteModal({
                               handleSetComplaintStatus(item.id, '↓')
                               setSwipedComplaintId(null)
                             }}
-                            className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                               item.status === '↓'
-                                ? 'bg-emerald-600 text-white font-black'
+                                ? 'bg-emerald-600 text-white font-semibold'
                                 : 'text-slate-500 hover:bg-emerald-50 hover:text-emerald-600'
                             }`}
                             title="Berkurang / membaik (↓)"
@@ -1158,9 +1158,9 @@ export default function VisiteModal({
                               handleSetComplaintStatus(item.id, '↑')
                               setSwipedComplaintId(null)
                             }}
-                            className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                               item.status === '↑'
-                                ? 'bg-rose-600 text-white font-black'
+                                ? 'bg-rose-600 text-white font-semibold'
                                 : 'text-slate-500 hover:bg-rose-50 hover:text-rose-600'
                             }`}
                             title="Memberat / meningkat (↑)"
@@ -1186,14 +1186,14 @@ export default function VisiteModal({
                           <button
                             type="button"
                             onClick={() => setActiveStatusMenuId(isMenuOpen ? null : item.id)}
-                            className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-all cursor-pointer shadow-2xs ${
+                            className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                               item.status === '+'
-                                ? 'bg-amber-500 text-white font-black'
+                                ? 'bg-amber-500 text-white'
                                 : item.status === '↓'
-                                ? 'bg-emerald-600 text-white font-black'
+                                ? 'bg-emerald-600 text-white'
                                 : item.status === '↑'
-                                ? 'bg-rose-600 text-white font-black'
-                                : 'bg-slate-200 text-slate-800 font-black'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-slate-200 text-slate-800'
                             }`}
                             title="Klik atau geser untuk ubah status keluhan"
                           >
@@ -1215,9 +1215,9 @@ export default function VisiteModal({
                                   handleSetComplaintStatus(item.id, '-')
                                   setActiveStatusMenuId(null)
                                 }}
-                                className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                                className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                                   item.status === '-'
-                                    ? 'bg-slate-200 text-slate-800 font-black'
+                                    ? 'bg-slate-200 text-slate-800'
                                     : 'text-slate-500 hover:bg-slate-100'
                                 }`}
                                 title="Hilang (-)"
@@ -1230,9 +1230,9 @@ export default function VisiteModal({
                                   handleSetComplaintStatus(item.id, '+')
                                   setActiveStatusMenuId(null)
                                 }}
-                                className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                                className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                                   item.status === '+'
-                                    ? 'bg-amber-500 text-white font-black'
+                                    ? 'bg-amber-500 text-white'
                                     : 'text-slate-500 hover:bg-amber-50 hover:text-amber-600'
                                 }`}
                                 title="Masih menetap (+)"
@@ -1245,9 +1245,9 @@ export default function VisiteModal({
                                   handleSetComplaintStatus(item.id, '↓')
                                   setActiveStatusMenuId(null)
                                 }}
-                                className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                                className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                                   item.status === '↓'
-                                    ? 'bg-emerald-600 text-white font-black'
+                                    ? 'bg-emerald-600 text-white'
                                     : 'text-slate-500 hover:bg-emerald-50 hover:text-emerald-600'
                                 }`}
                                 title="Berkurang / membaik (↓)"
@@ -1260,9 +1260,9 @@ export default function VisiteModal({
                                   handleSetComplaintStatus(item.id, '↑')
                                   setActiveStatusMenuId(null)
                                 }}
-                                className={`size-6 rounded-md font-bold text-xs flex items-center justify-center transition-colors cursor-pointer ${
+                                className={`size-6 rounded-md font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
                                   item.status === '↑'
-                                    ? 'bg-rose-600 text-white font-black'
+                                    ? 'bg-rose-600 text-white'
                                     : 'text-slate-500 hover:bg-rose-50 hover:text-rose-600'
                                 }`}
                                 title="Memberat / meningkat (↑)"
@@ -1325,11 +1325,11 @@ export default function VisiteModal({
             {/* O (Objektif) - Form Terstruktur 2 Kolom ala Keluhan */}
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between mb-0.5">
-                <span className="text-base font-black text-emerald-600 tracking-wide">O</span>
+                <span className="text-base font-semibold text-emerald-600">O</span>
                 <button
                   type="button"
                   onClick={() => setPemfisViewMode(pemfisViewMode === 'structured' ? 'raw' : 'structured')}
-                  className="text-[10px] text-slate-400 hover:text-slate-600 underline cursor-pointer"
+                  className="text-xs text-slate-400 hover:text-slate-600 underline cursor-pointer"
                 >
                   {pemfisViewMode === 'structured' ? 'Edit Teks Narasi' : 'Kembali ke 2 Kolom'}
                 </button>
@@ -1378,20 +1378,20 @@ export default function VisiteModal({
                       {/* SEKSI 1: TANDA VITAL & KU */}
                       {hasActiveTtv && (
                         <>
-                          <div className="bg-slate-50/80 px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                          <div className="bg-slate-50/80 px-3 py-1 text-xs font-semibold text-slate-500 select-none">
                             Tanda Vital & KU
                           </div>
 
                           {/* KU */}
                           {pemfis.activeKeys.includes('ku') && (
                             <div className="flex items-center justify-between py-2 px-3 gap-2">
-                              <span className="w-24 shrink-0 whitespace-nowrap text-xs font-bold text-slate-700">KU</span>
+                              <span className="w-24 shrink-0 whitespace-nowrap text-xs font-semibold text-slate-700">KU</span>
                               <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
                                 <div className="relative">
                                   <button
                                     type="button"
                                     onClick={() => setOpenKuMenu(!openKuMenu)}
-                                    className={`h-7 px-2.5 text-xs font-bold rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors shadow-2xs min-w-24 max-w-xs ${
+                                    className={`h-7 px-2.5 text-xs font-semibold rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-colors min-w-24 max-w-xs ${
                                       pemfis.ku?.toLowerCase() === 'buruk'
                                         ? 'bg-rose-50 text-rose-800 border-rose-300'
                                         : pemfis.ku?.toLowerCase() === 'lemah'
@@ -1400,7 +1400,7 @@ export default function VisiteModal({
                                     }`}
                                   >
                                     <span className="capitalize truncate whitespace-nowrap">{pemfis.ku || 'Cukup'}</span>
-                                    <span className="text-[9px] text-slate-400 shrink-0">▼</span>
+                                    <ChevronDown size={13} className="text-slate-400 shrink-0" />
                                   </button>
 
                                   {openKuMenu && (
@@ -1485,7 +1485,7 @@ export default function VisiteModal({
                             placeholder="80"
                             className="w-14 h-7 text-left px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
                           />
-                          <span className="text-[11px] text-slate-400 font-medium ml-0.5">mmHg</span>
+                          <span className="text-xs text-slate-400 font-medium ml-0.5">mmHg</span>
                         </div>
                         <button
                           type="button"
@@ -1517,7 +1517,7 @@ export default function VisiteModal({
                             placeholder="80"
                             className="w-14 h-7 text-left px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
                           />
-                          <span className="text-[11px] text-slate-400 font-medium">x/m</span>
+                          <span className="text-xs text-slate-400 font-medium">x/m</span>
                         </div>
                         <button
                           type="button"
@@ -1534,7 +1534,7 @@ export default function VisiteModal({
                   {/* RR */}
                   {pemfis.activeKeys.includes('rr') && (
                     <div className="flex items-center justify-between py-2 px-3 gap-2">
-                      <span className="w-24 shrink-0 whitespace-nowrap text-xs font-bold text-slate-700">RR</span>
+                      <span className="w-24 shrink-0 whitespace-nowrap text-xs font-semibold text-slate-700">RR</span>
                       <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1">
                           <input
@@ -1547,9 +1547,9 @@ export default function VisiteModal({
                               setPemfis((prev) => ({ ...prev, rr: val }))
                             }}
                             placeholder="20"
-                            className="w-14 h-7 text-left px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
+                            className="w-14 h-7 text-left px-2 text-xs font-semibold tabular-nums rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
                           />
-                          <span className="text-[11px] text-slate-400 font-medium">x/m</span>
+                          <span className="text-xs text-slate-400 font-medium">x/m</span>
                         </div>
                         <button
                           type="button"
@@ -1566,7 +1566,7 @@ export default function VisiteModal({
                   {/* Suhu */}
                   {pemfis.activeKeys.includes('suhu') && (
                     <div className="flex items-center justify-between py-2 px-3 gap-2">
-                      <span className="w-24 shrink-0 whitespace-nowrap text-xs font-bold text-slate-700">Suhu</span>
+                      <span className="w-24 shrink-0 whitespace-nowrap text-xs font-semibold text-slate-700">Suhu</span>
                       <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1">
                           <input
@@ -1579,9 +1579,9 @@ export default function VisiteModal({
                               setPemfis((prev) => ({ ...prev, suhu: val }))
                             }}
                             placeholder="36.5"
-                            className="w-14 h-7 text-left px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
+                            className="w-14 h-7 text-left px-2 text-xs font-semibold tabular-nums rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
                           />
-                          <span className="text-[11px] text-slate-400 font-medium">°C</span>
+                          <span className="text-xs text-slate-400 font-medium">°C</span>
                         </div>
                         <button
                           type="button"
@@ -1598,7 +1598,7 @@ export default function VisiteModal({
                   {/* SpO2 */}
                   {pemfis.activeKeys.includes('spo2') && (
                     <div className="flex items-center justify-between py-2 px-3 gap-2">
-                      <span className="w-24 shrink-0 whitespace-nowrap text-xs font-bold text-slate-700">SpO2</span>
+                      <span className="w-24 shrink-0 whitespace-nowrap text-xs font-semibold text-slate-700">SpO2</span>
                       <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1">
                           <input
@@ -1611,9 +1611,9 @@ export default function VisiteModal({
                               setPemfis((prev) => ({ ...prev, spo2: val }))
                             }}
                             placeholder="98"
-                            className="w-14 h-7 text-left px-2 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
+                            className="w-14 h-7 text-left px-2 text-xs font-semibold tabular-nums rounded-lg border border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary outline-none"
                           />
-                          <span className="text-[11px] text-slate-400 font-medium">%</span>
+                          <span className="text-xs text-slate-400 font-medium">%</span>
                         </div>
                         <button
                           type="button"
@@ -1632,24 +1632,24 @@ export default function VisiteModal({
                       {/* SEKSI 2: STATUS INTERNA */}
                       {hasActiveInterna && (
                         <>
-                          <div className="bg-slate-50/80 px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                          <div className="bg-slate-50/80 px-3 py-1 text-xs font-semibold text-slate-500 select-none">
                             Status Interna
                           </div>
 
                           {/* Kep/Leher (Kepala / Leher) */}
                           {pemfis.activeKeys.includes('kl') && (
                             <div className="flex items-center justify-between py-2 px-3 gap-2">
-                              <span className="w-24 shrink-0 whitespace-nowrap text-xs font-bold text-slate-700">Kep/Leher</span>
+                              <span className="w-24 shrink-0 whitespace-nowrap text-xs font-semibold text-slate-700">Kep/Leher</span>
                               <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
                                 <div className="relative flex-1 min-w-0">
                                   <button
                                     type="button"
                                     onClick={() => setOpenKlMenu(!openKlMenu)}
-                                    className={`w-full h-7 px-2.5 text-xs font-medium rounded-lg border flex items-center justify-between gap-1.5 cursor-pointer transition-colors shadow-2xs ${
+                                    className={`w-full h-7 px-2.5 text-xs font-medium rounded-lg border flex items-center justify-between gap-1.5 cursor-pointer transition-colors ${
                                       (pemfis.kl_anemis?.some(Boolean) ||
                                         pemfis.kl_ikterik?.some(Boolean) ||
                                         pemfis.kl_cyanosis?.some(Boolean))
-                                        ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
+                                        ? 'bg-amber-50 text-amber-900 border-amber-300 font-semibold'
                                         : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300 hover:bg-white'
                                     }`}
                                     title="Klik untuk mengatur Anemis, Ikterik, Cyanosis"
@@ -1663,7 +1663,7 @@ export default function VisiteModal({
                                           pemfis.kl_custom
                                         )}
                                     </span>
-                                    <span className="text-[9px] text-slate-400 shrink-0">▼</span>
+                                    <ChevronDown size={13} className="text-slate-400 shrink-0" />
                                   </button>
 
                                   {openKlMenu && (
@@ -1675,7 +1675,7 @@ export default function VisiteModal({
                                       <div className="absolute left-0 top-full mt-1 z-30 w-72 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-xs divide-y divide-slate-100 animate-in fade-in zoom-in-95 duration-100">
                                         {/* Header Popup */}
                                         <div className="px-3 py-1.5 bg-slate-50 flex items-center justify-between">
-                                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                                          <span className="text-xs font-semibold text-slate-500">
                                             Kep/Leher (A / I / C)
                                           </span>
                                           <button
@@ -1693,7 +1693,7 @@ export default function VisiteModal({
                                                 kl: formatted,
                                               }))
                                             }}
-                                            className="text-[10px] text-primary hover:underline font-bold cursor-pointer"
+                                            className="text-xs text-primary hover:underline font-semibold cursor-pointer"
                                           >
                                             Semua (-/-)
                                           </button>
@@ -1701,7 +1701,7 @@ export default function VisiteModal({
 
                                         {/* Baris Anemis */}
                                         <div className="flex items-center justify-between px-3 py-2">
-                                          <span className="text-xs font-bold text-slate-700">Anemis</span>
+                                          <span className="text-xs font-semibold text-slate-700">Anemis</span>
                                           <div className="flex items-center gap-1.5">
                                             <button
                                               type="button"
@@ -1711,16 +1711,16 @@ export default function VisiteModal({
                                                 const formatted = formatKlString(next, pemfis.kl_ikterik, pemfis.kl_cyanosis, pemfis.kl_custom)
                                                 setPemfis((prev) => ({ ...prev, kl_anemis: next, kl: formatted }))
                                               }}
-                                              className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center border transition-all cursor-pointer ${
+                                              className={`size-7 rounded-lg font-semibold text-xs flex items-center justify-center border transition-colors cursor-pointer ${
                                                 pemfis.kl_anemis?.[0]
-                                                  ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs'
+                                                  ? 'bg-rose-50 border-rose-300 text-rose-700'
                                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                                               }`}
                                               title="Mata Kanan: klik untuk ubah (- / +)"
                                             >
                                               {pemfis.kl_anemis?.[0] ? '+' : '-'}
                                             </button>
-                                            <span className="text-slate-400 font-bold">/</span>
+                                            <span className="text-slate-400 font-semibold">/</span>
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -1729,9 +1729,9 @@ export default function VisiteModal({
                                                 const formatted = formatKlString(next, pemfis.kl_ikterik, pemfis.kl_cyanosis, pemfis.kl_custom)
                                                 setPemfis((prev) => ({ ...prev, kl_anemis: next, kl: formatted }))
                                               }}
-                                              className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center border transition-all cursor-pointer ${
+                                              className={`size-7 rounded-lg font-semibold text-xs flex items-center justify-center border transition-colors cursor-pointer ${
                                                 pemfis.kl_anemis?.[1]
-                                                  ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs'
+                                                  ? 'bg-rose-50 border-rose-300 text-rose-700'
                                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                                               }`}
                                               title="Mata Kiri: klik untuk ubah (- / +)"
@@ -1743,7 +1743,7 @@ export default function VisiteModal({
 
                                         {/* Baris Ikterik */}
                                         <div className="flex items-center justify-between px-3 py-2">
-                                          <span className="text-xs font-bold text-slate-700">Ikterik</span>
+                                          <span className="text-xs font-semibold text-slate-700">Ikterik</span>
                                           <div className="flex items-center gap-1.5">
                                             <button
                                               type="button"
@@ -1753,16 +1753,16 @@ export default function VisiteModal({
                                                 const formatted = formatKlString(pemfis.kl_anemis, next, pemfis.kl_cyanosis, pemfis.kl_custom)
                                                 setPemfis((prev) => ({ ...prev, kl_ikterik: next, kl: formatted }))
                                               }}
-                                              className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center border transition-all cursor-pointer ${
+                                              className={`size-7 rounded-lg font-semibold text-xs flex items-center justify-center border transition-colors cursor-pointer ${
                                                 pemfis.kl_ikterik?.[0]
-                                                  ? 'bg-amber-50 border-amber-300 text-amber-700 shadow-2xs'
+                                                  ? 'bg-amber-50 border-amber-300 text-amber-700'
                                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                                               }`}
                                               title="Sklera Kanan: klik untuk ubah (- / +)"
                                             >
                                               {pemfis.kl_ikterik?.[0] ? '+' : '-'}
                                             </button>
-                                            <span className="text-slate-400 font-bold">/</span>
+                                            <span className="text-slate-400 font-semibold">/</span>
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -1771,9 +1771,9 @@ export default function VisiteModal({
                                                 const formatted = formatKlString(pemfis.kl_anemis, next, pemfis.kl_cyanosis, pemfis.kl_custom)
                                                 setPemfis((prev) => ({ ...prev, kl_ikterik: next, kl: formatted }))
                                               }}
-                                              className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center border transition-all cursor-pointer ${
+                                              className={`size-7 rounded-lg font-semibold text-xs flex items-center justify-center border transition-colors cursor-pointer ${
                                                 pemfis.kl_ikterik?.[1]
-                                                  ? 'bg-amber-50 border-amber-300 text-amber-700 shadow-2xs'
+                                                  ? 'bg-amber-50 border-amber-300 text-amber-700'
                                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                                               }`}
                                               title="Sklera Kiri: klik untuk ubah (- / +)"
@@ -1785,7 +1785,7 @@ export default function VisiteModal({
 
                                         {/* Baris Cyanosis */}
                                         <div className="flex items-center justify-between px-3 py-2">
-                                          <span className="text-xs font-bold text-slate-700">Cyanosis</span>
+                                          <span className="text-xs font-semibold text-slate-700">Cyanosis</span>
                                           <div className="flex items-center gap-1.5">
                                             <button
                                               type="button"
@@ -1795,16 +1795,16 @@ export default function VisiteModal({
                                                 const formatted = formatKlString(pemfis.kl_anemis, pemfis.kl_ikterik, next, pemfis.kl_custom)
                                                 setPemfis((prev) => ({ ...prev, kl_cyanosis: next, kl: formatted }))
                                               }}
-                                              className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center border transition-all cursor-pointer ${
+                                              className={`size-7 rounded-lg font-semibold text-xs flex items-center justify-center border transition-colors cursor-pointer ${
                                                 pemfis.kl_cyanosis?.[0]
-                                                  ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs'
+                                                  ? 'bg-rose-50 border-rose-300 text-rose-700'
                                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                                               }`}
                                               title="Perifer: klik untuk ubah (- / +)"
                                             >
                                               {pemfis.kl_cyanosis?.[0] ? '+' : '-'}
                                             </button>
-                                            <span className="text-slate-400 font-bold">/</span>
+                                            <span className="text-slate-400 font-semibold">/</span>
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -1813,9 +1813,9 @@ export default function VisiteModal({
                                                 const formatted = formatKlString(pemfis.kl_anemis, pemfis.kl_ikterik, next, pemfis.kl_custom)
                                                 setPemfis((prev) => ({ ...prev, kl_cyanosis: next, kl: formatted }))
                                               }}
-                                              className={`size-7 rounded-lg font-bold text-xs flex items-center justify-center border transition-all cursor-pointer ${
+                                              className={`size-7 rounded-lg font-semibold text-xs flex items-center justify-center border transition-colors cursor-pointer ${
                                                 pemfis.kl_cyanosis?.[1]
-                                                  ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs'
+                                                  ? 'bg-rose-50 border-rose-300 text-rose-700'
                                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                                               }`}
                                               title="Sentral: klik untuk ubah (- / +)"
@@ -1961,7 +1961,7 @@ export default function VisiteModal({
                       {/* SEKSI 3: STATUS NEUROLOGIS */}
                       {hasActiveNeuro && (
                         <>
-                          <div className="bg-slate-50/80 px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                          <div className="bg-slate-50/80 px-3 py-1 text-xs font-semibold text-slate-500 select-none">
                             Status Neurologis
                           </div>
 
@@ -1999,7 +1999,7 @@ export default function VisiteModal({
                                       (parseInt(pemfis.gcs_v, 10) || 0) +
                                       (parseInt(pemfis.gcs_m, 10) || 0)
                                     return (
-                                      <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md">
+                                      <span className="text-xs font-semibold tabular-nums text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md">
                                         {tot}
                                       </span>
                                     )
@@ -2223,7 +2223,7 @@ export default function VisiteModal({
                       {/* SEKSI 4: STATUS LOKALIS */}
                       {hasActiveLokalis && (
                         <>
-                          <div className="bg-slate-50/80 px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                          <div className="bg-slate-50/80 px-3 py-1 text-xs font-semibold text-slate-500 select-none">
                             Status Lokalis
                           </div>
 
@@ -2301,7 +2301,7 @@ export default function VisiteModal({
                           if (unactiveInCat.length === 0) return null
                           return (
                             <div key={cat} className="py-1">
-                              <div className="px-3 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                              <div className="px-3 py-0.5 text-xs font-semibold text-slate-500">
                                 {title}
                               </div>
                               {unactiveInCat.map((p) => (
@@ -2322,19 +2322,19 @@ export default function VisiteModal({
                         {AVAILABLE_PEMFIS_PARAMS.every((p) =>
                           pemfis.activeKeys.includes(p.key)
                         ) && (
-                          <div className="px-3 py-1.5 text-[11px] text-slate-400">
+                          <div className="px-3 py-1.5 text-xs text-slate-400">
                             Semua parameter standar aktif
                           </div>
                         )}
 
                         <div className="py-1">
-                          <div className="px-3 py-0.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          <div className="px-3 py-0.5 text-xs font-semibold text-slate-500">
                             Status Lokalis
                           </div>
                           <button
                             type="button"
                             onClick={handleAddCustomPemfisRow}
-                            className="w-full text-left px-3 py-1.5 text-primary hover:bg-primary/5 font-bold flex items-center justify-between cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-primary hover:bg-primary/5 font-semibold flex items-center justify-between cursor-pointer"
                           >
                             <span>+ Status Lokalis (Luka / Ruam / dsb.)</span>
                             <Plus size={12} className="text-primary" />
@@ -2349,13 +2349,13 @@ export default function VisiteModal({
               {/* Penunjang (2 Kolom ala Pemfis) */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-[11px] font-bold text-slate-700">Penunjang</span>
+                  <span className="text-xs font-semibold text-slate-700">Penunjang</span>
                   <button
                     type="button"
                     onClick={() =>
                       setPenunjangViewMode(penunjangViewMode === 'structured' ? 'raw' : 'structured')
                     }
-                    className="text-[10px] text-slate-400 hover:text-slate-600 underline cursor-pointer"
+                    className="text-xs text-slate-400 hover:text-slate-600 underline cursor-pointer"
                   >
                     {penunjangViewMode === 'structured' ? 'Edit Teks Bebas' : 'Kembali ke 2 Kolom'}
                   </button>
@@ -2480,8 +2480,8 @@ export default function VisiteModal({
             {/* A (Asesmen) */}
             <div className="pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-base font-black text-purple-600 tracking-wide">A</span>
-                <span className="text-[10px] text-slate-400 font-normal">1 diagnosis per baris</span>
+                <span className="text-base font-semibold text-slate-700">A</span>
+                <span className="text-xs text-slate-400 font-normal">1 diagnosis per baris</span>
               </div>
               <textarea
                 rows={2}
@@ -2495,17 +2495,17 @@ export default function VisiteModal({
             {/* P (Planning: PDx & PTx) */}
             <div className="pt-2 border-t border-slate-100 space-y-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-base font-black text-amber-600 tracking-wide">P</span>
+                <span className="text-base font-semibold text-amber-600">P</span>
               </div>
 
               {/* PDx (Rencana Penunjang) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-slate-700">
+                  <label className="text-xs font-semibold text-slate-700">
                     PDx
                   </label>
                   {pdxList.length > 0 && (
-                    <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                    <span className="text-xs font-semibold tabular-nums text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
                       {pdxList.filter((p) => p.status === 'stop').length}/{pdxList.length} selesai
                     </span>
                   )}
@@ -2576,9 +2576,9 @@ export default function VisiteModal({
               {/* PTx (Rencana Terapi Obat) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-slate-700">PTx</label>
+                  <label className="text-xs font-semibold text-slate-700">PTx</label>
                   {ptxList.length > 0 && (
-                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">
+                    <span className="text-xs font-semibold tabular-nums text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">
                       {ptxList.filter((p) => p.status === 'aktif').length} aktif
                     </span>
                   )}
@@ -2757,7 +2757,7 @@ export default function VisiteModal({
 
               {/* Catatan Tambahan */}
               <div>
-                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Catatan Tambahan / Edukasi Pasien</label>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">Catatan Tambahan / Edukasi Pasien</label>
                 <textarea
                   rows={2}
                   value={catatan}
@@ -2807,7 +2807,7 @@ export default function VisiteModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="h-9 px-5 rounded-xl bg-primary hover:bg-primary-deep text-xs font-bold text-white shadow-xs hover:shadow transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                className="h-9 px-5 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
               >
                 {isSubmitting && <Loader2 size={13} className="animate-spin text-white" />}
                 <span>{isSubmitting ? 'Menyimpan…' : 'Simpan'}</span>

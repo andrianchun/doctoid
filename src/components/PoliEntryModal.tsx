@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  X, Camera, Loader2, Plus, Sparkles, Check,
+  X, Camera, Loader2, Plus, Check,
   Users, FileSpreadsheet, AlertCircle
 } from 'lucide-react'
 import { db, type Hospital, type PoliLog, type PoliLogItem } from '../db'
@@ -282,9 +282,9 @@ export default function PoliEntryModal({
                 <button
                   type="button"
                   onClick={() => setTipePoli('reguler')}
-                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                     tipePoli === 'reguler'
-                      ? 'border-primary bg-primary text-white shadow-sm shadow-primary/20'
+                      ? 'border-primary bg-primary text-white'
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -293,9 +293,9 @@ export default function PoliEntryModal({
                 <button
                   type="button"
                   onClick={() => setTipePoli('eksekutif')}
-                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                     tipePoli === 'eksekutif'
-                      ? 'border-primary bg-primary text-white shadow-sm shadow-primary/20'
+                      ? 'border-primary bg-primary text-white'
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -311,7 +311,7 @@ export default function PoliEntryModal({
               <button
                 type="button"
                 onClick={() => setTabMode('foto')}
-                className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                   tabMode === 'foto'
                     ? 'border-primary text-primary'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -323,7 +323,7 @@ export default function PoliEntryModal({
               <button
                 type="button"
                 onClick={() => setTabMode('tally')}
-                className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                   tabMode === 'tally'
                     ? 'border-primary text-primary'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -352,13 +352,13 @@ export default function PoliEntryModal({
                   onClick={() => fileInputRef.current?.click()}
                   className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-300 rounded-2xl bg-slate-50/50 hover:bg-slate-50 cursor-pointer transition-colors group"
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-500 group-hover:text-primary group-hover:border-primary/40 shadow-sm transition-all mb-2">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-500 group-hover:text-primary group-hover:border-primary/40 shadow-sm transition-colors mb-2">
                     <Camera size={24} />
                   </div>
                   <span className="text-xs font-semibold text-slate-700">
                     Ambil Foto Layar Monitor e-RM / Buku Register
                   </span>
-                  <span className="text-[11px] text-slate-400 mt-0.5 text-center">
+                  <span className="text-xs text-slate-400 mt-0.5 text-center">
                     Sistem otomatis membaca nama, nomor RM, dan jaminan pasien
                   </span>
                 </div>
@@ -374,7 +374,7 @@ export default function PoliEntryModal({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="px-2.5 py-1.5 rounded-xl bg-black/60 text-white text-[11px] font-medium backdrop-blur-md hover:bg-black/80 transition-colors flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl bg-black/60 text-white text-xs font-medium backdrop-blur-md hover:bg-black/80 transition-colors flex items-center gap-1"
                       >
                         <Camera size={13} />
                         Ganti Foto
@@ -387,18 +387,15 @@ export default function PoliEntryModal({
                     type="button"
                     onClick={handleExtractWithAi}
                     disabled={isExtracting}
-                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-primary to-primary-deep text-white text-xs font-bold shadow-md shadow-primary/20 flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 transition-all"
+                    className="w-full py-2.5 px-4 rounded-xl bg-primary hover:bg-primary-deep text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     {isExtracting ? (
                       <>
                         <Loader2 size={16} className="animate-spin" />
-                        <span>Menganalisis & membaca foto register...</span>
+                        <span>Menganalisis foto register...</span>
                       </>
                     ) : (
-                      <>
-                        <Sparkles size={16} />
-                        <span>{patients.length > 0 ? 'Ekstrak Ulang dari Foto' : 'Ekstrak Pasien dari Foto'}</span>
-                      </>
+                      <span>{patients.length > 0 ? 'Ekstrak Ulang dari Foto' : 'Ekstrak Pasien dari Foto'}</span>
                     )}
                   </button>
 
@@ -461,7 +458,7 @@ export default function PoliEntryModal({
                               value={p.keterangan || ''}
                               onChange={(e) => handleUpdatePatient(idx, 'keterangan', e.target.value)}
                               placeholder="Diagnosis / Keterangan (opsional)"
-                              className="flex-1 text-[11px] text-slate-500 bg-transparent focus:outline-none"
+                              className="flex-1 text-xs text-slate-500 bg-transparent focus:outline-none"
                             />
                             <div className="flex gap-1 shrink-0">
                               {(['BPJS', 'Umum', 'Asuransi'] as const).map(j => (
@@ -469,13 +466,13 @@ export default function PoliEntryModal({
                                   key={j}
                                   type="button"
                                   onClick={() => handleUpdatePatient(idx, 'jaminan', j)}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                                  className={`px-2 py-0.5 rounded text-xs font-semibold transition-colors ${
                                     p.jaminan === j || (!p.jaminan && j === 'BPJS')
                                       ? j === 'BPJS'
-                                        ? 'bg-emerald-100 text-emerald-800 font-bold'
+                                        ? 'bg-emerald-100 text-emerald-800'
                                         : j === 'Umum'
-                                        ? 'bg-blue-100 text-blue-800 font-bold'
-                                        : 'bg-purple-100 text-purple-800 font-bold'
+                                        ? 'bg-blue-100 text-blue-800'
+                                        : 'bg-slate-200 text-slate-800'
                                       : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                                   }`}
                                 >
@@ -509,16 +506,16 @@ export default function PoliEntryModal({
               </p>
 
               {/* Tally Card: BPJS */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50/60 border border-emerald-100">
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
                 <div>
-                  <div className="text-xs font-bold text-emerald-900">Pasien BPJS / JKN</div>
-                  <div className="text-[11px] text-emerald-700">Peserta KIS / PBI / Non-PBI</div>
+                  <div className="text-xs font-semibold text-emerald-900">Pasien BPJS / JKN</div>
+                  <div className="text-xs text-emerald-700">Peserta KIS / PBI / Non-PBI</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setCountBpjs(Math.max(0, countBpjs - 1))}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-emerald-200 text-emerald-800 font-bold text-sm shadow-xs active:scale-95"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-emerald-200 text-emerald-800 font-semibold text-sm active:scale-95"
                   >
                     -
                   </button>
@@ -527,19 +524,19 @@ export default function PoliEntryModal({
                     min="0"
                     value={countBpjs}
                     onChange={(e) => setCountBpjs(Math.max(0, parseInt(e.target.value) || 0))}
-                    className="w-14 text-center font-bold text-base bg-white border border-emerald-200 rounded-xl py-1 text-emerald-900 focus:outline-none"
+                    className="w-14 text-center font-semibold text-base bg-white border border-emerald-200 rounded-xl py-1 text-emerald-900 focus:outline-none tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={() => setCountBpjs(countBpjs + 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-emerald-200 text-emerald-800 font-bold text-sm shadow-xs active:scale-95"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-emerald-200 text-emerald-800 font-semibold text-sm active:scale-95"
                   >
                     +
                   </button>
                   <button
                     type="button"
                     onClick={() => setCountBpjs(countBpjs + 5)}
-                    className="px-2 py-1 rounded-xl bg-emerald-600 text-white font-bold text-[11px] shadow-xs active:scale-95"
+                    className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-semibold text-xs active:scale-95"
                   >
                     +5
                   </button>
@@ -547,16 +544,16 @@ export default function PoliEntryModal({
               </div>
 
               {/* Tally Card: Pasien Umum */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50/60 border border-blue-100">
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-blue-50 border border-blue-100">
                 <div>
-                  <div className="text-xs font-bold text-blue-900">Pasien Umum / Tunai</div>
-                  <div className="text-[11px] text-blue-700">Pasien bayar pribadi</div>
+                  <div className="text-xs font-semibold text-blue-900">Pasien Umum / Tunai</div>
+                  <div className="text-xs text-blue-700">Pasien bayar pribadi</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setCountUmum(Math.max(0, countUmum - 1))}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-blue-200 text-blue-800 font-bold text-sm shadow-xs active:scale-95"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-blue-200 text-blue-800 font-semibold text-sm active:scale-95"
                   >
                     -
                   </button>
@@ -565,19 +562,19 @@ export default function PoliEntryModal({
                     min="0"
                     value={countUmum}
                     onChange={(e) => setCountUmum(Math.max(0, parseInt(e.target.value) || 0))}
-                    className="w-14 text-center font-bold text-base bg-white border border-blue-200 rounded-xl py-1 text-blue-900 focus:outline-none"
+                    className="w-14 text-center font-semibold text-base bg-white border border-blue-200 rounded-xl py-1 text-blue-900 focus:outline-none tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={() => setCountUmum(countUmum + 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-blue-200 text-blue-800 font-bold text-sm shadow-xs active:scale-95"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-blue-200 text-blue-800 font-semibold text-sm active:scale-95"
                   >
                     +
                   </button>
                   <button
                     type="button"
                     onClick={() => setCountUmum(countUmum + 5)}
-                    className="px-2 py-1 rounded-xl bg-blue-600 text-white font-bold text-[11px] shadow-xs active:scale-95"
+                    className="px-2.5 py-1 rounded-xl bg-blue-600 text-white font-semibold text-xs active:scale-95"
                   >
                     +5
                   </button>
@@ -585,16 +582,16 @@ export default function PoliEntryModal({
               </div>
 
               {/* Tally Card: Asuransi Swasta */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-purple-50/60 border border-purple-100">
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
                 <div>
-                  <div className="text-xs font-bold text-purple-900">Asuransi Swasta</div>
-                  <div className="text-[11px] text-purple-700">AdMedika / Prudential, dll</div>
+                  <div className="text-xs font-semibold text-slate-900">Asuransi Swasta</div>
+                  <div className="text-xs text-slate-600">AdMedika / Prudential, dll</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setCountAsuransi(Math.max(0, countAsuransi - 1))}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-purple-200 text-purple-800 font-bold text-sm shadow-xs active:scale-95"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 font-semibold text-sm active:scale-95"
                   >
                     -
                   </button>
@@ -603,12 +600,12 @@ export default function PoliEntryModal({
                     min="0"
                     value={countAsuransi}
                     onChange={(e) => setCountAsuransi(Math.max(0, parseInt(e.target.value) || 0))}
-                    className="w-14 text-center font-bold text-base bg-white border border-purple-200 rounded-xl py-1 text-purple-900 focus:outline-none"
+                    className="w-14 text-center font-semibold text-base bg-white border border-slate-200 rounded-xl py-1 text-slate-900 focus:outline-none tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={() => setCountAsuransi(countAsuransi + 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-purple-200 text-purple-800 font-bold text-sm shadow-xs active:scale-95"
+                    className="flex h-8 w-8 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 font-semibold text-sm active:scale-95"
                   >
                     +
                   </button>
@@ -626,25 +623,25 @@ export default function PoliEntryModal({
               rows={2}
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Catatan tambahan, misal: 'Poli ramai 3 kasus emergency dikirim ke IGD', 'Pasien rujukan dari spesialis lain', dll."
+              placeholder="Catatan tambahan..."
               className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 placeholder-slate-400 focus:border-primary focus:outline-none resize-none"
             />
           </div>
 
           {/* Ringkasan Total Pasien */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border border-primary/20 flex items-center justify-between">
+          <div className="p-4 rounded-2xl bg-primary/5 border border-primary/20 flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <span className="text-xs font-medium text-slate-600">
                 Total Pasien Poli Terhitung
               </span>
-              <div className="text-xl font-black text-primary">
+              <div className="text-xl font-semibold text-primary tabular-nums">
                 {totalCount} Pasien
               </div>
             </div>
             {selectedHospital && (
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 block">Estimasi Tarif/Px</span>
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs text-slate-500 block">Estimasi Tarif/Px</span>
+                <span className="text-xs font-semibold text-slate-700 tabular-nums">
                   {tipePoli === 'eksekutif'
                     ? (selectedHospital.tarif_poli_eksekutif ? `Rp ${selectedHospital.tarif_poli_eksekutif.toLocaleString('id-ID')}` : 'Belum diatur')
                     : (selectedHospital.tarif_poli_reguler ? `Rp ${selectedHospital.tarif_poli_reguler.toLocaleString('id-ID')}` : 'Belum diatur')
@@ -656,12 +653,12 @@ export default function PoliEntryModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2.5">
+        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             Batal
           </button>
@@ -669,7 +666,7 @@ export default function PoliEntryModal({
             type="button"
             onClick={handleSave}
             disabled={isSaving || totalCount === 0}
-            className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-bold shadow-md shadow-primary/20 hover:bg-primary-deep disabled:opacity-50 transition-all flex items-center gap-1.5"
+            className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             {isSaving ? (
               <>

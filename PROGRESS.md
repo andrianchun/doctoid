@@ -1,7 +1,11 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `0.1.96`
+**Versi Saat Ini:** `0.1.97`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v0.1.97 (2026-12-05)
+- [x] **Perbaikan Pemuatan Foto Lampiran Inbox & Media Klinis:** Perbaikan `normalizeMediaUrl` agar tidak me-rewrite URL media ke path SPA `docto-id.web.app/media/` yang mengembalikan HTML, penambahan `getMediaCandidateUrls` + `handleMediaImgError` ([ClinicalMediaCard.tsx](file:///e:/CODING/docto.id/src/components/ClinicalMediaCard.tsx), [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), [ImageViewerModal.tsx](file:///e:/CODING/docto.id/src/components/ImageViewerModal.tsx), [PatientProfile.tsx](file:///e:/CODING/docto.id/src/pages/PatientProfile.tsx)), peningkatan timeout & sanitasi sync semua lampiran di [waInboxSync.ts](file:///e:/CODING/docto.id/src/utils/waInboxSync.ts), pemulihan URL ter-poison di `progressNotes`/`penunjang`/`inboxQueue` ([sync.ts](file:///e:/CODING/docto.id/src/sync.ts)), serta proxy dev `/media` & `/api` di [vite.config.ts](file:///e:/CODING/docto.id/vite.config.ts).
+- [x] **Redesign Halaman Login (`Lock.tsx`) & Peningkatan Kualitas UI/UX:** Desain ulang [Lock.tsx](file:///e:/CODING/docto.id/src/components/Lock.tsx) dengan tata letak split, modal Syarat & Ketentuan yang lebih rapi, dan pembersihan UI lintas modal/komponen sesuai `design.md` serta penambahan trigger `deslop`/`design` pada [AGENTS.md](file:///e:/CODING/docto.id/AGENTS.md).
 
 ## Rilis v0.1.96 (2026-12-04)
 - [x] **Perbaikan Antrean Doctobot & Backfill Otomatis (Baileys `7.0.0-rc14`):** Upgrade gateway WhatsApp di VM & [scripts/wa-bot/package.json](file:///e:/CODING/docto.id/scripts/wa-bot/package.json) ke `@whiskeysockets/baileys@7.0.0-rc14` (menghilangkan bug *event-buffer deadlock* `6.7.24` yang menahan `messages.upsert` di memori), plus deduplikasi ID persisten (`wa-processed-ids.json`), cache pesan, serta penarikan otomatis riwayat grup terlewat via `fetchMessageHistory` (termasuk pemicu `.` / `sync` di grup tanpa membuat item Inbox palsu) pada [server.js](file:///e:/CODING/docto.id/scripts/wa-bot/server.js).

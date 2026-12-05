@@ -228,7 +228,7 @@ export default function DateInput({
             className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer text-left"
           >
             <span>Hari Ini</span>
-            <span className="text-[10px] font-semibold text-emerald-600/80">
+            <span className="text-xs font-semibold text-emerald-600/80 tabular-nums">
               {toDisplayDate(getLocalDateString())}
             </span>
           </button>
@@ -239,7 +239,7 @@ export default function DateInput({
             className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer text-left"
           >
             <span>Kemarin</span>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-xs text-slate-400 tabular-nums">
               {(() => {
                 const d = new Date()
                 d.setDate(d.getDate() - 1)

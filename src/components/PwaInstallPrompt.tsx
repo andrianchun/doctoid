@@ -91,7 +91,7 @@ export default function PwaInstallPrompt({
             alt={`${appName} Logo`}
           />
         </div>
-        <h3 className="text-xl font-black mb-2 text-slate-900">Install {appName} App</h3>
+        <h3 className="text-xl font-semibold mb-2 text-slate-900">Install {appName} App</h3>
         <p className="text-sm text-slate-500 mb-6 leading-relaxed">{description}</p>
         <div className="flex flex-col w-full gap-2.5">
           <button

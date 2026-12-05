@@ -147,8 +147,8 @@ export default function App() {
   return (
     <>
       {authLoading ? (
-        <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 p-6 animate-in fade-in duration-300">
-          <img src="/logo.png" alt="Doctoid" className="h-36 sm:h-44 w-auto object-contain animate-pulse drop-shadow-md" />
+        <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 p-6">
+          <img src="/logo.png" alt="Doctoid" className="h-36 sm:h-44 w-auto object-contain" />
           <Loader2 size={22} className="animate-spin text-primary/70 mt-1" />
         </div>
       ) : !user || !isUnlocked ? (

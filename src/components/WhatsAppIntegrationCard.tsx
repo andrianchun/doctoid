@@ -440,7 +440,7 @@ export const WhatsAppIntegrationCard: React.FC<WhatsAppIntegrationCardProps> = (
             <button
               type="button"
               onClick={() => setPairMode('code')}
-              className={`flex-1 min-h-[44px] rounded-xl px-3 text-base font-bold transition-all cursor-pointer ${
+              className={`flex-1 min-h-[44px] rounded-xl px-3 text-base font-semibold transition-colors cursor-pointer ${
                 pairMode === 'code' ? 'bg-card text-ink shadow-xs' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -449,7 +449,7 @@ export const WhatsAppIntegrationCard: React.FC<WhatsAppIntegrationCardProps> = (
             <button
               type="button"
               onClick={() => setPairMode('qr')}
-              className={`flex-1 min-h-[44px] rounded-xl px-3 text-base font-bold transition-all cursor-pointer ${
+              className={`flex-1 min-h-[44px] rounded-xl px-3 text-base font-semibold transition-colors cursor-pointer ${
                 pairMode === 'qr' ? 'bg-card text-ink shadow-xs' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -484,7 +484,7 @@ export const WhatsAppIntegrationCard: React.FC<WhatsAppIntegrationCardProps> = (
                     Masukkan kode ini di WhatsApp HP Anda
                   </p>
                   <div className="flex items-center justify-center gap-2 flex-wrap">
-                    <span className="text-2xl font-black font-mono tracking-widest text-emerald-700 bg-white py-2 px-4 rounded-2xl border border-emerald-200">
+                    <span className="text-2xl font-semibold font-mono tracking-widest text-emerald-700 bg-white py-2 px-4 rounded-2xl border border-emerald-200 tabular-nums">
                       {botState.pairingCode.length === 8
                         ? `${botState.pairingCode.slice(0, 4)}-${botState.pairingCode.slice(4)}`
                         : botState.pairingCode}

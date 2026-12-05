@@ -70,4 +70,10 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    proxy: {
+      '/media': { target: 'http://35.255.95.161:3001', changeOrigin: true },
+      '/api': { target: 'http://35.255.95.161:3001', changeOrigin: true },
+    },
+  },
 })

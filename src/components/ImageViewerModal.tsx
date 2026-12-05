@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useUi } from '../store'
 import { verifyBiometric } from '../webauthn'
-import { normalizeMediaUrl } from './ClinicalMediaCard'
+import { getMediaCandidateUrls, handleMediaImgError } from './ClinicalMediaCard'
 
 export interface ViewerImage {
   url: string
@@ -250,7 +250,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
       >
         <div className="flex items-center gap-2.5 min-w-0 pr-2">
           {images.length > 1 && (
-            <span className="px-2 py-0.5 rounded-full bg-slate-800 text-[11px] font-bold text-slate-300 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-slate-800 text-xs font-semibold tabular-nums text-slate-300 shrink-0">
               {currentIndex + 1} / {images.length}
             </span>
           )}
@@ -332,7 +332,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
               <span className="text-xs font-bold text-slate-200 truncate max-w-full">
                 {currentImage.name || 'Berkas Lampiran'}
               </span>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="text-xs text-slate-400 leading-relaxed">
                 Gambar lampiran sedang disinkronkan dari server atau perangkat sedang offline.
               </p>
               <button
@@ -340,7 +340,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
                 onClick={() => {
                   setImgError(false)
                 }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-400 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-400 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RefreshCw size={14} />
                 <span>Coba Muat Ulang</span>
@@ -348,20 +348,15 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
             </div>
           ) : (
             <img
-              src={currentImage.dataUrl || normalizeMediaUrl(currentImage.url, currentImage.name) || currentImage.url}
+              key={currentIndex}
+              src={getMediaCandidateUrls((currentImage as any).dataUrl, currentImage.url, currentImage.name)[0] || ''}
               alt={currentImage.name || 'Lampiran'}
               onError={(e) => {
-                const norm = normalizeMediaUrl(currentImage.url, currentImage.name)
-                if (norm && e.currentTarget.src !== norm) {
-                  e.currentTarget.src = norm
-                } else if ((currentImage as any).dataUrl && e.currentTarget.src !== (currentImage as any).dataUrl) {
-                  e.currentTarget.src = (currentImage as any).dataUrl
-                } else {
-                  setImgError(true)
-                }
+                const candidates = getMediaCandidateUrls((currentImage as any).dataUrl, currentImage.url, currentImage.name)
+                handleMediaImgError(e.currentTarget, candidates, () => setImgError(true))
               }}
               draggable={false}
-              className={`max-h-[82vh] max-w-[96vw] object-contain rounded-lg shadow-2xl pointer-events-none transition-all duration-200 ${
+              className={`max-h-[82vh] max-w-[96vw] object-contain rounded-lg shadow-2xl pointer-events-none transition-[transform,filter] duration-200 ${
                 !unmasked ? 'blur-md scale-105' : ''
               }`}
             />
@@ -374,7 +369,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
             <button
               type="button"
               onClick={handleToggleMask}
-              className="px-4 py-2.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white font-bold text-xs flex items-center gap-2 shadow-2xl active:scale-95 transition-all cursor-pointer"
+              className="px-4 py-2.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white font-semibold text-xs flex items-center gap-2 shadow-2xl active:scale-95 transition-colors cursor-pointer"
             >
               <EyeOff size={16} className="text-primary" />
               <span>Buka Sensor Pasien</span>
@@ -391,7 +386,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
               handlePrev()
             }}
             aria-label="Foto Sebelumnya"
-            className="absolute left-3 top-1/2 -translate-y-1/2 size-11 rounded-full bg-slate-900/70 border border-slate-700/60 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 transition-all cursor-pointer shadow-lg z-10"
+            className="absolute left-3 top-1/2 -translate-y-1/2 size-11 rounded-full bg-slate-900/70 border border-slate-700/60 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 transition-colors cursor-pointer shadow-lg z-10"
           >
             <ChevronLeft size={24} />
           </button>
@@ -406,7 +401,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
               handleNext()
             }}
             aria-label="Foto Berikutnya"
-            className="absolute right-3 top-1/2 -translate-y-1/2 size-11 rounded-full bg-slate-900/70 border border-slate-700/60 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 transition-all cursor-pointer shadow-lg z-10"
+            className="absolute right-3 top-1/2 -translate-y-1/2 size-11 rounded-full bg-slate-900/70 border border-slate-700/60 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 transition-colors cursor-pointer shadow-lg z-10"
           >
             <ChevronRight size={24} />
           </button>

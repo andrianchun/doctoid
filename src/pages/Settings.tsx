@@ -140,8 +140,8 @@ function FaskesIconColorModal({
               type="button"
               onClick={() => onColorChange(c)}
               aria-label={`Warna ${c}`}
-              className={`size-8 cursor-pointer rounded-full transition-transform ${
-                color === c ? 'scale-110 ring-3 ring-primary ring-offset-2' : 'hover:scale-105'
+              className={`size-8 cursor-pointer rounded-full transition-colors ${
+                color === c ? 'ring-2 ring-primary ring-offset-2' : 'hover:ring-2 hover:ring-slate-300'
               }`}
               style={{ backgroundColor: c }}
             />
@@ -185,7 +185,7 @@ function FaskesIconColorModal({
                   key={p.id}
                   type="button"
                   onClick={() => onIconChange(p.id)}
-                  className={`flex items-center justify-center p-3 rounded-2xl border transition-all cursor-pointer ${
+                  className={`flex items-center justify-center p-3 rounded-2xl border transition-colors cursor-pointer ${
                     isSelected
                       ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
                       : 'border-slate-200 bg-surface/60 hover:bg-surface'
@@ -352,8 +352,8 @@ function WardItem({
                         setShowColorPicker(false)
                       }}
                       aria-label={`Pilih warna ${c}`}
-                      className={`size-6 rounded-full transition-transform cursor-pointer ${
-                        color === c ? 'scale-110 ring-2 ring-primary ring-offset-1' : 'hover:scale-105'
+                      className={`size-6 rounded-full transition-colors cursor-pointer ${
+                        color === c ? 'ring-2 ring-primary ring-offset-1' : 'hover:ring-2 hover:ring-slate-300'
                       }`}
                       style={{ backgroundColor: c }}
                     />
@@ -724,8 +724,8 @@ function HospitalAccordion({
                           setShowWardColorPicker(false)
                         }}
                         aria-label={`Pilih warna ${c}`}
-                        className={`size-6 rounded-full transition-transform cursor-pointer ${
-                          newWardColor === c ? 'scale-110 ring-2 ring-primary ring-offset-1' : 'hover:scale-105'
+                        className={`size-6 rounded-full transition-colors cursor-pointer ${
+                          newWardColor === c ? 'ring-2 ring-primary ring-offset-1' : 'hover:ring-2 hover:ring-slate-300'
                         }`}
                         style={{ backgroundColor: c }}
                       />
@@ -795,8 +795,8 @@ function HospitalAccordion({
                     type="button"
                     onClick={() => setColor(c)}
                     aria-label={`Warna ${c}`}
-                    className={`size-8 cursor-pointer rounded-full transition-transform ${
-                      color === c ? 'scale-110 ring-3 ring-primary ring-offset-2' : 'hover:scale-105'
+                    className={`size-8 cursor-pointer rounded-full transition-colors ${
+                      color === c ? 'ring-2 ring-primary ring-offset-2' : 'hover:ring-2 hover:ring-slate-300'
                     }`}
                     style={{ backgroundColor: c }}
                   />
@@ -845,7 +845,7 @@ function HospitalAccordion({
                         key={p.id}
                         type="button"
                         onClick={() => setIcon(p.id)}
-                        className={`flex items-center justify-center p-3 rounded-2xl border transition-all cursor-pointer ${
+                        className={`flex items-center justify-center p-3 rounded-2xl border transition-colors cursor-pointer ${
                           isSelected
                             ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
                             : 'border-slate-200 bg-surface/60 hover:bg-surface'
@@ -1098,13 +1098,13 @@ export default function Settings() {
         <button
           onClick={handleBack}
           aria-label="Kembali"
-          className="flex size-11 items-center justify-center rounded-2xl glass-card text-ink-muted hover:text-ink active:scale-95 transition-all cursor-pointer shrink-0"
+          className="flex size-11 items-center justify-center rounded-2xl glass-card text-ink-muted hover:text-ink active:scale-95 transition-colors cursor-pointer shrink-0"
         >
           <ChevronLeft size={22} />
         </button>
 
         <div className="glass-blue-hero rounded-3xl px-5 py-4 text-white shadow-xl flex-1">
-          <h1 className="h1 text-2xl font-black text-white">Pengaturan</h1>
+          <h1 className="h1 text-2xl font-semibold text-white">Pengaturan</h1>
         </div>
       </div>
 
@@ -1300,7 +1300,7 @@ export default function Settings() {
       {toast && (
         <aside
           aria-label="Notifikasi"
-          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-slate-900/95 px-5 py-3 text-base font-bold text-white shadow-2xl animate-in fade-in zoom-in-95"
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-primary-deep px-5 py-3 text-xs font-semibold text-white shadow-xl animate-in fade-in zoom-in-95"
         >
           {toast}
         </aside>

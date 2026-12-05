@@ -148,10 +148,10 @@ export default function Layout() {
           className="w-full pointer-events-auto"
         >
           <div
-            className={`bg-gradient-to-br from-primary via-primary to-primary-deep text-white p-1.5 shadow-2xl shadow-primary/35 backdrop-blur-xl transition-all ${
+            className={`bg-primary-deep text-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] transition-colors duration-150 ${
               isBrainstorm
                 ? 'rounded-b-3xl rounded-t-none border-b border-x border-slate-200/80'
-                : 'rounded-3xl border border-white/25'
+                : 'rounded-3xl border border-white/15'
             }`}
           >
             <div className="relative flex h-12 items-center justify-around">
@@ -159,7 +159,7 @@ export default function Layout() {
               {activeIndex >= 0 && (
                 <div
                   aria-hidden="true"
-                  className="absolute inset-y-0 left-0 w-1/5 flex items-center justify-center pointer-events-none z-10 transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)]"
+                  className="absolute inset-y-0 left-0 w-1/5 flex items-center justify-center pointer-events-none z-10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
                     transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
                   }}

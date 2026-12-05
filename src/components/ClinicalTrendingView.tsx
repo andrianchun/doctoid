@@ -10,9 +10,6 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
-  Brain,
-  HeartPulse,
-  Flame,
   CheckCircle2,
   Info,
 } from 'lucide-react'
@@ -92,15 +89,15 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
   return (
     <div className="space-y-4">
       {/* Kartu Ringkasan Tanda Vital & Status Terakhir */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* GCS Card */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-xs space-y-1">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[11px] font-semibold flex items-center gap-1">
-              <Brain size={13} className="text-violet-600" /> Kesadaran
+            <span className="text-xs font-medium">
+              Kesadaran
             </span>
             {latestGcs && prevGcs && (
-              <span className={`text-[10px] font-bold flex items-center gap-0.5 ${
+              <span className={`text-xs font-semibold flex items-center gap-0.5 tabular-nums ${
                 (latestGcs.total || 0) > (prevGcs.total || 0)
                   ? 'text-emerald-600'
                   : (latestGcs.total || 0) < (prevGcs.total || 0)
@@ -108,37 +105,37 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
                   : 'text-slate-500'
               }`}>
                 {(latestGcs.total || 0) > (prevGcs.total || 0) ? (
-                  <TrendingUp size={12} />
+                  <TrendingUp size={13} />
                 ) : (latestGcs.total || 0) < (prevGcs.total || 0) ? (
-                  <TrendingDown size={12} />
+                  <TrendingDown size={13} />
                 ) : (
-                  <Minus size={12} />
+                  <Minus size={13} />
                 )}
                 {Math.abs((latestGcs.total || 0) - (prevGcs.total || 0))}
               </span>
             )}
           </div>
           <div className="flex items-baseline gap-1.5">
-            <p className="text-lg font-bold text-ink">
+            <p className="text-lg font-semibold text-ink tabular-nums">
               {latestGcs?.total ? `GCS ${latestGcs.total}` : '—'}
             </p>
             {latestGcs?.raw && (
-              <span className="text-[11px] font-mono text-ink-muted/80">({latestGcs.raw})</span>
+              <span className="text-xs font-mono text-ink-muted tabular-nums">({latestGcs.raw})</span>
             )}
           </div>
-          <p className="text-[10px] font-medium text-slate-400">
+          <p className="text-xs font-normal text-slate-500">
             {latestGcs?.total === 15 ? 'Compos Mentis' : latestGcs?.total ? 'Penurunan Kesadaran' : 'Belum diukur'}
           </p>
         </div>
 
         {/* Tekanan Darah (TD) Card */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-xs space-y-1">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[11px] font-semibold flex items-center gap-1">
-              <Activity size={13} className="text-primary" /> Tensi (TD)
+            <span className="text-xs font-medium">
+              Tensi (TD)
             </span>
             {latestTtv?.td_systolic && prevTtv?.td_systolic && (
-              <span className={`text-[10px] font-bold flex items-center gap-0.5 ${
+              <span className={`text-xs font-semibold flex items-center gap-0.5 ${
                 latestTtv.td_systolic < prevTtv.td_systolic
                   ? 'text-emerald-600'
                   : latestTtv.td_systolic > prevTtv.td_systolic
@@ -150,12 +147,12 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
             )}
           </div>
           <div className="flex items-baseline gap-1">
-            <p className="text-lg font-bold text-ink">
+            <p className="text-lg font-semibold text-ink tabular-nums">
               {latestTtv?.td_raw || (latestTtv?.td_systolic ? `${latestTtv.td_systolic}/${latestTtv.td_diastolic}` : '—')}
             </p>
-            <span className="text-[10px] text-ink-muted">mmHg</span>
+            <span className="text-xs text-ink-muted">mmHg</span>
           </div>
-          <p className="text-[10px] font-medium text-slate-400">
+          <p className="text-xs font-normal text-slate-500">
             {latestTtv?.td_systolic
               ? latestTtv.td_systolic >= 180 || (latestTtv.td_diastolic && latestTtv.td_diastolic >= 110)
                 ? 'Krisis Hipertensi'
@@ -167,61 +164,53 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
         </div>
 
         {/* SpO2 Card */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-xs space-y-1">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[11px] font-semibold flex items-center gap-1">
-              <HeartPulse size={13} className="text-sky-600" /> SpO2 & Nadi
+            <span className="text-xs font-medium">
+              SpO2 &amp; Nadi
             </span>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <p className="text-lg font-bold text-ink">
+            <p className="text-lg font-semibold text-ink tabular-nums">
               {latestTtv?.spo2 ? `${latestTtv.spo2}%` : '—'}
             </p>
             {latestTtv?.hr && (
-              <span className="text-[11px] font-bold text-slate-500">
-                · {latestTtv.hr} <span className="text-[9px] font-normal">x/m</span>
+              <span className="text-xs font-medium text-slate-500 tabular-nums">
+                · {latestTtv.hr} x/m
               </span>
             )}
           </div>
-          <p className="text-[10px] font-medium text-slate-400">
+          <p className="text-xs font-normal text-slate-500">
             {latestTtv?.spo2 ? (latestTtv.spo2 >= 95 ? 'Normal (>=95%)' : 'Desaturasi (<95%)') : 'Belum diukur'}
           </p>
         </div>
 
         {/* Motorik Card */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-3.5 shadow-xs space-y-1">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[11px] font-semibold flex items-center gap-1">
-              <Flame size={13} className="text-amber-600" /> Kekuatan Motorik
+            <span className="text-xs font-medium">
+              Kekuatan Motorik
             </span>
           </div>
-          <p className="text-base font-bold font-mono text-ink truncate">
+          <p className="text-base font-semibold font-mono text-ink truncate tabular-nums">
             {latestMotorik?.raw || '—'}
           </p>
-          <p className="text-[10px] font-medium text-slate-400">
+          <p className="text-xs font-normal text-slate-500">
             {latestMotorik?.raw ? (latestMotorik.raw.includes('5555/5555') || latestMotorik.raw === '5/5' ? 'Penuh (5555)' : 'Defisit Paresis') : 'Belum dievaluasi'}
           </p>
         </div>
       </div>
 
       {/* Tab Navigasi Tren */}
-      <div className="glass-card rounded-3xl p-5 shadow-sm space-y-4">
+      <div className="glass-card rounded-3xl p-5 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="flex size-7 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Activity size={16} />
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-ink">Visualisasi Progresi Klinis</h3>
-              <p className="text-[10px] text-ink-muted">Analisis tren data obyektif & subjektif antar hari</p>
-            </div>
-          </div>
+          <h3 className="text-sm font-semibold text-ink">Visualisasi Progresi Klinis</h3>
 
           <div className="flex items-center gap-1 bg-surface p-1 rounded-xl text-xs">
             <button
               type="button"
               onClick={() => setActiveMetricTab('ttv')}
-              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                 activeMetricTab === 'ttv'
                   ? 'bg-white text-primary shadow-xs'
                   : 'text-ink-muted hover:text-ink'
@@ -232,9 +221,9 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
             <button
               type="button"
               onClick={() => setActiveMetricTab('gcs')}
-              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                 activeMetricTab === 'gcs'
-                  ? 'bg-white text-violet-700 shadow-xs'
+                  ? 'bg-white text-primary-deep shadow-xs'
                   : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -243,7 +232,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
             <button
               type="button"
               onClick={() => setActiveMetricTab('motorik')}
-              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                 activeMetricTab === 'motorik'
                   ? 'bg-white text-amber-700 shadow-xs'
                   : 'text-ink-muted hover:text-ink'
@@ -254,7 +243,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
             <button
               type="button"
               onClick={() => setActiveMetricTab('gejala')}
-              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
                 activeMetricTab === 'gejala'
                   ? 'bg-white text-emerald-700 shadow-xs'
                   : 'text-ink-muted hover:text-ink'
@@ -270,16 +259,16 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
           <div className="space-y-4">
             {ttvPoints.length >= 2 ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                <div className="flex items-center justify-between text-xs text-ink-muted">
                   <span className="font-semibold text-ink">Grafik Tekanan Darah (Sistolik & Diastolik)</span>
                   <div className="flex items-center gap-3">
-                    <span className="flex items-center gap-1 text-[10px]">
+                    <span className="flex items-center gap-1 text-xs">
                       <span className="size-2 rounded-full bg-primary" /> Sistolik
                     </span>
-                    <span className="flex items-center gap-1 text-[10px]">
+                    <span className="flex items-center gap-1 text-xs">
                       <span className="size-2 rounded-full bg-sky-400" /> Diastolik
                     </span>
-                    <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                    <span className="flex items-center gap-1 text-xs text-slate-400">
                       <span className="w-3 border-t border-dashed border-rose-400" /> Target &lt;140/90
                     </span>
                   </div>
@@ -416,7 +405,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
               <div className="rounded-2xl bg-slate-50 p-4 text-center text-xs text-ink-muted border border-slate-100 space-y-1">
                 <Info size={18} className="mx-auto text-primary" />
                 <p className="font-semibold text-ink">Grafik membutuhkan minimal 2 catatan visite</p>
-                <p className="text-[11px]">
+                <p className="text-xs">
                   Catat visite hari ini atau impor foto CPPT untuk melihat garis grafik fluktuasi tensi.
                 </p>
               </div>
@@ -425,7 +414,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
             {/* Riwayat TTV Tabel Ringkas */}
             <div className="overflow-x-auto rounded-2xl border border-slate-100">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50/80 text-[11px] font-bold text-ink-muted border-b border-slate-100">
+                <thead className="bg-slate-50/80 text-xs font-semibold text-ink-muted border-b border-slate-100">
                   <tr>
                     <th className="py-2 px-3">Tanggal</th>
                     <th className="py-2 px-3">Tensi (TD)</th>
@@ -476,12 +465,12 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
           <div className="space-y-4">
             {gcsPoints.length >= 2 ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                <div className="flex items-center justify-between text-xs text-ink-muted">
                   <span className="font-semibold text-ink">Trajektori Skor GCS (Glasgow Coma Scale)</span>
-                  <span className="text-[10px] text-slate-400">Target Normal: 15 (E4V5M6)</span>
+                  <span className="text-xs text-slate-400 tabular-nums">Target Normal: 15 (E4V5M6)</span>
                 </div>
 
-                <div className="relative w-full h-44 bg-violet-50/40 rounded-2xl p-4 border border-violet-100 overflow-hidden">
+                <div className="relative w-full h-44 bg-primary/5 rounded-2xl p-4 border border-primary/15 overflow-hidden">
                   <svg className="w-full h-full overflow-visible" viewBox="0 0 500 130" preserveAspectRatio="none">
                     {/* Horizontal reference bands */}
                     <line x1="0" y1="20" x2="500" y2="20" stroke="#cbd5e1" strokeDasharray="3 3" />
@@ -570,7 +559,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
                     <div key={idx} className="flex items-center justify-between p-3 rounded-2xl border border-slate-100 bg-white/70">
                       <div>
                         <p className="text-xs font-bold text-ink">{formatDate(p.date)}</p>
-                        <p className="text-[11px] text-ink-muted">
+                        <p className="text-xs text-ink-muted tabular-nums">
                           {g?.e ? `E${g.e} V${g.v} M${g.m}` : g?.raw || 'Kesadaran compos mentis'}
                         </p>
                       </div>
@@ -597,8 +586,8 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
         {activeMetricTab === 'motorik' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-ink">Matriks Evaluasi Kekuatan Otot (4 Ekstremitas)</span>
-              <span className="text-[11px] text-ink-muted">Skala 0 s/d 5 (Plegia &rarr; Normal)</span>
+              <span className="font-semibold text-ink">Matriks Evaluasi Kekuatan Otot (4 Ekstremitas)</span>
+              <span className="text-xs text-ink-muted">Skala 0 s/d 5 (Plegia &rarr; Normal)</span>
             </div>
 
             {motorikPoints.length > 0 ? (
@@ -615,28 +604,28 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
                       </div>
 
                       {/* 4 Quadrants Visual representation */}
-                      <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                      <div className="grid grid-cols-2 gap-2 text-center text-xs tabular-nums">
                         <div className="p-2 rounded-xl bg-white border border-slate-100 space-y-0.5">
-                          <p className="text-[10px] text-slate-400 font-semibold">Tangan Kanan (Sup Ka)</p>
-                          <p className="text-sm font-bold font-mono text-ink">
+                          <p className="text-xs text-slate-400 font-semibold">Tangan Kanan (Sup Ka)</p>
+                          <p className="text-sm font-semibold font-mono text-ink">
                             {m?.superior_kanan || '5'}
                           </p>
                         </div>
                         <div className="p-2 rounded-xl bg-white border border-slate-100 space-y-0.5">
-                          <p className="text-[10px] text-slate-400 font-semibold">Tangan Kiri (Sup Ki)</p>
-                          <p className="text-sm font-bold font-mono text-ink">
+                          <p className="text-xs text-slate-400 font-semibold">Tangan Kiri (Sup Ki)</p>
+                          <p className="text-sm font-semibold font-mono text-ink">
                             {m?.superior_kiri || '5'}
                           </p>
                         </div>
                         <div className="p-2 rounded-xl bg-white border border-slate-100 space-y-0.5">
-                          <p className="text-[10px] text-slate-400 font-semibold">Kaki Kanan (Inf Ka)</p>
-                          <p className="text-sm font-bold font-mono text-ink">
+                          <p className="text-xs text-slate-400 font-semibold">Kaki Kanan (Inf Ka)</p>
+                          <p className="text-sm font-semibold font-mono text-ink">
                             {m?.inferior_kanan || '5'}
                           </p>
                         </div>
                         <div className="p-2 rounded-xl bg-white border border-slate-100 space-y-0.5">
-                          <p className="text-[10px] text-slate-400 font-semibold">Kaki Kiri (Inf Ki)</p>
-                          <p className="text-sm font-bold font-mono text-ink">
+                          <p className="text-xs text-slate-400 font-semibold">Kaki Kiri (Inf Ki)</p>
+                          <p className="text-sm font-semibold font-mono text-ink">
                             {m?.inferior_kiri || '5'}
                           </p>
                         </div>
@@ -656,16 +645,16 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
         {/* Content 4: Matriks Evaluasi Keluhan & Gejala (+ / -) */}
         {activeMetricTab === 'gejala' && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-ink">Matriks Evaluasi Keluhan Subjektif Pasien</span>
-              <div className="flex items-center gap-2 text-[10px]">
-                <span className="inline-flex items-center gap-1 font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
+            <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
+              <span className="font-semibold text-ink">Matriks Evaluasi Keluhan Subjektif Pasien</span>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1 font-semibold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
                   (+) Ada
                 </span>
-                <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                   (-) Nihil
                 </span>
-                <span className="inline-flex items-center gap-1 font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
                   Membaik
                 </span>
               </div>
@@ -674,11 +663,11 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
             {symptomList.length > 0 ? (
               <div className="overflow-x-auto rounded-2xl border border-slate-100">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50/80 text-[11px] font-bold text-ink-muted border-b border-slate-100">
+                  <thead className="bg-slate-50/80 text-xs font-semibold text-ink-muted border-b border-slate-100">
                     <tr>
                       <th className="py-2.5 px-3 whitespace-nowrap">Keluhan / Gejala</th>
                       {timelineData.map((tp, idx) => (
-                        <th key={idx} className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                        <th key={idx} className="py-2.5 px-2.5 text-center whitespace-nowrap tabular-nums">
                           {formatDate(tp.date).slice(0, 5)}
                         </th>
                       ))}
@@ -703,7 +692,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
                           const isMembaik = item.keterangan?.includes('Membaik')
                           return (
                             <td key={tIdx} className="py-2 px-2 text-center whitespace-nowrap">
-                              <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                              <span className={`inline-block px-2 py-0.5 rounded-lg text-xs font-semibold ${
                                 isMembaik
                                   ? 'bg-amber-100 text-amber-800'
                                   : isPos
@@ -724,7 +713,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
               <div className="rounded-2xl bg-slate-50 p-4 text-center text-xs text-ink-muted border border-slate-100 space-y-1">
                 <CheckCircle2 size={18} className="mx-auto text-emerald-500" />
                 <p className="font-semibold text-ink">Belum ada evaluasi keluhan khusus (+/-)</p>
-                <p className="text-[11px]">
+                <p className="text-xs">
                   Evaluasi keluhan visite (misal: "mual -", "pusing (+)", "lemah tangan kiri membaik") akan otomatis tercatat di sini.
                 </p>
               </div>

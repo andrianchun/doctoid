@@ -3,10 +3,10 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   ArrowLeft, Pill, HeartPulse, ClipboardCopy, X, Send,
-  Loader2, LogOut, RotateCcw, RotateCw, Check, History, Sparkles, Activity, ShieldCheck, Stethoscope,
+  Loader2, LogOut, RotateCcw, RotateCw, Check, History, Activity, ShieldCheck, Stethoscope,
   Mic, Eye, EyeOff, Pencil, Trash2, Plus, CheckSquare, Square,
   FlaskConical, Image as ImageIcon, Upload, AlertTriangle, ArrowLeftRight,
-  FileText, Volume2, Play, ListChecks
+  FileText, Volume2, Play, ListChecks, MessageSquare
 } from 'lucide-react'
 import {
   db,
@@ -42,7 +42,7 @@ import PredictiveInput from '../components/PredictiveInput'
 import { extractClinicalMetrics } from '../utils/clinicalExtractor'
 import CustomSelect, { type SelectOption } from '../components/CustomSelect'
 import { PemfisVisualizer } from '../components/PemfisVisualizer'
-import { ClinicalMediaCard, normalizeMediaUrl } from '../components/ClinicalMediaCard'
+import { ClinicalMediaCard, getMediaCandidateUrls, handleMediaImgError, normalizeMediaUrl } from '../components/ClinicalMediaCard'
 import { ImageViewerModal, type ViewerImage } from '../components/ImageViewerModal'
 import { isNonTherapyText } from '../parser'
 import { cleanDuplicateMedicalPrefixes } from '../utils/visitePemfis'
@@ -268,7 +268,7 @@ function TerapiRow({
   return (
     <div
       onClick={isSelectionMode ? () => onSelectToggle?.(index) : undefined}
-      className={`group flex items-center justify-between py-2 px-2.5 rounded-xl transition-all gap-2 ${
+      className={`group flex items-center justify-between py-2 px-2.5 rounded-xl transition-colors gap-2 ${
         isSelectionMode
           ? isSelected
             ? 'bg-primary/10 ring-1 ring-primary/25 cursor-pointer'
@@ -320,7 +320,7 @@ function TerapiRow({
                 {item.nama_item}
               </span>
               {hasPenunjangResult ? (
-                <span className="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 flex items-center gap-0.5">
+                <span className="text-emerald-700 font-semibold text-xs bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 flex items-center gap-0.5">
                   Ada Hasil ✓
                 </span>
               ) : resultText ? (
@@ -328,7 +328,7 @@ function TerapiRow({
               ) : item.dosis_keterangan ? (
                 <span className="text-ink-muted ml-1 font-normal">({item.dosis_keterangan})</span>
               ) : (
-                <span className="text-amber-600/90 font-medium ml-1 text-[11px]">(Menunggu hasil)</span>
+                <span className="text-amber-600/90 font-medium ml-1 text-xs">(Menunggu hasil)</span>
               )}
             </p>
           ) : isStopped ? (
@@ -336,16 +336,16 @@ function TerapiRow({
               <del className="text-slate-400 font-medium">
                 {item.nama_item} {item.dosis_keterangan}
               </del>{' '}
-              <span className="caption text-[11px] text-rose-500 font-semibold ml-1">
+              <span className="caption text-xs text-rose-500 font-semibold ml-1">
                 (stop {formatDate(item.tgl_stop)})
               </span>
             </p>
           ) : (
             <p className="text-xs text-ink leading-snug">
-              <b className="font-bold text-ink">{item.nama_item}</b>{' '}
+              <b className="font-semibold text-ink">{item.nama_item}</b>{' '}
               <span className="text-ink-muted font-normal">{item.dosis_keterangan}</span>
               {item.icd9 && (
-                <span className="ml-1.5 font-mono caption font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded text-[10px]">
+                <span className="ml-1.5 font-mono caption font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded text-xs">
                   ICD-9: {item.icd9}
                 </span>
               )}
@@ -357,7 +357,7 @@ function TerapiRow({
       <div className="flex items-center gap-1 shrink-0">
         {getTerapiTrackingBadge(item, noteDate)}
         {baru && (
-          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2 py-0.5 text-[10px] font-bold">
+          <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2 py-0.5 text-xs font-semibold">
             + Baru
           </span>
         )}
@@ -368,7 +368,7 @@ function TerapiRow({
             onClick={() => onToggleStatus(index, noteId)}
             title={isStopped ? 'Aktifkan kembali terapi' : 'Hentikan obat/terapi ini'}
             aria-label={isStopped ? 'Aktifkan kembali' : 'Stop obat'}
-            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+            className={`px-2 py-0.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               isStopped
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
                 : 'text-slate-500 border border-slate-200 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600'
@@ -1261,7 +1261,7 @@ export default function PatientProfile() {
 
   if (!patient) {
     return (
-      <main className="space-y-5 p-5 animate-pulse">
+      <main className="space-y-5 p-5">
         <div className="glass-blue-hero rounded-3xl p-6 h-56 bg-primary/20" />
         <div className="rounded-3xl glass-card p-6 h-48 bg-slate-100" />
       </main>
@@ -1433,7 +1433,7 @@ export default function PatientProfile() {
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 backdrop-blur-md px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25 active:scale-95 transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 backdrop-blur-md px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 active:scale-95 transition-colors cursor-pointer"
           >
             <ArrowLeft size={15} /> Kembali
           </button>
@@ -1443,7 +1443,7 @@ export default function PatientProfile() {
               onClick={handleToggleMask}
               aria-label={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
               title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-colors"
             >
               {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
@@ -1452,7 +1452,7 @@ export default function PatientProfile() {
               onClick={openEditPatientModal}
               aria-label="Edit Data Pasien"
               title="Edit Data Pasien"
-              className="flex size-8 cursor-pointer items-center justify-center rounded-xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-all"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-xl bg-white/15 backdrop-blur-md text-white hover:bg-white/25 active:scale-95 transition-colors"
             >
               <Pencil size={15} />
             </button>
@@ -1461,20 +1461,20 @@ export default function PatientProfile() {
 
         <div className="flex items-start gap-4">
           <div
-            className="flex size-14 shrink-0 items-center justify-center rounded-3xl font-black text-xl text-white shadow-lg ring-4 ring-white/20"
+            className="flex size-14 shrink-0 items-center justify-center rounded-3xl font-semibold text-xl text-white shadow-sm ring-4 ring-white/20"
             style={{ backgroundColor: ward?.kode_warna || '#1D4ED8' }}
           >
             {patient.nama_depan?.[0]?.toUpperCase() || (patient as any).inisial?.[0]?.toUpperCase() || 'P'}
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="h1 text-2xl font-black text-white flex flex-wrap items-center gap-2">
+            <h1 className="h1 text-2xl font-semibold text-white flex flex-wrap items-center gap-2">
               {patient.title && <span>{patient.title}</span>}
               <Masked value={cleanNamaDepan(patient.nama_depan || (patient as any).inisial, patient.title)} type="name" className="text-white" />
-              {cleanUsia && <span className="text-base font-medium text-white/80">({cleanUsia} th)</span>}
+              {cleanUsia && <span className="text-base font-medium text-white/80 tabular-nums">({cleanUsia} th)</span>}
             </h1>
 
-            <p className="caption text-xs font-semibold text-white/85 mt-0.5">
+            <p className="caption text-xs font-semibold text-white/85 mt-0.5 tabular-nums">
               No. RM: <Masked value={patient.no_rm} type="rm" />
             </p>
           </div>
@@ -1482,7 +1482,7 @@ export default function PatientProfile() {
 
         <div className="mt-4 pt-3 border-t border-white/15 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className="caption font-semibold text-white/75 uppercase tracking-wider">Diagnosis Utama</p>
+            <p className="caption font-semibold text-white/75">Diagnosis Utama</p>
             <p className="text-sm font-bold text-white mt-0.5 leading-snug">{patient.diagnosis_utama}</p>
           </div>
           <button
@@ -1518,7 +1518,7 @@ export default function PatientProfile() {
               Rujuk {patient.detail_krs ? `→ ${patient.detail_krs}` : ''}
             </span>
           ) : patient.keterangan_krs === 'Lepas Rawat' ? (
-            <span className="rounded-full px-3 py-1 text-xs font-bold bg-teal-500/80 text-white border border-teal-400/50 shadow-xs">
+            <span className="rounded-full px-3 py-1 text-xs font-semibold bg-emerald-600/90 text-white border border-emerald-400/50">
               Lepas Rawat
             </span>
           ) : (
@@ -1559,7 +1559,7 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={openAlihLeaderModal}
-                  className="flex items-center gap-1 text-[11px] font-bold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-all cursor-pointer"
+                  className="flex items-center gap-1 text-xs font-semibold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
                   title="Alih DPJP Utama"
                 >
                   <ArrowLeftRight size={12} /> Alih Leader
@@ -1573,7 +1573,7 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={openAlihLeaderModal}
-                  className="flex items-center gap-1 text-[11px] font-bold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-all cursor-pointer"
+                  className="flex items-center gap-1 text-xs font-semibold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
                   title="Alih DPJP Utama"
                 >
                   <ArrowLeftRight size={12} /> Alih Leader
@@ -1592,7 +1592,7 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={openAlihLeaderModal}
-                  className="flex items-center gap-1 text-[11px] font-bold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-all cursor-pointer"
+                  className="flex items-center gap-1 text-xs font-semibold text-white/90 bg-white/20 hover:bg-white/30 border border-white/20 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
                   title="Alih DPJP Utama"
                 >
                   <ArrowLeftRight size={12} /> Alih Leader
@@ -1614,7 +1614,7 @@ export default function PatientProfile() {
         <button
           type="button"
           onClick={() => setActiveProfileTab('semua')}
-          className={`px-3 py-1.5 rounded-2xl font-bold whitespace-nowrap cursor-pointer transition-all ${
+          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
             activeProfileTab === 'semua'
               ? 'bg-primary text-white shadow-xs'
               : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
@@ -1625,7 +1625,7 @@ export default function PatientProfile() {
         <button
           type="button"
           onClick={() => setActiveProfileTab('terapi')}
-          className={`px-3 py-1.5 rounded-2xl font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1.5 ${
+          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
             activeProfileTab === 'terapi'
               ? 'bg-primary text-white shadow-xs'
               : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
@@ -1636,7 +1636,7 @@ export default function PatientProfile() {
         <button
           type="button"
           onClick={() => setActiveProfileTab('tren')}
-          className={`px-3 py-1.5 rounded-2xl font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1.5 ${
+          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
             activeProfileTab === 'tren'
               ? 'bg-primary text-white shadow-xs'
               : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
@@ -1647,7 +1647,7 @@ export default function PatientProfile() {
         <button
           type="button"
           onClick={() => setActiveProfileTab('penunjang')}
-          className={`px-3 py-1.5 rounded-2xl font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1.5 ${
+          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 tabular-nums ${
             activeProfileTab === 'penunjang'
               ? 'bg-primary text-white shadow-xs'
               : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
@@ -1658,7 +1658,7 @@ export default function PatientProfile() {
         <button
           type="button"
           onClick={() => setActiveProfileTab('cppt')}
-          className={`px-3 py-1.5 rounded-2xl font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1.5 ${
+          className={`px-3 py-1.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 tabular-nums ${
             activeProfileTab === 'cppt'
               ? 'bg-primary text-white shadow-xs'
               : 'bg-white/80 text-ink-muted hover:bg-white hover:text-ink border border-slate-200/70'
@@ -1676,20 +1676,20 @@ export default function PatientProfile() {
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-ink">Planning & Terapi Berjalan</h2>
             {cleanP.length > 0 && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 tabular-nums">
                 {cleanP.filter((p) => p.status === 'aktif').length} aktif
               </span>
             )}
           </div>
           {latest && (
-            <span className="text-[11px] font-semibold text-ink-muted">
+            <span className="text-xs font-semibold text-ink-muted tabular-nums">
               CPPT: {formatDate(latest.tanggal)}
             </span>
           )}
         </div>
 
         {/* Bilah Instruksi Cepat / Micro-Update Terapi */}
-        <div className="flex items-center gap-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 py-1 pl-3.5 pr-1 focus-within:bg-white focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all">
+        <div className="flex items-center gap-1.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 py-1 pl-3.5 pr-1 focus-within:bg-white focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-colors">
           <input
             value={pendingEdit}
             onChange={(e) => setPendingEdit(e.target.value)}
@@ -1712,7 +1712,7 @@ export default function PatientProfile() {
             type="button"
             disabled={!pendingEdit.trim()}
             aria-label="Kirim instruksi"
-            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary-deep text-white shadow-xs disabled:opacity-30 active:scale-95 transition-all"
+            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-primary hover:bg-primary-deep text-white disabled:opacity-30 active:scale-95 transition-colors"
           >
             <Send size={14} />
           </button>
@@ -1730,7 +1730,7 @@ export default function PatientProfile() {
                   notify('Belum ada catatan CPPT aktif. Silakan gunakan instruksi di atas untuk membuat catatan hari ini.')
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100/80 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 hover:text-ink active:scale-95 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100/80 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 hover:text-ink active:scale-95 transition-colors cursor-pointer"
             >
               <Plus size={13} className="text-primary" /> Tambah Manual
             </button>
@@ -1744,7 +1744,7 @@ export default function PatientProfile() {
                   notify('Belum ada catatan CPPT aktif untuk diedit.')
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 active:scale-95 transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-colors cursor-pointer"
             >
               <FileText size={13} /> Batch Edit
             </button>
@@ -1756,7 +1756,7 @@ export default function PatientProfile() {
               setIsSelectionMode(!isSelectionMode)
               setSelectedTerapiIndices([])
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
               isSelectionMode
                 ? 'bg-ink text-white'
                 : 'text-ink-muted hover:text-ink hover:bg-slate-100 border border-slate-200/80'
@@ -1791,7 +1791,7 @@ export default function PatientProfile() {
               <button
                 type="button"
                 onClick={handleDeselectAllTerapi}
-                className="text-slate-400 hover:text-slate-600 text-[11px] cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
               >
                 Reset
               </button>
@@ -1802,14 +1802,14 @@ export default function PatientProfile() {
         {/* Floating Batch Action Dock saat ada item dipilih */}
         {isSelectionMode && selectedTerapiIndices.length > 0 && (
           <div className="fixed inset-x-4 bottom-24 z-40 max-w-sm mx-auto p-2 rounded-2xl bg-ink/95 text-white backdrop-blur-md shadow-2xl flex items-center justify-between gap-1.5 border border-white/10 animate-in slide-in-from-bottom-2 fade-in">
-            <span className="text-xs font-bold pl-2 truncate">
+            <span className="text-xs font-semibold pl-2 truncate tabular-nums">
               {selectedTerapiIndices.length} dipilih
             </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={handleBatchStopTerapi}
-                className="px-2.5 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white text-xs font-semibold cursor-pointer transition-colors"
                 title="Hentikan semua item terpilih"
               >
                 Stop ({selectedTerapiIndices.length})
@@ -1817,7 +1817,7 @@ export default function PatientProfile() {
               <button
                 type="button"
                 onClick={handleBatchActiveTerapi}
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer transition-colors"
                 title="Aktifkan semua item terpilih"
               >
                 Aktifkan
@@ -1957,7 +1957,7 @@ export default function PatientProfile() {
         {/* PEX Edukasi */}
         {edukasi.length > 0 && (
           <div className="space-y-1.5 pt-2 border-t border-slate-100">
-            <p className="h3 flex items-center gap-1.5 text-xs font-bold text-violet-600">
+            <p className="h3 flex items-center gap-1.5 text-xs font-semibold text-primary">
               <ShieldCheck size={14} /> Edukasi Pasien & Keluarga (PEX)
             </p>
             <div className="space-y-0.5 divide-y divide-slate-100">
@@ -1986,7 +1986,7 @@ export default function PatientProfile() {
         <div className="flex flex-wrap gap-2 pt-3 border-t border-surface">
           <button
             onClick={generateKrs}
-            className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-4 text-xs font-bold text-white shadow-md shadow-primary/20 active:scale-95 transition-all"
+            className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-primary hover:bg-primary-deep px-4 text-xs font-semibold text-white active:scale-95 transition-colors"
           >
             <ClipboardCopy size={15} /> Salin Resep KRS WhatsApp
           </button>
@@ -1995,14 +1995,14 @@ export default function PatientProfile() {
               <button
                 type="button"
                 onClick={openAlihLeaderModal}
-                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-surface px-4 text-xs font-bold text-ink hover:bg-surface/80 active:scale-95 transition-all"
+                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface/80 active:scale-95 transition-colors"
               >
                 <ArrowLeftRight size={15} /> Alih Leader
               </button>
               <button
                 type="button"
                 onClick={openKrsModal}
-                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-surface px-4 text-xs font-bold text-ink hover:bg-surface/80 active:scale-95 transition-all"
+                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface/80 active:scale-95 transition-colors"
               >
                 <LogOut size={15} /> Tandai KRS / Keluar
               </button>
@@ -2011,13 +2011,13 @@ export default function PatientProfile() {
             <>
               <button
                 onClick={openKrsModal}
-                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-surface px-4 text-xs font-bold text-ink hover:bg-surface/80 active:scale-95 transition-all"
+                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface/80 active:scale-95 transition-colors"
               >
                 <Pencil size={14} /> Ubah Status ({patient.keterangan_krs === 'Meninggal' ? 'MD' : patient.keterangan_krs === 'APS' ? 'APS' : patient.keterangan_krs === 'Alih Rawat' ? 'Alih Rawat' : patient.keterangan_krs === 'Rujuk' ? 'Rujuk' : patient.keterangan_krs === 'Lepas Rawat' ? 'Lepas Rawat' : 'KRS'})
               </button>
               <button
                 onClick={handleKembaliRawat}
-                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 px-4 text-xs font-bold hover:bg-amber-100 active:scale-95 transition-all"
+                className="flex h-10 cursor-pointer items-center gap-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 px-4 text-xs font-semibold hover:bg-amber-100 active:scale-95 transition-colors"
               >
                 <RotateCcw size={15} /> Kembali Rawat Aktif
               </button>
@@ -2051,24 +2051,24 @@ export default function PatientProfile() {
             </div>
             <div>
               <p className="h2 text-sm font-bold text-ink">Pemeriksaan Penunjang</p>
-              <p className="caption text-[11px] text-ink-muted">Lab, Radiologi, & Evaluasi Diagnostik</p>
+              <p className="caption text-xs text-ink-muted">Lab, Radiologi, & Evaluasi Diagnostik</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => openAddPenunjang()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 active:scale-95 transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 active:scale-95 transition-colors cursor-pointer"
           >
             <Plus size={14} /> Tambah Penunjang
           </button>
         </div>
 
         {/* Filter Chips Kategori */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs tabular-nums">
           <button
             type="button"
             onClick={() => setPenunjangFilter('semua')}
-            className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-all ${
+            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
               penunjangFilter === 'semua'
                 ? 'bg-primary text-white shadow-sm'
                 : 'bg-surface text-ink-muted hover:bg-slate-200/60'
@@ -2079,7 +2079,7 @@ export default function PatientProfile() {
           <button
             type="button"
             onClick={() => setPenunjangFilter('Laboratorium')}
-            className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
               penunjangFilter === 'Laboratorium'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/50'
@@ -2091,10 +2091,10 @@ export default function PatientProfile() {
           <button
             type="button"
             onClick={() => setPenunjangFilter('Radiologi')}
-            className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
               penunjangFilter === 'Radiologi'
-                ? 'bg-purple-600 text-white shadow-sm'
-                : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200/50'
+                ? 'bg-slate-700 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/60'
             }`}
           >
             <ImageIcon size={13} />
@@ -2103,7 +2103,7 @@ export default function PatientProfile() {
           <button
             type="button"
             onClick={() => setPenunjangFilter('Lainnya')}
-            className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-all ${
+            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
               penunjangFilter === 'Lainnya'
                 ? 'bg-slate-700 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/60'
@@ -2115,7 +2115,7 @@ export default function PatientProfile() {
             <button
               type="button"
               onClick={() => setPenunjangFilter('menunggu')}
-              className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap cursor-pointer transition-all ${
+              className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                 penunjangFilter === 'menunggu'
                   ? 'bg-amber-600 text-white shadow-sm'
                   : 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200/60'
@@ -2134,7 +2134,7 @@ export default function PatientProfile() {
               <button
                 type="button"
                 onClick={() => openAddPenunjang()}
-                className="px-3.5 py-1.5 rounded-xl bg-primary text-white text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-primary text-white text-xs font-semibold active:scale-95 transition-colors cursor-pointer"
               >
                 + Tambah Pemeriksaan Baru
               </button>
@@ -2142,7 +2142,7 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={handleImportFromCppt}
-                  className="px-3.5 py-1.5 rounded-xl bg-surface border border-slate-200 text-ink text-xs font-bold hover:bg-slate-100 active:scale-95 transition-all cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl bg-surface border border-slate-200 text-ink text-xs font-semibold hover:bg-slate-100 active:scale-95 transition-colors cursor-pointer"
                 >
                   Tarik dari CPPT Terakhir
                 </button>
@@ -2161,21 +2161,19 @@ export default function PatientProfile() {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-md border ${
                         item.kategori === 'Laboratorium'
                           ? 'bg-blue-50 text-blue-700 border-blue-200/60'
-                          : item.kategori === 'Radiologi'
-                          ? 'bg-purple-50 text-purple-700 border-purple-200/60'
                           : 'bg-slate-100 text-slate-700 border-slate-200/60'
                       }`}
                     >
                       {item.kategori === 'Laboratorium' ? 'Lab' : item.kategori === 'Radiologi' ? 'Radiologi' : item.kategori}
                     </span>
-                    <span className="text-[11px] font-medium text-ink-muted">
+                    <span className="text-xs font-medium text-ink-muted tabular-nums">
                       {formatDate(item.tanggal)}
                     </span>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                      className={`text-xs font-semibold px-2 py-0.5 rounded-md border ${
                         item.status === 'selesai'
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
                           : 'bg-amber-50 text-amber-700 border-amber-200/60'
@@ -2208,7 +2206,7 @@ export default function PatientProfile() {
                 <div>
                   <p className="text-xs font-bold text-ink">{item.nama_pemeriksaan}</p>
                   {item.catatan && (
-                    <p className="text-[11px] text-ink-muted/80 mt-0.5 italic">
+                    <p className="text-xs text-ink-muted/80 mt-0.5 italic">
                       Indikasi: {item.catatan}
                     </p>
                   )}
@@ -2216,20 +2214,20 @@ export default function PatientProfile() {
 
                 {item.status === 'selesai' ? (
                   <div className="bg-white/90 p-2.5 rounded-xl border border-slate-200/70 text-xs">
-                    <span className="font-bold text-primary mr-1">Hasil:</span>
+                    <span className="font-semibold text-primary mr-1">Hasil:</span>
                     <span className="text-ink font-medium whitespace-pre-line leading-relaxed">
                       {item.hasil || '—'}
                     </span>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-2 bg-amber-50/70 border border-amber-200/60 px-3 py-2 rounded-xl text-xs">
-                    <span className="text-amber-800 font-medium italic text-[11px]">
+                    <span className="text-amber-800 font-medium italic text-xs">
                       Pemeriksaan telah dijadwalkan / sampel dikirim — belum ada hasil
                     </span>
                     <button
                       type="button"
                       onClick={() => openQuickHasil(item)}
-                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] active:scale-95 transition-all cursor-pointer shrink-0 shadow-2xs"
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs active:scale-95 transition-colors cursor-pointer shrink-0"
                     >
                       + Isi Hasil
                     </button>
@@ -2261,28 +2259,25 @@ export default function PatientProfile() {
                                 initialIndex: attIdx,
                               })
                             }}
-                            className="relative size-16 sm:size-20 rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0 group shadow-2xs hover:shadow-xs transition-all active:scale-95 cursor-pointer text-left focus:outline-none"
+                            className="relative size-16 sm:size-20 rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0 group transition-colors active:scale-95 cursor-pointer text-left focus:outline-none"
                             title={att.name || item.nama_pemeriksaan}
                           >
                             {isVid ? (
                               <div className="size-full flex flex-col items-center justify-center p-1 bg-slate-900 text-white">
                                 <Play size={16} className="fill-white ml-0.5" />
-                                <span className="text-[9px] font-bold truncate max-w-full px-1">Video</span>
+                                <span className="text-xs font-semibold truncate max-w-full px-1">Video</span>
                               </div>
                             ) : isImg ? (
                               <>
                                 <img
-                                  src={att.dataUrl || normalizeMediaUrl(att.url, att.name) || att.url}
+                                  key={getMediaCandidateUrls(att.dataUrl, att.url, att.name)[0] || attIdx}
+                                  src={getMediaCandidateUrls(att.dataUrl, att.url, att.name)[0] || ''}
                                   alt={att.name || 'Lampiran'}
                                   onError={(e) => {
-                                    const norm = normalizeMediaUrl(att.url, att.name)
-                                    if (norm && e.currentTarget.src !== norm) {
-                                      e.currentTarget.src = norm
-                                    } else if (att.dataUrl && e.currentTarget.src !== att.dataUrl) {
-                                      e.currentTarget.src = att.dataUrl
-                                    }
+                                    const candidates = getMediaCandidateUrls(att.dataUrl, att.url, att.name)
+                                    handleMediaImgError(e.currentTarget, candidates)
                                   }}
-                                  className={`size-full object-cover transition-all duration-200 group-hover:scale-105 ${
+                                  className={`size-full object-cover ${
                                     !unmasked ? 'blur-md scale-110' : ''
                                   }`}
                                 />
@@ -2295,12 +2290,12 @@ export default function PatientProfile() {
                             ) : att.type === 'application/pdf' ? (
                               <div className="size-full flex flex-col items-center justify-center p-1 bg-rose-50 text-rose-700">
                                 <FileText size={18} className="mb-0.5" />
-                                <span className="text-[9px] font-bold truncate max-w-full px-1">PDF</span>
+                                <span className="text-xs font-semibold truncate max-w-full px-1">PDF</span>
                               </div>
                             ) : (
                               <div className="size-full flex flex-col items-center justify-center p-1 bg-amber-50 text-amber-700">
                                 <Volume2 size={18} className="mb-0.5" />
-                                <span className="text-[9px] font-bold truncate max-w-full px-1">Audio</span>
+                                <span className="text-xs font-semibold truncate max-w-full px-1">Audio</span>
                               </div>
                             )}
                           </button>
@@ -2361,7 +2356,7 @@ export default function PatientProfile() {
           <button
             type="button"
             onClick={() => setVisiteModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-2xl bg-gradient-to-br from-primary to-primary-deep text-white px-3 py-1.5 text-xs font-bold shadow-md shadow-primary/25 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 rounded-2xl bg-primary hover:bg-primary-deep text-white px-3 py-1.5 text-xs font-semibold active:scale-95 transition-colors cursor-pointer"
           >
             <Stethoscope size={14} />
             <span>+ Visite Hari Ini</span>
@@ -2374,18 +2369,18 @@ export default function PatientProfile() {
             <div key={n.id} className="glass-card rounded-3xl p-5 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="h3 text-xs font-bold text-primary">{formatDate(n.tanggal)}</span>
+                  <span className="h3 text-xs font-semibold text-primary tabular-nums">{formatDate(n.tanggal)}</span>
                   {n.waktu && (
-                    <span className="text-[11px] font-semibold text-ink-muted">
+                    <span className="text-xs font-semibold text-ink-muted tabular-nums">
                       {n.waktu}
                     </span>
                   )}
                   {isKajianAwal ? (
-                    <span className="rounded-md bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    <span className="rounded-md bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-800">
                       Kajian Awal (OB)
                     </span>
                   ) : isVisite ? (
-                    <span className="rounded-md bg-blue-50 border border-blue-200/80 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                    <span className="rounded-md bg-blue-50 border border-blue-200/80 px-2 py-0.5 text-xs font-semibold text-blue-800">
                       CPPT Visite DPJP
                     </span>
                   ) : null}
@@ -2457,7 +2452,7 @@ export default function PatientProfile() {
             {n.attachments && n.attachments.length > 0 && (
               <div className="mt-2 pt-2 border-t border-surface/80 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-ink-muted uppercase tracking-wider block">
+                  <span className="text-xs font-semibold text-ink-muted tabular-nums block">
                     Lampiran ({n.attachments.length}):
                   </span>
                   {n.attachments.some((a) => a.type?.startsWith('image/')) && (
@@ -2465,7 +2460,7 @@ export default function PatientProfile() {
                       type="button"
                       disabled={reparsingNoteId === n.id}
                       onClick={() => handleReparseNoteAttachment(n)}
-                      className="text-[11px] font-semibold text-primary hover:text-primary-deep flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      className="text-xs font-semibold text-primary hover:text-primary-deep flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       title="Ekstrak data dari foto lampiran SIMRS ini ke catatan CPPT"
                     >
                       {reparsingNoteId === n.id ? (
@@ -2501,9 +2496,9 @@ export default function PatientProfile() {
       <button
         onClick={() => setChatOpen(true)}
         aria-label="Diskusi klinis tentang pasien ini"
-        className="fixed bottom-24 right-5 z-40 flex size-14 cursor-pointer items-center justify-center rounded-3xl bg-gradient-to-br from-primary to-primary-deep text-white shadow-2xl shadow-primary/40 active:scale-95 transition-all"
+        className="fixed bottom-24 right-5 z-40 flex size-14 cursor-pointer items-center justify-center rounded-3xl bg-primary hover:bg-primary-deep text-white shadow-lg active:scale-95 transition-colors"
       >
-        <Sparkles size={24} />
+        <MessageSquare size={22} />
       </button>
 
       {/* Dialog Chat Kasus */}
@@ -2536,23 +2531,23 @@ export default function PatientProfile() {
                   key={i}
                   className={`max-w-[85%] whitespace-pre-wrap rounded-2xl p-3 text-xs leading-relaxed ${
                     m.role === 'user'
-                      ? 'ml-auto bg-gradient-to-br from-primary to-primary-deep text-white shadow-sm'
+                      ? 'ml-auto bg-primary text-white shadow-xs'
                       : m.content.startsWith('⛔')
                         ? 'border border-rose-300 bg-rose-50 text-rose-800'
                         : 'bg-surface text-ink'
                   }`}
                 >
-                  {m.content}
+                  {m.content.replace(/^⛔\s*/, '')}
                 </div>
               ))}
               {busy && <Loader2 size={18} className="animate-spin text-primary mx-auto my-2" />}
               {pendingEdit && (
                 <div className="rounded-2xl border border-primary/30 bg-primary/5 p-3.5 text-xs space-y-2">
-                  <p className="font-bold text-primary-deep">Usulan pembaruan terapi:</p>
+                  <p className="font-semibold text-primary-deep">Usulan pembaruan terapi:</p>
                   <p className="font-mono text-xs text-slate-800 bg-white/90 p-2 rounded-xl border border-slate-200">{pendingEdit}</p>
                   <button
                     onClick={terapkanEdit}
-                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-deep px-3.5 font-bold text-white shadow-sm active:scale-95 transition-all"
+                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-deep px-3.5 font-semibold text-white active:scale-95 transition-colors"
                   >
                     <Check size={15} /> Terapkan ke CPPT Hari Ini
                   </button>
@@ -2571,7 +2566,7 @@ export default function PatientProfile() {
                 onClick={kirimChat}
                 disabled={!draft.trim() || busy}
                 aria-label="Kirim pertanyaan"
-                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-deep text-white shadow-md shadow-primary/20 disabled:opacity-40 active:scale-95 transition-all"
+                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep text-white disabled:opacity-40 active:scale-95 transition-colors"
               >
                 <Send size={16} />
               </button>
@@ -2592,8 +2587,8 @@ export default function PatientProfile() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-ink">Edit Data Pasien</h3>
-                <p className="text-[11px] text-ink-muted">Perbarui profil dan administrasi rawat</p>
+                <h3 className="text-sm font-semibold text-ink">Edit Data Pasien</h3>
+                <p className="text-xs text-ink-muted">Perbarui profil dan administrasi rawat</p>
               </div>
               <button type="button" onClick={() => setShowEditPatientModal(false)} className="rounded-full p-1.5 text-ink-muted hover:bg-slate-100 transition-colors">
                 <X size={18} />
@@ -2603,7 +2598,7 @@ export default function PatientProfile() {
             <form onSubmit={handleSavePatient} className="space-y-3">
               <div className="grid grid-cols-4 gap-2">
                 <div className="col-span-1">
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Panggilan</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Panggilan</label>
                   <CustomSelect
                     value={editPatientForm.title}
                     onChange={(val) => setEditPatientForm({ ...editPatientForm, title: val })}
@@ -2612,7 +2607,7 @@ export default function PatientProfile() {
                   />
                 </div>
                 <div className="col-span-3">
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Nama Pasien</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Nama Pasien</label>
                   <input
                     required
                     value={editPatientForm.nama_depan}
@@ -2625,27 +2620,27 @@ export default function PatientProfile() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">No. RM</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">No. RM</label>
                   <input
                     value={editPatientForm.no_rm}
                     onChange={(e) => setEditPatientForm({ ...editPatientForm, no_rm: e.target.value })}
                     placeholder="mis. 12-34-56"
-                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs text-ink outline-none focus:border-primary"
+                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs text-ink outline-none focus:border-primary tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Usia (Tahun)</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Usia (Tahun)</label>
                   <input
                     value={editPatientForm.usia}
                     onChange={(e) => setEditPatientForm({ ...editPatientForm, usia: e.target.value })}
                     placeholder="mis. 65"
-                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs text-ink outline-none focus:border-primary"
+                    className="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs text-ink outline-none focus:border-primary tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Diagnosis Utama (ICD-10)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Diagnosis Utama (ICD-10)</label>
                 <PredictiveInput
                   type="diagnosis"
                   required
@@ -2660,7 +2655,7 @@ export default function PatientProfile() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Faskes / RS</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Faskes / RS</label>
                   <CustomSelect
                     value={String(editPatientForm.hospital_id)}
                     onChange={(val) => {
@@ -2680,7 +2675,7 @@ export default function PatientProfile() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Ruangan</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Ruangan</label>
                   <CustomSelect
                     value={String(editPatientForm.lokasi_sekarang)}
                     onChange={(val) => setEditPatientForm({ ...editPatientForm, lokasi_sekarang: Number(val) })}
@@ -2705,7 +2700,7 @@ export default function PatientProfile() {
                           dpjp_utama: role === 'Leader' ? 'Neuro' : f.dpjp_utama === 'Neuro' ? 'IPD' : f.dpjp_utama,
                         }))
                       }}
-                      className={`py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      className={`py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                         editPatientForm.peran_rawat === role
                           ? role === 'Leader'
                             ? 'bg-primary text-white border-primary shadow-xs'
@@ -2729,7 +2724,7 @@ export default function PatientProfile() {
                   />
                 ) : (
                   <div>
-                    <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                    <label className="block text-xs font-semibold text-ink-muted mb-1">
                       Spesialis Lain yang Ikut Raber (Opsional)
                     </label>
                     <div className="flex flex-wrap gap-1">
@@ -2747,7 +2742,7 @@ export default function PatientProfile() {
                                   : [...f.tim_raber, dept],
                               }))
                             }}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                            className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                               isChecked
                                 ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -2764,7 +2759,7 @@ export default function PatientProfile() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Jaminan</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Jaminan</label>
                   <CustomSelect
                     value={editPatientForm.jaminan}
                     onChange={(val) => setEditPatientForm({ ...editPatientForm, jaminan: val as Jaminan })}
@@ -2773,7 +2768,7 @@ export default function PatientProfile() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Status Rawat</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Status Rawat</label>
                   <CustomSelect
                     value={
                       editPatientForm.status_rawat === 'aktif'
@@ -2828,7 +2823,7 @@ export default function PatientProfile() {
                 <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
                   {editPatientForm.keterangan_krs === 'Alih Rawat' && (
                     <div>
-                      <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                      <label className="block text-xs font-semibold text-ink-muted mb-1">
                         Ke Departemen / Spesialis
                       </label>
                       <input
@@ -2842,7 +2837,7 @@ export default function PatientProfile() {
                   )}
                   {editPatientForm.keterangan_krs === 'Rujuk' && (
                     <div>
-                      <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                      <label className="block text-xs font-semibold text-ink-muted mb-1">
                         Tujuan Rujukan (RS / Faskes)
                       </label>
                       <input
@@ -2856,7 +2851,7 @@ export default function PatientProfile() {
                   )}
                   <div>
                     <div className="mb-1">
-                      <label className="block text-[11px] font-semibold text-ink-muted">Tanggal Keluar</label>
+                      <label className="block text-xs font-semibold text-ink-muted">Tanggal Keluar</label>
                     </div>
                     <DateInput
                       value={editPatientForm.tgl_krs}
@@ -2870,7 +2865,7 @@ export default function PatientProfile() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <div className="mb-1">
-                    <label className="block text-[11px] font-semibold text-ink-muted">Tgl MRS</label>
+                    <label className="block text-xs font-semibold text-ink-muted">Tgl MRS</label>
                   </div>
                   <DateInput
                     value={editPatientForm.tgl_mrs}
@@ -2880,7 +2875,7 @@ export default function PatientProfile() {
                 </div>
                 <div>
                   <div className="mb-1">
-                    <label className="block text-[11px] font-semibold text-ink-muted">Tgl Onset</label>
+                    <label className="block text-xs font-semibold text-ink-muted">Tgl Onset</label>
                   </div>
                   <DateInput
                     value={editPatientForm.tgl_onset}
@@ -2894,7 +2889,7 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={handleDeletePatient}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                 >
                   <Trash2 size={14} /> Hapus Pasien
                 </button>
@@ -2902,13 +2897,13 @@ export default function PatientProfile() {
                   <button
                     type="button"
                     onClick={() => setShowEditPatientModal(false)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 active:scale-95 transition-all cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer"
                   >
                     Simpan Perubahan
                   </button>
@@ -2942,8 +2937,8 @@ export default function PatientProfile() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-ink">Edit Item Terapi</h3>
-                <p className="text-[11px] text-ink-muted">Ubah nama obat, dosis, atau kategori</p>
+                <h3 className="text-sm font-semibold text-ink">Edit Item Terapi</h3>
+                <p className="text-xs text-ink-muted">Ubah nama obat, dosis, atau kategori</p>
               </div>
               <button type="button" onClick={() => setEditingTerapi(null)} className="rounded-full p-1.5 text-ink-muted hover:bg-slate-100 transition-colors">
                 <X size={18} />
@@ -2952,7 +2947,7 @@ export default function PatientProfile() {
 
             <form onSubmit={handleSaveEditTerapi} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Kategori</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Kategori</label>
                 <CustomSelect
                   value={editingTerapi.item.kategori}
                   onChange={(val) =>
@@ -2967,7 +2962,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Nama Item / Obat (Fornas/ICD-9)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Nama Item / Obat (Fornas/ICD-9)</label>
                 <PredictiveInput
                   type={editingTerapi.item.kategori === 'Diagnostik' ? 'procedure' : 'drug'}
                   required
@@ -2995,7 +2990,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Dosis / Keterangan</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Dosis / Keterangan</label>
                 <input
                   value={editingTerapi.item.dosis_keterangan}
                   onChange={(e) =>
@@ -3011,7 +3006,7 @@ export default function PatientProfile() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Status</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Status</label>
                   <CustomSelect
                     value={editingTerapi.item.status}
                     onChange={(val) =>
@@ -3033,7 +3028,7 @@ export default function PatientProfile() {
                 </div>
                 {editingTerapi.item.status === 'stop' && (
                   <div>
-                    <label className="block text-[11px] font-semibold text-ink-muted mb-1">Tgl Stop (DD/MM/YY)</label>
+                    <label className="block text-xs font-semibold text-ink-muted mb-1">Tgl Stop (DD/MM/YY)</label>
                     <DateInput
                       value={editingTerapi.item.tgl_stop || ''}
                       onChange={(val) =>
@@ -3085,7 +3080,7 @@ export default function PatientProfile() {
                   <div className="mt-2.5 p-3 rounded-2xl bg-amber-50/60 border border-amber-200/70 space-y-2.5">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Tipe</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Tipe</label>
                         <CustomSelect
                           value={editingTerapi.item.tracking.tipe}
                           onChange={(val) => {
@@ -3110,7 +3105,7 @@ export default function PatientProfile() {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Tgl Mulai</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Tgl Mulai</label>
                         <DateInput
                           value={editingTerapi.item.tracking.tgl_mulai}
                           onChange={(val) => {
@@ -3132,7 +3127,7 @@ export default function PatientProfile() {
 
                     {editingTerapi.item.tracking.tipe === 'durasi' ? (
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Target Hari</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Target Hari</label>
                         <div className="flex items-center gap-1.5">
                           <input
                             type="number"
@@ -3170,7 +3165,7 @@ export default function PatientProfile() {
                                     },
                                   })
                                 }}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                                className={`px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer tabular-nums ${
                                   editingTerapi.item.tracking?.target_hari === d
                                     ? 'bg-amber-600 text-white'
                                     : 'bg-white border border-amber-200 text-amber-800'
@@ -3184,7 +3179,7 @@ export default function PatientProfile() {
                       </div>
                     ) : (
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Tahap / Dosis Tap-Down</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Tahap / Dosis Tap-Down</label>
                         <input
                           type="text"
                           value={editingTerapi.item.tracking.tahap_taper || ''}
@@ -3219,7 +3214,7 @@ export default function PatientProfile() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 active:scale-95 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer"
                 >
                   Simpan Terapi
                 </button>
@@ -3241,8 +3236,8 @@ export default function PatientProfile() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-ink">Tambah Terapi / Plan Manual</h3>
-                <p className="text-[11px] text-ink-muted">Tambahkan rencana terapi atau tindakan ke CPPT</p>
+                <h3 className="text-sm font-semibold text-ink">Tambah Terapi / Plan Manual</h3>
+                <p className="text-xs text-ink-muted">Tambahkan rencana terapi atau tindakan ke CPPT</p>
               </div>
               <button type="button" onClick={() => setAddingTerapiNoteId(null)} className="rounded-full p-1.5 text-ink-muted hover:bg-slate-100 transition-colors">
                 <X size={18} />
@@ -3251,7 +3246,7 @@ export default function PatientProfile() {
 
             <form onSubmit={handleAddTerapi} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Kategori</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Kategori</label>
                 <CustomSelect
                   value={newTerapiForm.kategori}
                   onChange={(val) => setNewTerapiForm({ ...newTerapiForm, kategori: val as KategoriTerapi })}
@@ -3261,7 +3256,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Nama Item / Obat (Fornas/ICD-9)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Nama Item / Obat (Fornas/ICD-9)</label>
                 <PredictiveInput
                   type={newTerapiForm.kategori === 'Diagnostik' ? 'procedure' : 'drug'}
                   required
@@ -3283,7 +3278,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Dosis / Instruksi</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Dosis / Instruksi</label>
                 <input
                   value={newTerapiForm.dosis_keterangan}
                   onChange={(e) => setNewTerapiForm({ ...newTerapiForm, dosis_keterangan: e.target.value })}
@@ -3323,7 +3318,7 @@ export default function PatientProfile() {
                   <div className="mt-2.5 p-3 rounded-2xl bg-amber-50/60 border border-amber-200/70 space-y-2.5">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Tipe</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Tipe</label>
                         <CustomSelect
                           value={newTerapiForm.tracking.tipe}
                           onChange={(val) => {
@@ -3345,7 +3340,7 @@ export default function PatientProfile() {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Tgl Mulai</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Tgl Mulai</label>
                         <DateInput
                           value={newTerapiForm.tracking.tgl_mulai}
                           onChange={(val) => {
@@ -3364,7 +3359,7 @@ export default function PatientProfile() {
 
                     {newTerapiForm.tracking.tipe === 'durasi' ? (
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Target Hari</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Target Hari</label>
                         <div className="flex items-center gap-1.5">
                           <input
                             type="number"
@@ -3396,7 +3391,7 @@ export default function PatientProfile() {
                                     },
                                   })
                                 }}
-                                className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                                className={`px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer tabular-nums ${
                                   newTerapiForm.tracking?.target_hari === d
                                     ? 'bg-amber-600 text-white'
                                     : 'bg-white border border-amber-200 text-amber-800'
@@ -3410,7 +3405,7 @@ export default function PatientProfile() {
                       </div>
                     ) : (
                       <div>
-                        <label className="block text-[10px] font-bold text-amber-900 uppercase mb-1">Tahap / Dosis Tap-Down</label>
+                        <label className="block text-xs font-semibold text-amber-900 mb-1">Tahap / Dosis Tap-Down</label>
                         <input
                           type="text"
                           value={newTerapiForm.tracking.tahap_taper || ''}
@@ -3443,7 +3438,7 @@ export default function PatientProfile() {
                 <button
                   type="submit"
                   disabled={!newTerapiForm.nama_item.trim()}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 disabled:opacity-40 active:scale-95 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 active:scale-95 transition-colors cursor-pointer"
                 >
                   Tambah Item
                 </button>
@@ -3465,8 +3460,8 @@ export default function PatientProfile() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-ink">Edit Catatan CPPT</h3>
-                <p className="text-[11px] text-ink-muted">Tanggal: {formatDate(editingNote.tanggal)}</p>
+                <h3 className="text-sm font-semibold text-ink">Edit Catatan CPPT</h3>
+                <p className="text-xs text-ink-muted tabular-nums">Tanggal: {formatDate(editingNote.tanggal)}</p>
               </div>
               <button type="button" onClick={() => setEditingNote(null)} className="rounded-full p-1.5 text-ink-muted hover:bg-slate-100 transition-colors">
                 <X size={18} />
@@ -3475,7 +3470,7 @@ export default function PatientProfile() {
 
             <form onSubmit={handleSaveEditNote} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Tanggal CPPT (DD/MM/YY)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Tanggal CPPT (DD/MM/YY)</label>
                 <DateInput
                   value={editingNote.tanggal}
                   onChange={(val) => setEditingNote({ ...editingNote, tanggal: val })}
@@ -3484,7 +3479,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Subjective (S)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Subjective (S)</label>
                 <textarea
                   rows={2}
                   value={editingNote.S}
@@ -3505,7 +3500,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Objective - Penunjang (O Penunjang)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Objective - Penunjang (O Penunjang)</label>
                 <textarea
                   rows={2}
                   value={editingNote.O_penunjang}
@@ -3516,7 +3511,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Assessment (A) - 1 baris per diagnosis</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Assessment (A) - 1 baris per diagnosis</label>
                 <textarea
                   rows={2}
                   value={editingNote.A}
@@ -3527,7 +3522,7 @@ export default function PatientProfile() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Catatan Bebas (di luar SOAP)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Catatan Bebas (di luar SOAP)</label>
                 <textarea
                   rows={2}
                   value={editingNote.catatan}
@@ -3541,13 +3536,13 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={() => setEditingNote(null)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 active:scale-95 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer"
                 >
                   Simpan CPPT
                 </button>
@@ -3569,10 +3564,10 @@ export default function PatientProfile() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-ink">
+                <h3 className="text-sm font-semibold text-ink">
                   {penunjangForm.id ? 'Edit Pemeriksaan Penunjang' : 'Tambah Pemeriksaan Penunjang'}
                 </h3>
-                <p className="text-[11px] text-ink-muted">Kelola laboratorium, radiologi, dan penunjang diagnostik</p>
+                <p className="text-xs text-ink-muted">Kelola laboratorium, radiologi, dan penunjang diagnostik</p>
               </div>
               <button
                 type="button"
@@ -3586,19 +3581,17 @@ export default function PatientProfile() {
             <form onSubmit={handleSavePenunjang} className="space-y-3.5">
               {/* Pilihan Kategori */}
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1.5">Kategori Penunjang</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1.5">Kategori Penunjang</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['Laboratorium', 'Radiologi', 'Lainnya'] as const).map((kat) => (
                     <button
                       key={kat}
                       type="button"
                       onClick={() => setPenunjangForm({ ...penunjangForm, kategori: kat })}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer border text-center ${
+                      className={`py-2 px-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer border text-center ${
                         penunjangForm.kategori === kat
                           ? kat === 'Laboratorium'
                             ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                            : kat === 'Radiologi'
-                            ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
                             : 'bg-slate-700 text-white border-slate-700 shadow-sm'
                           : 'bg-white text-ink border-slate-200 hover:bg-slate-50'
                       }`}
@@ -3611,7 +3604,7 @@ export default function PatientProfile() {
 
               {/* Nama Pemeriksaan & Suggestions */}
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Nama Pemeriksaan (ICD-9-CM)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Nama Pemeriksaan (ICD-9-CM)</label>
                 <PredictiveInput
                   type="procedure"
                   procedureCategory={penunjangForm.kategori}
@@ -3641,7 +3634,7 @@ export default function PatientProfile() {
                       key={sug}
                       type="button"
                       onClick={() => setPenunjangForm({ ...penunjangForm, nama_pemeriksaan: sug })}
-                      className="px-2 py-0.5 rounded-lg bg-surface hover:bg-slate-200/80 text-[10px] font-semibold text-ink-muted hover:text-ink whitespace-nowrap cursor-pointer transition-colors shrink-0"
+                      className="px-2 py-0.5 rounded-lg bg-surface hover:bg-slate-200/80 text-xs font-semibold text-ink-muted hover:text-ink whitespace-nowrap cursor-pointer transition-colors shrink-0"
                     >
                       {sug}
                     </button>
@@ -3652,7 +3645,7 @@ export default function PatientProfile() {
               {/* Tanggal & Status */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Tanggal (DD/MM/YY)</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Tanggal (DD/MM/YY)</label>
                   <DateInput
                     required
                     value={penunjangForm.tanggal}
@@ -3661,7 +3654,7 @@ export default function PatientProfile() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-ink-muted mb-1">Status Hasil</label>
+                  <label className="block text-xs font-semibold text-ink-muted mb-1">Status Hasil</label>
                   <CustomSelect
                     value={penunjangForm.status}
                     onChange={(val) =>
@@ -3681,7 +3674,7 @@ export default function PatientProfile() {
 
               {/* Hasil / Temuan */}
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                <label className="block text-xs font-semibold text-ink-muted mb-1">
                   Hasil / Kesimpulan Pemeriksaan
                   {penunjangForm.status === 'menunggu' && (
                     <span className="text-amber-600 font-normal ml-1">(opsional bila belum selesai)</span>
@@ -3704,7 +3697,7 @@ export default function PatientProfile() {
 
               {/* Indikasi / Catatan Tambahan */}
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Indikasi / Catatan Klinis (Opsional)</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Indikasi / Catatan Klinis (Opsional)</label>
                 <input
                   value={penunjangForm.catatan}
                   onChange={(e) => setPenunjangForm({ ...penunjangForm, catatan: e.target.value })}
@@ -3715,7 +3708,7 @@ export default function PatientProfile() {
 
               {/* Lampiran Gambar / Berkas */}
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Foto Lampiran / Berkas Hasil</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Foto Lampiran / Berkas Hasil</label>
                 <div className="flex items-center gap-2">
                   <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-surface hover:bg-slate-100 text-xs font-bold text-ink cursor-pointer transition-colors">
                     <Upload size={14} className="text-primary" />
@@ -3749,7 +3742,7 @@ export default function PatientProfile() {
                           ) : (
                             <div className="size-full flex flex-col items-center justify-center p-1 bg-slate-100 text-slate-600">
                               <FileText size={16} />
-                              <span className="text-[8px] font-bold truncate max-w-full px-0.5">{att.name}</span>
+                              <span className="text-xs font-semibold truncate max-w-full px-0.5">{att.name}</span>
                             </div>
                           )}
                           <button
@@ -3771,14 +3764,14 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={() => setShowAddPenunjangModal(false)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={!penunjangForm.nama_pemeriksaan.trim()}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 disabled:opacity-40 active:scale-95 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 active:scale-95 transition-colors cursor-pointer"
                 >
                   Simpan Penunjang
                 </button>
@@ -3800,9 +3793,9 @@ export default function PatientProfile() {
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-ink">Input Hasil Pemeriksaan</h3>
-                <p className="text-xs font-bold text-primary mt-0.5">{quickHasilItem.nama_pemeriksaan}</p>
-                <p className="text-[11px] text-ink-muted">{formatDate(quickHasilItem.tanggal)}</p>
+                <h3 className="text-sm font-semibold text-ink">Input Hasil Pemeriksaan</h3>
+                <p className="text-xs font-semibold text-primary mt-0.5">{quickHasilItem.nama_pemeriksaan}</p>
+                <p className="text-xs text-ink-muted tabular-nums">{formatDate(quickHasilItem.tanggal)}</p>
               </div>
               <button
                 type="button"
@@ -3815,7 +3808,7 @@ export default function PatientProfile() {
 
             <form onSubmit={handleSaveQuickHasil} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold text-ink-muted mb-1">Hasil / Ekspertise</label>
+                <label className="block text-xs font-semibold text-ink-muted mb-1">Hasil / Ekspertise</label>
                 <textarea
                   autoFocus
                   required
@@ -3831,14 +3824,14 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={() => setShowQuickHasilModal(false)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={!quickHasilText.trim()}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-br from-primary to-primary-deep text-xs font-bold text-white shadow-md shadow-primary/25 disabled:opacity-40 active:scale-95 transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 active:scale-95 transition-colors cursor-pointer"
                 >
                   Simpan Hasil
                 </button>
@@ -3920,8 +3913,8 @@ export default function PatientProfile() {
                     key: 'Lepas Rawat' as KeteranganKrs,
                     label: 'Lepas Rawat',
                     sub: 'Selesai Rawat Bersama / Konsul',
-                    borderSelected: 'border-teal-500 bg-teal-50/60 ring-1 ring-teal-500/25 text-teal-950',
-                    dotSelected: 'border-teal-600 bg-teal-600',
+                    borderSelected: 'border-emerald-500 bg-emerald-50/60 ring-1 ring-emerald-500/25 text-emerald-950',
+                    dotSelected: 'border-emerald-600 bg-emerald-600',
                   },
                 ].map((opt) => {
                   const isSelected = krsForm.keterangan_krs === opt.key
@@ -3941,7 +3934,7 @@ export default function PatientProfile() {
                           if (opt.key !== 'Alih Rawat') setIsCustomDept(false)
                           if (opt.key !== 'Rujuk') setIsCustomRs(false)
                         }}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                           isSelected
                             ? opt.borderSelected
                             : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/70 bg-white text-ink'
@@ -3955,9 +3948,9 @@ export default function PatientProfile() {
                           >
                             {isSelected && <span className="size-1.5 rounded-full bg-white" />}
                           </div>
-                          <span className="text-xs font-bold">{opt.label}</span>
+                          <span className="text-xs font-semibold">{opt.label}</span>
                         </div>
-                        <span className="text-[11px] text-ink-muted font-medium">{opt.sub}</span>
+                        <span className="text-xs text-ink-muted font-medium">{opt.sub}</span>
                       </button>
 
                       {/* Dropdown Spesifik Alih Rawat — Tepat di bawah Alih Rawat */}
@@ -4037,7 +4030,7 @@ export default function PatientProfile() {
               {/* Tanggal Keluar */}
               <div>
                 <div className="mb-1">
-                  <label className="block text-[11px] font-bold text-ink-muted">Tanggal Keluar</label>
+                  <label className="block text-xs font-semibold text-ink-muted">Tanggal Keluar</label>
                 </div>
                 <DateInput
                   value={krsForm.tgl_krs}
@@ -4051,24 +4044,24 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={() => setShowKrsModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className={`px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md active:scale-95 transition-all cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer ${
                     krsForm.keterangan_krs === 'Meninggal'
-                      ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/25'
+                      ? 'bg-rose-600 hover:bg-rose-700'
                       : krsForm.keterangan_krs === 'APS'
-                      ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/25'
+                      ? 'bg-amber-600 hover:bg-amber-700'
                       : krsForm.keterangan_krs === 'Alih Rawat'
-                      ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/25'
+                      ? 'bg-indigo-600 hover:bg-indigo-700'
                       : krsForm.keterangan_krs === 'Rujuk'
-                      ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/25'
+                      ? 'bg-sky-600 hover:bg-sky-700'
                       : krsForm.keterangan_krs === 'Lepas Rawat'
-                      ? 'bg-teal-600 hover:bg-teal-700 shadow-teal-600/25'
-                      : 'bg-primary hover:bg-primary-deep shadow-primary/25'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-primary hover:bg-primary-deep'
                   }`}
                 >
                   Konfirmasi {krsForm.keterangan_krs === 'Meninggal' ? 'MD' : krsForm.keterangan_krs === 'APS' ? 'APS' : krsForm.keterangan_krs === 'Alih Rawat' ? 'Alih Rawat' : krsForm.keterangan_krs === 'Rujuk' ? 'Rujuk' : krsForm.keterangan_krs === 'Lepas Rawat' ? 'Lepas Rawat' : 'KRS'}
@@ -4097,8 +4090,8 @@ export default function PatientProfile() {
                   <ArrowLeftRight size={16} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-ink">Alih DPJP Utama (Leader)</h3>
-                  <p className="text-[11px] text-ink-muted">Pasien: {formatPatientDisplayName(patient.title, patient.nama_depan || (patient as any).inisial)}</p>
+                  <h3 className="text-sm font-semibold text-ink">Alih DPJP Utama (Leader)</h3>
+                  <p className="text-xs text-ink-muted">Pasien: {formatPatientDisplayName(patient.title, patient.nama_depan || (patient as any).inisial)}</p>
                 </div>
               </div>
               <button
@@ -4133,7 +4126,7 @@ export default function PatientProfile() {
                   ]}
                   buttonClassName="h-10 rounded-xl border border-slate-300 px-3 text-xs bg-white text-ink font-semibold shadow-2xs"
                 />
-                <p className="text-[11px] text-ink-muted mt-1.5 leading-relaxed">
+                <p className="text-xs text-ink-muted mt-1.5 leading-relaxed">
                   {newLeader === 'Neuro'
                     ? 'Neuro akan menjadi Leader / DPJP Utama pasien ini.'
                     : `${newLeader} akan menjadi Leader / DPJP Utama. Neuro akan tetap ikut merawat sebagai Raber.`}
@@ -4144,13 +4137,13 @@ export default function PatientProfile() {
                 <button
                   type="button"
                   onClick={() => setShowAlihLeaderModal(false)}
-                  className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-bold text-ink hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-semibold text-ink hover:bg-slate-50 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 h-10 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-deep shadow-md shadow-primary/20 cursor-pointer"
+                  className="flex-1 h-10 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep transition-colors cursor-pointer"
                 >
                   Simpan Alih Leader
                 </button>
@@ -4171,7 +4164,7 @@ export default function PatientProfile() {
       )}
 
       {toast && (
-        <aside aria-label="Notifikasi" className="fixed inset-x-0 bottom-24 z-[60] mx-auto w-fit max-w-[90%] rounded-2xl bg-gradient-to-r from-primary to-primary-deep px-5 py-2.5 text-xs font-bold text-white shadow-xl shadow-primary/35 border border-white/20 animate-in fade-in slide-in-from-bottom-2">
+        <aside aria-label="Notifikasi" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-primary-deep px-5 py-3 text-xs font-semibold text-white shadow-xl animate-in fade-in zoom-in-95">
           {toast}
         </aside>
       )}

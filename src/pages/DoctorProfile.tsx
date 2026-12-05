@@ -187,13 +187,13 @@ export default function DoctorProfile() {
         <button
           onClick={() => navigate(-1)}
           aria-label="Kembali"
-          className="flex size-11 items-center justify-center rounded-2xl glass-card text-ink-muted hover:text-ink active:scale-95 transition-all cursor-pointer shrink-0"
+          className="flex size-11 items-center justify-center rounded-2xl glass-card text-ink-muted hover:text-ink active:scale-95 transition-colors cursor-pointer shrink-0"
         >
           <ChevronLeft size={22} />
         </button>
 
         <div className="glass-blue-hero rounded-3xl px-5 py-4 text-white shadow-xl flex-1">
-          <h1 className="h1 text-2xl font-black text-white">Profil Dokter</h1>
+          <h1 className="h1 text-2xl font-semibold text-white">Profil Dokter</h1>
         </div>
       </div>
 
@@ -209,7 +209,7 @@ export default function DoctorProfile() {
                 className="size-24 rounded-3xl object-cover ring-4 ring-primary/20 shadow-lg"
               />
             ) : (
-              <div className="flex size-24 items-center justify-center rounded-3xl bg-gradient-to-br from-primary to-primary-deep text-white font-black text-3xl shadow-lg ring-4 ring-primary/20">
+              <div className="flex size-24 items-center justify-center rounded-3xl bg-primary text-white font-semibold text-3xl shadow-sm ring-4 ring-primary/20">
                 {name?.[0]?.toUpperCase() || 'D'}
               </div>
             )}
@@ -218,7 +218,7 @@ export default function DoctorProfile() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               title="Ganti Foto"
-              className="absolute -bottom-1.5 -right-1.5 flex size-9 items-center justify-center rounded-2xl bg-primary text-white shadow-md hover:bg-primary-deep active:scale-95 transition-all cursor-pointer ring-2 ring-white"
+              className="absolute -bottom-1.5 -right-1.5 flex size-9 items-center justify-center rounded-2xl bg-primary text-white shadow-md hover:bg-primary-deep active:scale-95 transition-colors cursor-pointer ring-2 ring-white"
             >
               <Camera size={16} />
             </button>
@@ -252,7 +252,7 @@ export default function DoctorProfile() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="dr. Nama Dokter, Gelar"
-              className="w-full rounded-2xl border border-surface bg-surface/80 px-4 py-3 text-xs font-bold text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
+              className="w-full rounded-2xl border border-surface bg-surface/80 px-4 py-3 text-xs font-semibold text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors"
             />
           </div>
 
@@ -273,7 +273,7 @@ export default function DoctorProfile() {
                 value={customSpecialty}
                 onChange={(e) => setCustomSpecialty(e.target.value)}
                 placeholder="Ketik spesialisasi dokter..."
-                className="w-full rounded-2xl border border-surface bg-surface/80 px-4 py-3 text-xs font-bold text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all mt-2"
+                className="w-full rounded-2xl border border-surface bg-surface/80 px-4 py-3 text-xs font-semibold text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors mt-2"
               />
             )}
           </div>
@@ -293,7 +293,7 @@ export default function DoctorProfile() {
             <button
               type="button"
               onClick={handleSaveProfile}
-              className="w-full flex items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-deep px-5 py-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+              className="w-full flex items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep px-5 py-3.5 text-xs font-semibold text-white active:scale-95 transition-colors cursor-pointer"
             >
               {saved ? 'Tersimpan' : 'Simpan'}
             </button>
@@ -305,7 +305,7 @@ export default function DoctorProfile() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 rounded-2xl bg-red-50 hover:bg-red-100 text-red-600 font-bold py-3.5 text-xs transition-all border border-red-200/50 cursor-pointer active:scale-95 shadow-xs"
+            className="w-full flex items-center justify-center gap-2 rounded-2xl bg-red-50 hover:bg-red-100 text-red-600 font-semibold py-3.5 text-xs transition-colors border border-red-200/50 cursor-pointer active:scale-95"
           >
             <LogOut size={16} />
             <span>Keluar</span>
@@ -315,7 +315,7 @@ export default function DoctorProfile() {
 
       {/* Toast Notification */}
       {toast && (
-        <aside aria-label="Notifikasi" className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit max-w-[90%] rounded-2xl bg-gradient-to-r from-primary to-primary-deep px-5 py-2.5 text-xs font-bold text-white shadow-xl shadow-primary/35 border border-white/20 animate-in fade-in slide-in-from-bottom-2">
+        <aside aria-label="Notifikasi" className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] pointer-events-none w-max max-w-[90vw] rounded-2xl bg-primary-deep px-5 py-3 text-xs font-semibold text-white shadow-xl animate-in fade-in zoom-in-95">
           {toast}
         </aside>
       )}
