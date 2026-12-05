@@ -1,16 +1,17 @@
 import { useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search, ChevronRight, Pill, Clock } from 'lucide-react'
+import { Search, ChevronRight } from 'lucide-react'
 import { db } from '../db'
 import Masked from '../components/Masked'
 import CustomSelect from '../components/CustomSelect'
+import { PageHeader } from '../components/ui/PageHeader'
 import { formatDate, hariKe } from '../utils/dateFormat'
 import { cleanNamaDepan } from '../utils/patientName'
 import { appCache, cacheHospitals, cacheWards, cacheAllPatients, cacheNotes } from '../utils/dataCache'
 
 const inputCls =
-  'w-full rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 shadow-2xs transition-colors'
+  'w-full min-h-[44px] rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-500 outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 shadow-xs transition-colors'
 
 export default function RekamMedis() {
   const [q, setQ] = useState('')
@@ -130,12 +131,12 @@ export default function RekamMedis() {
   }, [q, patients, filterJaminan, filterStatus, filterPeran])
 
   return (
-    <main className="space-y-5 p-5">
-      {/* Banner — 1 Baris */}
-      <div className="glass-blue-hero rounded-3xl px-5 py-4 text-white flex items-center justify-between">
-        <h1 className="h1 text-2xl font-semibold text-white">Buku Log Pasien</h1>
-        <span className="text-xs font-medium text-white/90 tabular-nums">Total {patients?.length ?? 0} Pasien</span>
-      </div>
+    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-8">
+      {/* Banner — Seragam dengan tab lain */}
+      <PageHeader
+        title="Buku Log Pasien"
+        subtitle={`${patients?.length ?? 0} pasien tercatat`}
+      />
 
       {/* Kontrol & Toggle Tampilan Lengkap / Ringkas */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -186,7 +187,7 @@ export default function RekamMedis() {
         </div>
 
         {/* Toggle Lengkap / Ringkas */}
-        <label className="flex cursor-pointer items-center gap-2 rounded-2xl bg-white border border-slate-300 px-3 py-2 shadow-2xs hover:bg-slate-50 transition-colors">
+        <label className="min-h-[44px] flex cursor-pointer items-center gap-2 rounded-2xl bg-white border border-slate-300 px-3.5 py-2 shadow-xs hover:bg-slate-50 transition-colors">
           <span className="text-xs font-bold text-ink">
             {isRingkas ? 'Tampilan Ringkas' : 'Tampilan Lengkap'}
           </span>
@@ -340,22 +341,22 @@ export default function RekamMedis() {
               {/* Tampilan Lengkap: Rincian Diagnosa, Obat Aktif & Tanggal */}
               {!isRingkas && (
                 <div className="mt-3 pt-3 border-t border-surface space-y-2 text-xs text-ink animate-in fade-in">
-                  <div className="grid grid-cols-2 gap-2 text-xs text-ink-muted">
-                    <p className="flex items-center gap-1">
-                      <Clock size={14} className="text-primary" /> MRS: <b>{formatDate(p.tgl_mrs)}</b>
+                  <div className="grid grid-cols-2 gap-2 text-xs text-ink-muted tabular-nums">
+                    <p>
+                      MRS · <b className="text-ink">{formatDate(p.tgl_mrs)}</b>
                     </p>
                     {p.tgl_onset && (
-                      <p className="flex items-center gap-1">
-                        <Clock size={14} className="text-amber-600" /> Onset: <b>{formatDate(p.tgl_onset)}</b>
+                      <p>
+                        Onset · <b className="text-ink">{formatDate(p.tgl_onset)}</b>
                       </p>
                     )}
                   </div>
 
                   {/* Terapi Aktif */}
                   {activeMeds.length > 0 && (
-                    <div className="rounded-2xl bg-surface/60 p-2.5 space-y-1">
-                      <p className="caption font-bold flex items-center gap-1 text-primary">
-                        <Pill size={14} /> Terapi Berjalan ({activeMeds.length}):
+                    <div className="rounded-2xl bg-surface/60 p-3 space-y-1">
+                      <p className="text-xs font-semibold text-primary">
+                        Terapi Berjalan ({activeMeds.length})
                       </p>
                       <p className="text-xs text-ink truncate leading-tight">
                         {activeMeds.slice(0, 3).map((m: any) => `${m.nama_item} ${m.dosis_keterangan}`).join(' · ')}

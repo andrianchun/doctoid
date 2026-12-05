@@ -2,11 +2,12 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  Stethoscope, Plus, Search,
+  Plus, Search,
   Edit3, Trash2, Eye, EyeOff, Settings as SettingsIcon,
   ChevronDown, ChevronUp, X, BedDouble
 } from 'lucide-react'
 import { db, type PoliLog, type Hospital } from '../db'
+import { PageHeader, HeaderIconButton } from '../components/ui/PageHeader'
 import { useUi } from '../store'
 import { verifyBiometric } from '../webauthn'
 import Masked from '../components/Masked'
@@ -214,79 +215,58 @@ export default function RawatJalan() {
   }
 
   return (
-    <main className="space-y-4 p-4 sm:p-5">
-      {/* Header Banner Rawat Jalan */}
-      <div className="glass-blue-hero rounded-3xl p-5 text-white relative overflow-hidden">
-        <div className="relative z-10 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-2xl bg-white/15 text-white">
-                <Stethoscope size={18} />
-              </span>
-              <div>
-                <h1 className="h1 text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                  Rawat Jalan (Poli)
-                </h1>
-                <p className="caption text-xs text-white/80 font-medium tabular-nums">
-                  {formatDate(todayStr, 'DD MMM YYYY')}
-                </p>
-              </div>
-            </div>
-
-            {/* Tombol Aksi Header */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleToggleMask}
-                aria-label={unmasked ? 'Sensor Identitas Pasien' : 'Buka Sensor Identitas'}
-                className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
-                title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas'}
-              >
-                {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/pengaturan')}
-                aria-label="Pengaturan"
-                className="flex size-9 cursor-pointer items-center justify-center rounded-2xl bg-white/15 text-white hover:bg-white/25 active:scale-95 transition-colors"
-                title="Pengaturan"
-              >
-                <SettingsIcon size={16} />
-              </button>
-            </div>
-          </div>
-
-          {/* Quick CTA di Banner */}
-          <div className="flex items-center justify-between pt-2 border-t border-white/15">
-            <div className="text-xs font-medium text-white/85 tabular-nums">
-              Hari ini:{' '}
-              <span className="font-semibold text-white">
-                {poliLogs.filter((p) => p.tanggal === todayStr).reduce((acc, curr) => acc + (curr.jumlah_pasien || 0), 0)}{' '}
-                pasien
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedPoliForEdit(undefined)
-                setShowPoliModal(true)
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-white text-primary-deep text-xs font-semibold hover:bg-slate-50 active:scale-[0.98] transition-[background-color,transform] cursor-pointer"
+    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-8">
+      {/* Header Rawat Jalan */}
+      <PageHeader
+        title="Rawat Jalan"
+        subtitle={formatDate(todayStr, 'DD MMM YYYY')}
+        rightSlot={
+          <>
+            <HeaderIconButton
+              onClick={handleToggleMask}
+              label={unmasked ? 'Sensor Identitas Pasien' : 'Buka Sensor Identitas'}
+              title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas'}
             >
-              <Plus size={16} className="text-primary" />
-              <span>Catat Pasien Poli</span>
-            </button>
+              {unmasked ? <Eye size={18} /> : <EyeOff size={18} />}
+            </HeaderIconButton>
+            <HeaderIconButton
+              onClick={() => navigate('/pengaturan')}
+              label="Pengaturan"
+              title="Pengaturan"
+            >
+              <SettingsIcon size={18} />
+            </HeaderIconButton>
+          </>
+        }
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-xs font-medium text-white/85 tabular-nums">
+            Hari ini:{' '}
+            <span className="font-semibold text-white">
+              {poliLogs.filter((p) => p.tanggal === todayStr).reduce((acc, curr) => acc + (curr.jumlah_pasien || 0), 0)}{' '}
+              pasien
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPoliForEdit(undefined)
+              setShowPoliModal(true)
+            }}
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-white text-primary-deep text-xs font-semibold hover:bg-slate-50 active:scale-[0.98] transition-[background-color,transform] cursor-pointer"
+          >
+            <Plus size={16} className="text-primary" />
+            <span>Catat Sesi Poli</span>
+          </button>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Filter Faskes (Pill Horizontal) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
         <button
           type="button"
           onClick={() => setFilterHospitalId(0)}
-          className={`h-9 rounded-full px-4 text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] rounded-full px-4 text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap ${
             !filterHospitalId
               ? 'bg-primary text-white shadow-xs'
               : 'glass-card text-ink-muted hover:text-ink'
@@ -299,7 +279,7 @@ export default function RawatJalan() {
             key={h.id}
             type="button"
             onClick={() => setFilterHospitalId(h.id!)}
-            className={`flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
               filterHospitalId === h.id
                 ? 'text-white shadow-xs'
                 : 'glass-card text-ink-muted hover:text-ink'
@@ -317,8 +297,7 @@ export default function RawatJalan() {
 
       {/* Filter Baris 2: Periode & Tipe Poli */}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Pilihan Periode */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs">
           {[
             { id: 'hari_ini' as const, label: 'Hari Ini' },
             { id: '7_hari' as const, label: '7 Hari' },
@@ -330,10 +309,10 @@ export default function RawatJalan() {
               key={item.id}
               type="button"
               onClick={() => setFilterPeriod(item.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 filterPeriod === item.id
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {item.label}
@@ -341,7 +320,6 @@ export default function RawatJalan() {
           ))}
         </div>
 
-        {/* Pilihan Tipe Poli */}
         <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200 text-xs">
           {[
             { id: 'semua' as const, label: 'Semua Tipe' },
@@ -352,10 +330,10 @@ export default function RawatJalan() {
               key={t.id}
               type="button"
               onClick={() => setFilterTipePoli(t.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 filterTipePoli === t.id
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {t.label}
@@ -489,16 +467,13 @@ export default function RawatJalan() {
         </div>
 
         {filteredLogs.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-xs">
-            <div className="size-12 mx-auto rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <Stethoscope size={24} />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-slate-800">Belum ada catatan rawat jalan</p>
-              <p className="caption text-xs text-slate-500 mt-1">
+          <div className="rounded-3xl border border-slate-200/90 bg-white p-8 text-center space-y-3 shadow-xs">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-900">Belum ada catatan rawat jalan</p>
+              <p className="text-xs text-slate-600 max-w-xs mx-auto">
                 {searchQuery
-                  ? 'Tidak ada data poli yang cocok dengan pencarian'
-                  : 'Catat sesi poli hari ini dengan foto berkas atau hitung cepat'}
+                  ? 'Tidak ada data poli yang cocok dengan kata kunci pencarian.'
+                  : 'Catat sesi poli hari ini lewat foto lembar registrasi atau hitung cepat.'}
               </p>
             </div>
             <button
@@ -507,7 +482,7 @@ export default function RawatJalan() {
                 setSelectedPoliForEdit(undefined)
                 setShowPoliModal(true)
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep transition-colors cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep active:scale-[0.98] transition-colors cursor-pointer"
             >
               <Plus size={16} />
               <span>Catat Pasien Poli</span>
@@ -557,25 +532,27 @@ export default function RawatJalan() {
                   </div>
 
                   {/* Actions: Edit & Hapus */}
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0 -mr-1 -mt-1">
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedPoliForEdit(log)
                         setShowPoliModal(true)
                       }}
-                      className="flex size-8 items-center justify-center rounded-xl hover:bg-slate-100 text-slate-600 hover:text-primary transition-colors cursor-pointer"
+                      className="flex size-10 items-center justify-center rounded-xl hover:bg-slate-100 text-slate-600 hover:text-primary transition-colors cursor-pointer"
+                      aria-label="Ubah Sesi Poli"
                       title="Ubah Sesi Poli"
                     >
-                      <Edit3 size={16} />
+                      <Edit3 size={17} />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteSesi(log)}
-                      className="flex size-8 items-center justify-center rounded-xl hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                      className="flex size-10 items-center justify-center rounded-xl hover:bg-rose-50 text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                      aria-label="Hapus Sesi Poli"
                       title="Hapus Sesi Poli"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={17} />
                     </button>
                   </div>
                 </div>

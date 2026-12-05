@@ -223,7 +223,7 @@ export default function Rekap() {
                             APS
                           </span>
                         ) : p.keterangan_krs === 'Alih Rawat' ? (
-                          <span className="rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 text-xs font-bold">
+                          <span className="rounded-full bg-primary/10 text-primary-deep border border-primary/20 px-2.5 py-0.5 text-xs font-semibold">
                             Alih Rawat {p.detail_krs ? `(${p.detail_krs})` : ''}
                           </span>
                         ) : p.keterangan_krs === 'Rujuk' ? (

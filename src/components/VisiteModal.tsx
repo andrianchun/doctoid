@@ -41,7 +41,7 @@ import {
   formatPenunjangToString,
 } from '../utils/visitePemfis'
 import { cleanNamaDepan, formatPatientDisplayName } from '../utils/patientName'
-import { notifyParserFinished } from '../utils/nativeNotify'
+import { clearParserNotifications, notifyParserFinished } from '../utils/nativeNotify'
 import Masked from './Masked'
 import DateInput from './DateInput'
 import TimeInput from './TimeInput'
@@ -844,6 +844,7 @@ export default function VisiteModal({
       }
 
       triggerCloudSync(50)
+      clearParserNotifications({ type: 'visite', patientId: patient.id }).catch(() => {})
 
       onSaved(`Visite ${formatPatientDisplayName(patient.title, patient.nama_depan)} berhasil dicatat`)
       onClose()

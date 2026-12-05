@@ -32,7 +32,7 @@ import { chatPasien, rapikan, type ChatMsg } from '../ai'
 import { applyMicroUpdate } from '../microUpdate'
 import { formatDate, hariKe, getLocalDateString } from '../utils/dateFormat'
 import { cleanNamaDepan, formatPatientDisplayName } from '../utils/patientName'
-import { notifyParserFinished } from '../utils/nativeNotify'
+import { clearParserNotifications, notifyParserFinished } from '../utils/nativeNotify'
 import VisiteModal from '../components/VisiteModal'
 import BatchTerapiModal from '../components/BatchTerapiModal'
 import DateInput from '../components/DateInput'
@@ -457,6 +457,19 @@ export default function PatientProfile() {
   useEffect(() => {
     if (patient) cachePatient(patient)
   }, [patient])
+
+  // Bersihkan notifikasi parsing profil pasien ini saat dokter membukanya / kembali ke halaman
+  useEffect(() => {
+    if (!pid) return
+    const clearForThisPatient = () => {
+      if (document.visibilityState === 'visible') {
+        clearParserNotifications({ type: 'patient_profile', patientId: pid }).catch(() => {})
+      }
+    }
+    clearForThisPatient()
+    document.addEventListener('visibilitychange', clearForThisPatient)
+    return () => document.removeEventListener('visibilitychange', clearForThisPatient)
+  }, [pid])
 
   useEffect(() => {
     if (notes && pid) {
@@ -1182,12 +1195,14 @@ export default function PatientProfile() {
 
       triggerCloudSync(50)
       const pDisp = formatPatientDisplayName(patient.title, patient.nama_depan)
-      notifyParserFinished(pDisp, 'Hasil foto SIMRS berhasil diekstrak ke CPPT', {
-        type: 'patient_profile',
-        route: `/pasien/${patient.id}`,
-        patientId: patient.id,
-        patientName: pDisp,
-      })
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        notifyParserFinished(pDisp, 'Hasil foto SIMRS berhasil diekstrak ke CPPT', {
+          type: 'patient_profile',
+          route: `/pasien/${patient.id}`,
+          patientId: patient.id,
+          patientName: pDisp,
+        })
+      }
       notify(`Data ${pDisp} telah disimpan ke CPPT ✓`)
     } catch (err: any) {
       console.error(err)

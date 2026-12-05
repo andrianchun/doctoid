@@ -27,6 +27,7 @@ import {
 import { db, type Jaminan, type TerapiItem, type DiagnosisItem, type RegexField, type Patient, type RawatEpisode, type PeranRawat, type InboxItem, type AttachmentTag } from '../db'
 import { DEPT_ALIH_RAWAT } from './PatientProfile'
 import Masked from '../components/Masked'
+import { PageHeader, HeaderIconButton } from '../components/ui/PageHeader'
 import ResizableTextarea from '../components/ResizableTextarea'
 import AttachmentMenu from '../components/AttachmentMenu'
 import CustomSelect from '../components/CustomSelect'
@@ -42,7 +43,7 @@ import DateInput from '../components/DateInput'
 import { useBodyScrollLock } from '../utils/useBodyScrollLock'
 import { extractClinicalMetrics } from '../utils/clinicalExtractor'
 import { analyzeAndClassifyAttachments } from '../utils/clinicalVision'
-import { notifyParserFinished } from '../utils/nativeNotify'
+import { clearParserNotifications, notifyParserFinished } from '../utils/nativeNotify'
 import { triggerCloudSync } from '../sync'
 import {
   clearAllDeliveredNotifications,
@@ -1195,6 +1196,7 @@ export default function Brainstorm() {
       }
 
       await db.brainstormDraft.delete(1)
+      clearParserNotifications({ type: 'brainstorm' }).catch(() => {})
       setRaw('')
       setAttachments([])
       setKomentarAnalisis('')
@@ -1402,6 +1404,7 @@ export default function Brainstorm() {
     setHospitalId(0)
     setWardId(0)
     await db.brainstormDraft.delete(1)
+    clearParserNotifications({ type: 'brainstorm' }).catch(() => {})
     notify('Formulir berhasil dikosongkan')
   }
 
@@ -1907,6 +1910,7 @@ export default function Brainstorm() {
     lastParsedRef.current = null
 
     await db.brainstormDraft.delete(1)
+    clearParserNotifications({ type: 'brainstorm' }).catch(() => {})
     setRaw('')
     setAttachments([])
     setKomentarAnalisis('')
@@ -1923,41 +1927,39 @@ export default function Brainstorm() {
 
   return (
     <>
-    <main className="space-y-5 p-5 pb-36">
+    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-36">
 
-      {/* Banner Utama — 1 Baris */}
-      <div className="glass-blue-hero rounded-3xl px-5 py-4 text-white shadow-xl flex items-center justify-between">
-        <h1 className="h1 text-2xl font-semibold text-white">Catat Pasien</h1>
-        <div className="flex items-center gap-2">
-          {/* Tombol Pesan Konsulan WhatsApp */}
-          <button
-            type="button"
-            onClick={() => setShowInboxModal(true)}
-            className="relative flex items-center justify-center size-9 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-95 text-white transition-colors cursor-pointer border border-white/20"
-            title="Pesan Konsulan Masuk"
-            aria-label="Pesan Konsulan Masuk"
-          >
-            <MessageSquare size={18} />
-            {pendingInboxItems.length > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-xs font-semibold tabular-nums text-white shadow-sm">
-                {pendingInboxItems.length}
-              </span>
-            )}
-          </button>
-
-          {isFormFilled && (
-            <button
-              type="button"
-              onClick={() => setShowClearConfirmModal(true)}
-              className="flex items-center justify-center size-9 rounded-2xl bg-white/15 hover:bg-rose-500/80 active:scale-95 text-white transition-colors cursor-pointer border border-white/20 animate-in fade-in zoom-in-95 duration-200"
-              title="Kosongkan formulir"
-              aria-label="Kosongkan formulir"
+      {/* Banner Utama — Seragam */}
+      <PageHeader
+        title="Catat Pasien"
+        rightSlot={
+          <>
+            <HeaderIconButton
+              onClick={() => setShowInboxModal(true)}
+              label="Pesan Konsulan Masuk"
+              title="Pesan Konsulan Masuk"
             >
-              <X size={18} />
-            </button>
-          )}
-        </div>
-      </div>
+              <MessageSquare size={18} />
+              {pendingInboxItems.length > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-xs font-semibold tabular-nums text-white shadow-sm">
+                  {pendingInboxItems.length}
+                </span>
+              )}
+            </HeaderIconButton>
+
+            {isFormFilled && (
+              <HeaderIconButton
+                onClick={() => setShowClearConfirmModal(true)}
+                variant="danger"
+                label="Kosongkan formulir"
+                title="Kosongkan formulir"
+              >
+                <X size={18} />
+              </HeaderIconButton>
+            )}
+          </>
+        }
+      />
 
       {/* Indikator Latar Belakang jika Import Konsulan Sedang Berjalan */}
       {importingInboxId && !showInboxModal && (
@@ -2086,16 +2088,16 @@ export default function Brainstorm() {
 
       {/* Indikator Mode Readmisi */}
       {selectedPatient && (
-        <div className="rounded-3xl border border-amber-300/40 bg-amber-500/20 backdrop-blur-sm p-4 text-white animate-in fade-in slide-in-from-top-1 shadow-sm">
+        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-slate-900 animate-in fade-in slide-in-from-top-1 shadow-xs">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-amber-200">
-                Mode Readmisi (Rawat Inap Baru)
+              <p className="text-xs font-semibold text-amber-800">
+                Mode Readmisi · Rawat Inap Baru
               </p>
-              <p className="mt-0.5 text-xs text-white/90 truncate">
-                Menyambung riwayat: <b>{selectedPatient.title} {selectedPatient.nama_depan}</b> · RM: <Masked value={selectedPatient.no_rm} type="rm" />
+              <p className="mt-0.5 text-xs text-slate-800 truncate">
+                Menyambung riwayat <b className="text-slate-900">{selectedPatient.title} {selectedPatient.nama_depan}</b> · RM <Masked value={selectedPatient.no_rm} type="rm" />
               </p>
-              <p className="caption text-white/70 mt-0.5">
+              <p className="caption text-slate-600 mt-0.5">
                 Rawat sebelumnya: {formatDate(selectedPatient.tgl_mrs)} {selectedPatient.diagnosis_utama ? `(${selectedPatient.diagnosis_utama})` : ''}
               </p>
             </div>
@@ -2208,13 +2210,13 @@ export default function Brainstorm() {
                     dpjp_utama: role === 'Leader' ? 'Neuro' : form.dpjp_utama === 'Neuro' ? 'IPD' : form.dpjp_utama,
                   })
                 }}
-                className={`py-2.5 rounded-2xl text-xs font-semibold border transition-colors cursor-pointer ${
+                className={`min-h-[44px] py-2.5 rounded-2xl text-xs font-semibold border transition-colors cursor-pointer ${
                   form.peran_rawat === role
                     ? role === 'Leader'
                       ? 'bg-primary text-white border-primary shadow-xs'
                       : role === 'Raber'
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                      : 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                      ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
+                      : 'bg-sky-700 text-white border-sky-700 shadow-xs'
                     : 'bg-slate-100/90 text-slate-700 border-slate-300 hover:bg-white'
                 }`}
               >
@@ -2279,7 +2281,7 @@ export default function Brainstorm() {
             {hospitalId && wardId && hospitals && allWards ? (() => {
                const h = hospitals.find(x => x.id === hospitalId)
                const w = allWards.find(x => x.id === wardId)
-               if (!h || !w) return <span className="text-slate-400 font-normal">Pilih Faskes & Ruangan</span>
+               if (!h || !w) return <span className="text-slate-500 font-normal">Pilih Faskes & Ruangan</span>
                return (
                  <div className="flex items-center gap-2 truncate">
                    <span className="font-bold text-primary">{h.nama}</span>
@@ -2289,7 +2291,7 @@ export default function Brainstorm() {
                  </div>
                )
             })() : (
-              <span className="text-slate-400 font-normal">Pilih Faskes & Ruangan</span>
+              <span className="text-slate-500 font-normal">Pilih Faskes & Ruangan</span>
             )}
             <ChevronDown size={16} className="text-ink-muted shrink-0 ml-2" />
           </button>

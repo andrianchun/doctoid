@@ -6,6 +6,7 @@ import { db } from '../db'
 import { triggerCloudSync, autoRepairMissingAttachmentMedia } from '../sync'
 import { extractDemografi } from '../parser'
 import { getFirebaseAuth, ensureFirebaseAuthSession } from '../auth'
+import { clearParserNotifications, PARSER_CHANNEL_ID } from './nativeNotify'
 import { isValidImageDataUrl, normalizeMediaUrl } from '../components/ClinicalMediaCard'
 
 function sanitizeInboxAttachments(incomingAtts: any[] = [], existingAtts: any[] = []): any[] {
@@ -470,11 +471,27 @@ export async function clearDeliveredNotifications(itemId?: number | string) {
   if (!Capacitor.isNativePlatform()) return
 
   try {
+    const delivered = await LocalNotifications.getDeliveredNotifications().catch(() => ({ notifications: [] }))
+    const deliveredList = delivered.notifications || []
+
     if (itemId !== undefined) {
-      const id = typeof itemId === 'number' && itemId < 2147483647 ? itemId : getNotificationIdForItem({ id: itemId })
-      await LocalNotifications.cancel({ notifications: [{ id }] }).catch(() => {})
-      const delivered = await LocalNotifications.getDeliveredNotifications().catch(() => ({ notifications: [] }))
-      const matching = (delivered.notifications || []).filter((n) => n.id === id)
+      const hashedId = getNotificationIdForItem({ id: itemId })
+      const numId = Number(itemId)
+      const candidateIds = new Set<number>([hashedId])
+      if (Number.isFinite(numId) && numId > 0 && numId < 2147483647) {
+        candidateIds.add(numId)
+      }
+
+      await LocalNotifications.cancel({
+        notifications: Array.from(candidateIds).map((id) => ({ id })),
+      }).catch(() => {})
+
+      const keyStr = String(itemId)
+      const matching = deliveredList.filter((n: any) => {
+        if (candidateIds.has(n?.id)) return true
+        const ex = n?.extra || {}
+        return String(ex.inboxId || '') === keyStr || String(ex.created_at || '') === keyStr
+      })
       if (matching.length > 0) {
         await LocalNotifications.removeDeliveredNotifications({
           notifications: matching,
@@ -485,14 +502,11 @@ export async function clearDeliveredNotifications(itemId?: number | string) {
 
   try {
     const pendingCount = await db.inboxQueue.where('status').equals('pending').count()
-    if (pendingCount <= 1) {
+    if (pendingCount === 0) {
       await LocalNotifications.removeAllDeliveredNotifications().catch(() => {})
       await PushNotifications.removeAllDeliveredNotifications().catch(() => {})
     }
-  } catch {
-    await LocalNotifications.removeAllDeliveredNotifications().catch(() => {})
-    await PushNotifications.removeAllDeliveredNotifications().catch(() => {})
-  }
+  } catch {}
 }
 
 // Bersihkan seluruh notifikasi konsulan WhatsApp dari status bar
@@ -618,28 +632,40 @@ if (typeof window !== 'undefined') {
         if (notifType === 'wa_inbox') {
           openWaInboxInApp()
           syncWaInboxToDexie()
-        } else if (notifType === 'visite') {
-          if (extra.patientId) {
-            sessionStorage.setItem('doctoid_open_visite_patient_id', String(extra.patientId))
-            window.dispatchEvent(new CustomEvent('doctoid_nav_visite', { detail: extra }))
-          }
-        } else if (notifType === 'patient_profile') {
-          if (extra.patientId) {
-            window.dispatchEvent(new CustomEvent('doctoid_nav_route', { detail: { route: extra.route || `/pasien/${extra.patientId}` } }))
-          }
+          await clearDeliveredNotifications(extra.inboxId ?? notification.notification?.id)
         } else {
-          // Default Brainstorm / Catat Pasien: buka form rekam medis, JANGAN buka modal inbox
-          sessionStorage.removeItem('doctoid_auto_open_inbox')
-          localStorage.removeItem('doctoid_auto_open_inbox')
-          window.dispatchEvent(new CustomEvent('doctoid_nav_route', { detail: { route: '/brainstorm' } }))
+          if (notifType === 'visite') {
+            if (extra.patientId) {
+              sessionStorage.setItem('doctoid_open_visite_patient_id', String(extra.patientId))
+              window.dispatchEvent(new CustomEvent('doctoid_nav_visite', { detail: extra }))
+            }
+          } else if (notifType === 'patient_profile') {
+            if (extra.patientId) {
+              window.dispatchEvent(new CustomEvent('doctoid_nav_route', { detail: { route: extra.route || `/pasien/${extra.patientId}` } }))
+            }
+          } else {
+            // Default Brainstorm / Catat Pasien: buka form rekam medis, JANGAN buka modal inbox
+            sessionStorage.removeItem('doctoid_auto_open_inbox')
+            localStorage.removeItem('doctoid_auto_open_inbox')
+            window.dispatchEvent(new CustomEvent('doctoid_nav_route', { detail: { route: '/brainstorm' } }))
+          }
+
+          if (channelId === PARSER_CHANNEL_ID || extra.isParserNotif || notifType !== 'wa_inbox') {
+            await clearParserNotifications({
+              type: notifType,
+              patientId: extra.patientId,
+              patientName: extra.patientName,
+            }).catch(() => {})
+          }
         }
 
-        if (notification.notification) {
-          await LocalNotifications.removeDeliveredNotifications({
-            notifications: [notification.notification],
-          }).catch(() => {})
+        if (notification.notification?.id) {
+          const delivered = await LocalNotifications.getDeliveredNotifications().catch(() => ({ notifications: [] }))
+          const matched = (delivered.notifications || []).filter((n) => n.id === notification.notification.id)
+          if (matched.length > 0) {
+            await LocalNotifications.removeDeliveredNotifications({ notifications: matched }).catch(() => {})
+          }
         }
-        await clearDeliveredNotifications()
       })
     }
   } catch {}

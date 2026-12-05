@@ -304,7 +304,7 @@ export default function Lock() {
           )}
         </div>
 
-        <p className="text-xs text-slate-400 pt-6 w-full max-w-sm mx-auto text-left">
+        <p className="text-xs text-slate-600 pt-6 w-full max-w-sm mx-auto text-left">
           Doctoid · Buku Log Klinis Pribadi
         </p>
       </section>
@@ -316,16 +316,19 @@ export default function Lock() {
           onClick={() => setShowTermsModal(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="terms-modal-title"
             className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl bg-white shadow-2xl p-5 sm:p-6 space-y-4 select-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
-              <h3 className="text-xl font-semibold text-slate-900">Syarat, Ketentuan &amp; Privasi</h3>
+              <h3 id="terms-modal-title" className="text-xl font-semibold text-slate-900">Syarat, Ketentuan &amp; Privasi</h3>
               <button
                 type="button"
                 aria-label="Tutup Syarat dan Ketentuan"
                 onClick={() => setShowTermsModal(false)}
-                className="flex size-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="flex size-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>

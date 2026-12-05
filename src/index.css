@@ -124,6 +124,20 @@ body {
   -webkit-tap-highlight-color: transparent;
   background-color: var(--color-surface);
   color: var(--color-ink);
+  caret-color: var(--color-primary);
+}
+
+::selection {
+  background-color: rgba(37, 99, 235, 0.16);
+  color: #1E3A8A;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 /* Safe Area Insets (Edge-to-edge / Status Bar padding) */
@@ -182,8 +196,8 @@ input, textarea, [contenteditable="true"] {
 
 .glass-blue-hero {
   background-color: #1D4ED8;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
 }
 
 /* Dot Notifikasi Putih Bersih */
