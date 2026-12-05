@@ -2632,8 +2632,13 @@ async function sanitizeAndMigrateInbox() {
     }
     let modified = false
     for (const it of inboxList) {
-      // 1. Sanitasi identitas pasien (perbaiki jika sebelumnya keliru "IGD atas nama", "muntah", dll)
-      if (!it.parsed_data?.nama_depan || /atas nama|igd/i.test(it.parsed_data.nama_depan) || !isValidWaName(it.parsed_data.nama_depan)) {
+      // 1. Sanitasi identitas pasien (perbaiki jika sebelumnya keliru "IGD atas nama", "dr. bade lapor", "muntah", dll)
+      if (
+        !it.parsed_data?.nama_depan ||
+        /atas nama|igd|bade\s*lapor|ass?l?m|dokter|izin|ijin|konsul/i.test(it.parsed_data.nama_depan) ||
+        it.parsed_data?.title === 'dr.' ||
+        !isValidWaName(it.parsed_data.nama_depan)
+      ) {
         const info = extractWaPatientInfo(it.raw_text)
         it.parsed_data = {
           ...(it.parsed_data || {}),
