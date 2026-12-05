@@ -54,12 +54,12 @@ function DownloadProgress({ progress, isApk }: { progress: number; isApk?: boole
 
 import { DOCTOID_D_ICON } from '../assets/doctoidIconD'
 
-function DoctoidBrandIcon({ className = 'size-20' }: { className?: string }) {
+function DoctoidBrandIcon({ className = 'size-14' }: { className?: string }) {
   return (
     <img
       src={DOCTOID_D_ICON}
       alt="Doctoid"
-      className={`${className} border border-slate-200 p-2 bg-slate-50 object-contain shrink-0`}
+      className={`${className} object-contain shrink-0 scale-125`}
     />
   )
 }

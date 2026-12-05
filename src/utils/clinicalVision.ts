@@ -15,6 +15,7 @@ export interface SimrsSoapExtract {
   nama_depan?: string
   no_rm?: string
   usia?: string
+  tgl_mrs?: string
   S?: string
   O_pemfis?: string
   O_penunjang?: string
@@ -32,6 +33,7 @@ export interface ClinicalVisionResult {
   penunjangTextSummary: string
   hasAbnormalLab: boolean
   simrsSoap?: SimrsSoapExtract
+  examDate?: string
 }
 
 function getGeminiApiKeys(): string[] {
@@ -186,6 +188,7 @@ interface GeminiVisionParsedOutput {
   ekg_summary?: string
   radiologi_summary?: string
   pdx?: string[]
+  exam_date?: string
   simrs_soap?: SimrsSoapExtract
 }
 
@@ -247,16 +250,18 @@ ATURAN KLINIS WAJIB:
    - JANGAN masukkan pemeriksaan yang gambarnya/hasilnya SUDAH ADA di lampiran ke dalam pdx! (Karena hasil pemeriksaan tersebut sudah masuk ke data penunjang).
    - pdx HANYA untuk usulan pemeriksaan diagnostik lanjutan yang BELUM ADA di lampiran (misal: jika disarankan "Pro CT Angiografi", "Rencana Echocardiografi", "Cek Profil Lipid"). Jika tidak ada usulan baru, kosongkan: "pdx": [].
 
-6. SCREENSHOT LAYAR SIMRS (mis. SIMRS Khanza "Riwayat S.O.A.P.I.E", Medifirst, dll.):
+6. SCREENSHOT LAYAR SIMRS (mis. SIMRS Khanza "Riwayat S.O.A.P.I.E", Medifirst, dll.) & TANGGAL PEMERIKSAAN:
+   - Jika pada lembar hasil Lab atau layar SIMRS terlihat tanggal pemeriksaan / tanggal kunjungan / tanggal MRS (mis. "04-12-2026" atau "2026-12-04"), tulis pada "exam_date" dalam format "YYYY-MM-DD" (kosongkan "" jika tidak terlihat).
    - Jika ada gambar berupa screenshot layar komputer/aplikasi SIMRS dengan kolom Anamnesis/Subjektif (S), Pemeriksaan Fisik/Objektif (O), Asesmen (A), Planning/Pemberian Obat (P):
      * Baca teks kolom secara teliti meskipun huruf kecil.
      * Isi objek "simrs_soap":
        - "nama_depan", "no_rm", "usia": dari header identitas pasien SIMRS (jika terlihat).
+       - "tgl_mrs": tanggal kunjungan/SOAP SIMRS format "YYYY-MM-DD" jika terlihat.
        - "S": keluhan utama, RPS, RPD, RPO dari kolom Subjektif/Anamnesis.
        - "O_pemfis": KU, GCS, TD, Nadi/HR, RR, Suhu, SpO2, K/L, Thorax, Cor, Abd, Ekstremitas, Motorik, N. Cranialis dari kolom Objektif.
        - "O_penunjang": bila ada hasil penunjang/lab/radiologi tertulis di SIMRS.
        - "A": array string diagnosis dari kolom Asesmen.
-       - "P": array string obat/tindakan medis dari kolom Planning/Pemberian Obat (mis. "SL Captopril 12.5 mg", "IVFD NS 20 tpm", "Inj. Omeprazole 40 mg"); ABAIKAN item BHP/alat habis pakai seperti spuit, infuset, wing needle, handsaplast.
+       - "P": array string obat/tindakan medis dari kolom Planning/Pemberian Obat (mis. "SL Captopril 12.5 mg", "IVFD NS 20 tpm", "Inj. Omeprazole 40 mg"); ABAIKAN item BHP/alat habis pakai seperti medicut, venflon, abbocath, spuit, infuset, wing needle, handsaplast.
    - Jika TIDAK ada screenshot SIMRS, abaikan atau kosongkan "simrs_soap".
 
 OUTPUT HARUS BERUPA JSON VALID dengan struktur persis seperti ini:
@@ -268,6 +273,7 @@ OUTPUT HARUS BERUPA JSON VALID dengan struktur persis seperti ini:
   "ekg_summary": "Sinus Rhythm, HR 78 bpm, tidak tampak aritmia/PVC/AF, ST-T changes (-)",
   "radiologi_summary": "CT Scan Kepala: Infark lakunar kapsula interna D\nXray Thorax: Kardiomegali",
   "pdx": [],
+  "exam_date": "",
   "simrs_soap": null
 }`
 
@@ -365,6 +371,7 @@ function mergeVisionResult(
     penunjangTextSummary: normalizePenunjangText(penunjangSections.join('\n\n')),
     hasAbnormalLab: Boolean(visionData.lab_abnormal && visionData.lab_abnormal.length > 0),
     simrsSoap: visionData.simrs_soap || undefined,
+    examDate: visionData.exam_date && /^\d{4}-\d{2}-\d{2}$/.test(visionData.exam_date) ? visionData.exam_date : undefined,
   }
 }
 

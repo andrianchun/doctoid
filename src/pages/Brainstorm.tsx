@@ -56,7 +56,7 @@ import {
 import { splitTitleAndName, cleanNamaDepan, isValidPatientName } from '../utils/patientName'
 import { convertToWebP } from '../utils/mediaCompress'
 import { normalizePenunjangText, resolvePenunjangModalityName } from '../utils/penunjangNormalizer'
-import { evaluateClinicalGuardrails, normalizeTherapyName } from '../utils/clinicalGuardrails'
+import { evaluateClinicalGuardrails, normalizeTherapyName, sortDiagnosisItems, sortTherapyItems } from '../utils/clinicalGuardrails'
 import { resolveIcd10 } from '../utils/clinicalDictionary'
 import { DOCTOID_D_ICON } from '../assets/doctoidIconD'
 
@@ -70,7 +70,15 @@ function formatWaConsultReply(A: DiagnosisItem[], P: TerapiItem[]): string {
 
   const blocks: string[] = []
   if (validA.length > 0) {
-    blocks.push(`A:\n${validA.map((d) => `- ${d.nama_diagnosis.trim()}`).join('\n')}`)
+    blocks.push(
+      `A:\n${validA
+        .map((d) => {
+          const cleanName = d.nama_diagnosis.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '').trim()
+          const code = d.icd10 || resolveIcd10(cleanName)
+          return `- ${cleanName}${code ? ` [${code}]` : ''}`
+        })
+        .join('\n')}`
+    )
   }
   if (pdx.length > 0) {
     blocks.push(
@@ -372,7 +380,7 @@ export default function Brainstorm() {
       let parsedSoapData: Partial<FormState> = {}
       if (item.raw_text) {
         try {
-          const { data, success } = localParse(item.raw_text, regexRules)
+          const { data, success } = localParse(item.raw_text, regexRules, item.created_at)
 
           const candidateName = (data.nama_depan && isValidPatientName(data.nama_depan))
             ? data.nama_depan
@@ -454,6 +462,32 @@ export default function Brainstorm() {
           if (visionRes.penunjangTextSummary) {
             visionPenunjangText = visionRes.penunjangTextSummary
           }
+          const simrsDate = visionRes.simrsSoap?.tgl_mrs
+          const labExamDate = visionRes.examDate
+          const hasExplicitMrsInText = /(?:tgl\s*mrs|mrs|tgl\s*masuk|masuk\s*rs)\s*[:-]/i.test(item.raw_text || '')
+          const msgRefDate = parsedSoapData.tgl_mrs || today()
+
+          // Gunakan tanggal SIMRS jika valid, atau examDate Lab HANYA jika selisih <= 2 hari dari waktu pesan WA
+          // (mencegah lab/CT lama dari RS perujuk menggeser tgl_mrs!)
+          let detectedPhotoDate = ''
+          if (simrsDate && /^\d{4}-\d{2}-\d{2}$/.test(simrsDate)) {
+            detectedPhotoDate = simrsDate
+          } else if (labExamDate && /^\d{4}-\d{2}-\d{2}$/.test(labExamDate)) {
+            const diffDays = Math.round(
+              (new Date(msgRefDate).getTime() - new Date(labExamDate).getTime()) / (1000 * 60 * 60 * 24)
+            )
+            if (diffDays >= 0 && diffDays <= 2) {
+              detectedPhotoDate = labExamDate
+            }
+          }
+
+          if (detectedPhotoDate && !hasExplicitMrsInText) {
+            const oldMrs = parsedSoapData.tgl_mrs
+            parsedSoapData.tgl_mrs = detectedPhotoDate
+            if (!parsedSoapData.tgl_onset || parsedSoapData.tgl_onset === oldMrs) {
+              parsedSoapData.tgl_onset = detectedPhotoDate
+            }
+          }
           if (visionRes.simrsSoap) {
             const ss = visionRes.simrsSoap
             if (!parsedSoapData.nama_depan && ss.nama_depan && isValidPatientName(ss.nama_depan)) {
@@ -477,15 +511,18 @@ export default function Brainstorm() {
                   nama_diagnosis: d,
                   icd10: '',
                 }))
-              parsedSoapData.A = [...existingA, ...extraA]
+              parsedSoapData.A = sortDiagnosisItems([...existingA, ...extraA])
             }
             if (Array.isArray(ss.P) && ss.P.length > 0) {
               const existingP = parsedSoapData.P || []
-              const seenP = new Set(existingP.map((p) => p.nama_item.trim().toLowerCase()))
+              const seenP = new Set(existingP.map((p) => normalizeTherapyName(p.nama_item) || p.nama_item.trim().toLowerCase()))
               const extraP = ss.P
                 .map((line) => lineToTerapi(line, today()))
-                .filter((it) => it.nama_item && !isNonTherapyText(it.nama_item) && !seenP.has(it.nama_item.toLowerCase()))
-              parsedSoapData.P = [...existingP, ...extraP]
+                .filter((it) => {
+                  const key = normalizeTherapyName(it.nama_item) || it.nama_item.trim().toLowerCase()
+                  return it.nama_item && !isNonTherapyText(it.nama_item) && !seenP.has(key)
+                })
+              parsedSoapData.P = sortTherapyItems([...existingP, ...extraP])
             }
           }
         } catch (err) {
@@ -531,10 +568,12 @@ export default function Brainstorm() {
         .filter((vp) => !existingPNames.has(vp.nama_item.trim().toLowerCase()))
         .filter((vp) => !isAlreadyInPenunjang(vp.nama_item))
 
-      // Filter seluruh finalP dari item non-terapi (seperti "Jawaban / Advis Dokter", "Raseno", dll.)
-      const finalP = [...currentP, ...newPdx]
-        .filter((p) => !isNonTherapyText(p.nama_item))
-        .filter((p) => !(p.kategori === 'Diagnostik' && isAlreadyInPenunjang(p.nama_item)))
+      // Filter seluruh finalP dari item non-terapi & urutkan sesuai tier PDx/PTx
+      const finalP = sortTherapyItems(
+        [...currentP, ...newPdx]
+          .filter((p) => !isNonTherapyText(p.nama_item))
+          .filter((p) => !(p.kategori === 'Diagnostik' && isAlreadyInPenunjang(p.nama_item)))
+      )
 
       const rawName = parsedSoapData.nama_depan || form.nama_depan
       const { title: resolvedTitle, nama_depan: resolvedNama } = splitTitleAndName(
@@ -1193,49 +1232,81 @@ export default function Brainstorm() {
     [form.S, form.O_pemfis, form.O_penunjang, form.A, form.P]
   )
 
-  // Diff ringkas untuk Usulan Analisis AI (hanya tampilkan yang ditambah, diubah dosis, atau dihapus)
+  // Diff ringkas untuk Usulan Analisis AI (hanya tampilkan yang benar-benar ditambah, diubah dosis bermakna, atau dihapus)
   const analysisDiff = useMemo(() => {
     if (!stagedAnalysis) return null
 
-    const formANames = new Set(form.A.map((a) => a.nama_diagnosis.trim().toLowerCase()).filter(Boolean))
-    const stagedANames = new Set(stagedAnalysis.A.map((a) => a.nama_diagnosis.trim().toLowerCase()).filter(Boolean))
+    const normDx = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/\s*\[[a-z]\d{2}(?:\.\d+)?\]\s*/gi, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+
+    const isSameDx = (a: string, b: string) => {
+      const na = normDx(a)
+      const nb = normDx(b)
+      if (!na || !nb) return false
+      return na === nb || (na.length >= 5 && nb.length >= 5 && (na.includes(nb) || nb.includes(na)))
+    }
+
+    const normTherapySemantic = (s: string) =>
+      normalizeTherapyName(s)
+        .replace(/\bhead of bed\b|\bhob\b/g, 'hobe')
+        .replace(/\boksigenasi\b|\boksigen\b|\bnasal kanul\b|\bnc\b/g, 'o2')
+        .replace(/\bnacl\b/g, 'ns')
+        .replace(/\baspirin\b|\bminiaspi\b/g, 'aspilet')
+        .replace(/\bbetahistine mesylate\b/g, 'betahistine')
+        .replace(/\btanpa kontras\b/g, 'non kontras')
+        .replace(/\s+/g, ' ')
+        .trim()
+
+    const isSameTherapy = (a: string, b: string) => {
+      const na = normTherapySemantic(a)
+      const nb = normTherapySemantic(b)
+      if (!na || !nb) return false
+      return na === nb || (na.length >= 4 && nb.length >= 4 && (na.includes(nb) || nb.includes(na)))
+    }
+
+    const normDoseCore = (d: string) =>
+      d
+        .toLowerCase()
+        .replace(/\([^)]*(?:statin|gastroprotektor|neuroprotektan|maintanance|maintenance|sintomatis|evaluasi|antiplatelet|lipid)[^)]*\)/gi, '')
+        .replace(/\btetes per menit\b/g, 'tpm')
+        .replace(/×/g, 'x')
+        .replace(/\s+/g, '')
+        .trim()
 
     const addedA = stagedAnalysis.A
       .map((dx, idx) => ({ dx, idx }))
-      .filter(({ dx }) => dx.nama_diagnosis.trim() && !formANames.has(dx.nama_diagnosis.trim().toLowerCase()))
+      .filter(({ dx }) => dx.nama_diagnosis.trim() && !form.A.some((fa) => isSameDx(fa.nama_diagnosis, dx.nama_diagnosis)))
 
-    const removedA = form.A.filter((dx) => dx.nama_diagnosis.trim() && !stagedANames.has(dx.nama_diagnosis.trim().toLowerCase()))
+    const removedA = form.A.filter(
+      (dx) => dx.nama_diagnosis.trim() && !stagedAnalysis.A.some((sa) => isSameDx(sa.nama_diagnosis, dx.nama_diagnosis))
+    )
 
-    const formPByKey = new Map<string, TerapiItem>()
-    for (const p of form.P) {
-      const k = normalizeTherapyName(p.nama_item)
-      if (k && !formPByKey.has(k)) formPByKey.set(k, p)
-    }
-
-    const stagedPKeys = new Set<string>()
     const addedP: { item: TerapiItem; idx: number }[] = []
     const changedP: { item: TerapiItem; oldDose: string; idx: number }[] = []
 
     stagedAnalysis.P.forEach((item, idx) => {
-      const k = normalizeTherapyName(item.nama_item)
-      if (!k) return
-      stagedPKeys.add(k)
-      const existing = formPByKey.get(k)
+      if (!item.nama_item.trim()) return
+      const existing = form.P.find((fp) => isSameTherapy(fp.nama_item, item.nama_item))
       if (!existing) {
         addedP.push({ item, idx })
       } else {
         const oldDose = (existing.dosis_keterangan || '').trim()
         const newDose = (item.dosis_keterangan || '').trim()
-        if (oldDose.toLowerCase() !== newDose.toLowerCase() && newDose) {
+        if (newDose && normDoseCore(oldDose) !== normDoseCore(newDose)) {
           changedP.push({ item, oldDose, idx })
         }
       }
     })
 
-    const removedP = form.P.filter((p) => {
-      const k = normalizeTherapyName(p.nama_item)
-      return Boolean(k) && !stagedPKeys.has(k)
-    })
+    const removedP = form.P.filter(
+      (p) => p.nama_item.trim() && !stagedAnalysis.P.some((sp) => isSameTherapy(sp.nama_item, p.nama_item))
+    )
 
     return { addedA, removedA, addedP, changedP, removedP }
   }, [stagedAnalysis, form.A, form.P])
@@ -2423,31 +2494,40 @@ export default function Brainstorm() {
             <label className="block text-xs font-semibold text-primary">
               Diagnosis Utama
             </label>
-            {(form.A[0]?.icd10 || resolveIcd10(form.A[0]?.nama_diagnosis || '')) && (
-              <span className="text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md tabular-nums">
-                {form.A[0]?.icd10 || resolveIcd10(form.A[0]?.nama_diagnosis || '')}
-              </span>
-            )}
+            {(() => {
+              const rawDx0 = form.A[0]?.nama_diagnosis || ''
+              const emb0 = rawDx0.match(/\s*\[([A-Z]\d{2}(?:\.\d+)?)\]\s*$/i)?.[1] || ''
+              const cleanDx0 = rawDx0.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '').trim()
+              const code0 = form.A[0]?.icd10 || emb0 || resolveIcd10(cleanDx0)
+              return code0 ? (
+                <span className="text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md tabular-nums">
+                  {code0}
+                </span>
+              ) : null
+            })()}
           </div>
           <PredictiveInput
             type="diagnosis"
-            value={form.A[0]?.nama_diagnosis || ''}
+            value={(form.A[0]?.nama_diagnosis || '').replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '').trim()}
             onChange={(val) => {
-              const autoCode = resolveIcd10(val)
+              const cleanVal = val.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '')
+              const autoCode = resolveIcd10(cleanVal)
               const newA = [...form.A]
               if (newA.length === 0) {
-                newA.push({ kategori: 'Utama', nama_diagnosis: val, icd10: autoCode })
+                newA.push({ kategori: 'Utama', nama_diagnosis: cleanVal, icd10: autoCode })
               } else {
-                newA[0] = { ...newA[0], kategori: 'Utama', nama_diagnosis: val, icd10: autoCode }
+                newA[0] = { ...newA[0], kategori: 'Utama', nama_diagnosis: cleanVal, icd10: autoCode }
               }
               set({ A: newA })
             }}
             onSelect={(item) => {
+              const emb = item.name.match(/\s*\[([A-Z]\d{2}(?:\.\d+)?)\]\s*$/i)?.[1] || ''
+              const cleanName = item.name.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '').trim()
               const newA = [...form.A]
               if (newA.length === 0) {
-                newA.push({ kategori: 'Utama', nama_diagnosis: item.name, icd10: item.code || '' })
+                newA.push({ kategori: 'Utama', nama_diagnosis: cleanName, icd10: item.code || emb || resolveIcd10(cleanName) })
               } else {
-                newA[0] = { ...newA[0], kategori: 'Utama', nama_diagnosis: item.name, icd10: item.code || '' }
+                newA[0] = { ...newA[0], kategori: 'Utama', nama_diagnosis: cleanName, icd10: item.code || emb || resolveIcd10(cleanName) }
               }
               set({ A: newA })
             }}
@@ -2465,21 +2545,26 @@ export default function Brainstorm() {
 
           {form.A.slice(1).map((dx, idx) => {
             const actualIndex = idx + 1
-            const displayIcd10 = dx.icd10 || resolveIcd10(dx.nama_diagnosis)
+            const embCode = dx.nama_diagnosis.match(/\s*\[([A-Z]\d{2}(?:\.\d+)?)\]\s*$/i)?.[1] || ''
+            const cleanDxName = dx.nama_diagnosis.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '').trim()
+            const displayIcd10 = dx.icd10 || embCode || resolveIcd10(cleanDxName)
             return (
               <div key={actualIndex} className="flex gap-2 items-center">
                 <div className="flex-1 min-w-0">
                   <PredictiveInput
                     type="diagnosis"
-                    value={dx.nama_diagnosis}
+                    value={cleanDxName}
                     onChange={(val) => {
+                      const cleanVal = val.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '')
                       const newA = [...form.A]
-                      newA[actualIndex] = { ...newA[actualIndex], nama_diagnosis: val, icd10: resolveIcd10(val) }
+                      newA[actualIndex] = { ...newA[actualIndex], nama_diagnosis: cleanVal, icd10: resolveIcd10(cleanVal) }
                       set({ A: newA })
                     }}
                     onSelect={(item) => {
+                      const emb = item.name.match(/\s*\[([A-Z]\d{2}(?:\.\d+)?)\]\s*$/i)?.[1] || ''
+                      const cleanName = item.name.replace(/\s*\[[A-Z]\d{2}(?:\.\d+)?\]\s*$/i, '').trim()
                       const newA = [...form.A]
-                      newA[actualIndex] = { ...newA[actualIndex], nama_diagnosis: item.name, icd10: item.code || resolveIcd10(item.name) }
+                      newA[actualIndex] = { ...newA[actualIndex], nama_diagnosis: cleanName, icd10: item.code || emb || resolveIcd10(cleanName) }
                       set({ A: newA })
                     }}
                     placeholder={`Diagnosis sekunder ${actualIndex} (mis. Hipertensi, DM)...`}
@@ -2617,26 +2702,8 @@ export default function Brainstorm() {
 
       {/* KARTU 5: PLANNING TERAPI */}
       <div className={'glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30 ' + hl('P')}>
-        <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div className="pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">Planning Terapi</h2>
-          {(form.A.length > 0 || form.P.length > 0) && (
-            <button
-              type="button"
-              onClick={async () => {
-                const txt = formatWaConsultReply(form.A, form.P)
-                if (!txt) return
-                try {
-                  await navigator.clipboard.writeText(txt)
-                  notify('Jawaban WA disalin')
-                } catch {
-                  notify('Gagal menyalin teks')
-                }
-              }}
-              className="text-xs font-bold text-primary hover:underline cursor-pointer"
-            >
-              Salin WA
-            </button>
-          )}
         </div>
 
         <div className="space-y-2">
@@ -2645,8 +2712,9 @@ export default function Brainstorm() {
             .map((it) => {
               const originalIndex = form.P.indexOf(it)
               return (
-                <div key={originalIndex} className="flex items-center gap-2">
-                  <input
+                <div key={originalIndex} className="flex items-stretch gap-2">
+                  <ResizableTextarea
+                    rows={1}
                     value={it.nama_item}
                     onChange={(e) => {
                       const val = e.target.value
@@ -2660,10 +2728,11 @@ export default function Brainstorm() {
                       set({ P: newP })
                     }}
                     placeholder="Nama Obat / Terapi"
-                    className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3.5 py-2.5 outline-none font-semibold text-slate-900 text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors"
+                    className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none font-semibold text-slate-900 text-xs leading-snug placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors resize-none overflow-hidden"
                   />
 
-                  <input
+                  <ResizableTextarea
+                    rows={1}
                     value={it.dosis_keterangan}
                     onChange={(e) => {
                       const newP = [...form.P]
@@ -2671,7 +2740,7 @@ export default function Brainstorm() {
                       set({ P: newP })
                     }}
                     placeholder="Dosis / Ket."
-                    className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors"
+                    className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors resize-none overflow-hidden shrink-0"
                   />
 
                   <button
@@ -2729,84 +2798,81 @@ export default function Brainstorm() {
           className="w-full"
           inputClassName={inputCls}
         />
-
-        {/* Peringatan & Saran Klinis Otomatis (Offline, Tanpa AI) */}
-        {clinicalNotices.length > 0 && (
-          <div className="mt-2 rounded-2xl bg-blue-50/70 p-3.5 space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800 text-xs font-black">
-                !
-              </span>
-              <span className="text-xs font-bold text-slate-900">
-                Perlu Diperhatikan
-              </span>
-            </div>
-            <div className="divide-y divide-blue-100/80">
-              {clinicalNotices.map((n) => {
-                const titleCls =
-                  n.severity === 'critical'
-                    ? 'text-rose-600'
-                    : n.severity === 'warning'
-                    ? 'text-amber-700'
-                    : 'text-slate-900'
-                return (
-                  <div key={n.id} className="py-2 first:pt-0 last:pb-0 space-y-1.5 text-xs">
-                    <div>
-                      <span className={`font-bold ${titleCls}`}>{n.title}</span>
-                      {n.detail && <p className="text-slate-600 leading-snug mt-0.5">{n.detail}</p>}
-                    </div>
-                    {(n.swapPrimaryIndex !== undefined || n.suggestedItem) && (
-                      <div className="flex flex-wrap gap-2">
-                        {n.swapPrimaryIndex !== undefined && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const idx = n.swapPrimaryIndex!
-                              const targetDx = form.A[idx]
-                              if (!targetDx) return
-                              const rest = form.A.filter((_, i) => i !== idx).map((d) => ({ ...d, kategori: 'Sekunder' as const }))
-                              set({
-                                A: [{ ...targetDx, kategori: 'Utama' as const }, ...rest],
-                              })
-                            }}
-                            className="cursor-pointer rounded-xl bg-slate-100 hover:bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-colors"
-                          >
-                            Jadikan Diagnosis Utama
-                          </button>
-                        )}
-                        {n.suggestedItem && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const sug = n.suggestedItem!
-                              set({
-                                P: [
-                                  ...form.P,
-                                  {
-                                    nama_item: sug.nama_item,
-                                    dosis_keterangan: sug.dosis_keterangan,
-                                    kategori: sug.kategori,
-                                    tgl_mulai: today(),
-                                    tgl_stop: null,
-                                    status: 'aktif',
-                                  },
-                                ],
-                              })
-                            }}
-                            className="cursor-pointer rounded-xl bg-slate-100 hover:bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-colors"
-                          >
-                            + Tambah
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Peringatan & Saran Klinis Otomatis (Offline, Tanpa AI) — di luar kartu agar lebar & jelas */}
+      {clinicalNotices.length > 0 && (
+        <div className="rounded-3xl bg-rose-500/10 p-4 space-y-2.5">
+          <div className="flex items-center">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white text-xs font-black">
+              !
+            </span>
+          </div>
+          <div className="divide-y divide-rose-200/60">
+            {clinicalNotices.map((n) => {
+              const titleCls =
+                n.severity === 'critical'
+                  ? 'text-rose-700'
+                  : n.severity === 'warning'
+                  ? 'text-amber-800'
+                  : 'text-slate-900'
+              return (
+                <div key={n.id} className="py-2 first:pt-0 last:pb-0 space-y-1.5 text-xs">
+                  <div>
+                    <span className={`font-bold ${titleCls}`}>{n.title}</span>
+                    {n.detail && <p className="text-slate-700 leading-snug mt-0.5">{n.detail}</p>}
+                  </div>
+                  {(n.swapPrimaryIndex !== undefined || n.suggestedItem) && (
+                    <div className="flex flex-wrap gap-2">
+                      {n.swapPrimaryIndex !== undefined && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const idx = n.swapPrimaryIndex!
+                            const targetDx = form.A[idx]
+                            if (!targetDx) return
+                            const rest = form.A.filter((_, i) => i !== idx).map((d) => ({ ...d, kategori: 'Sekunder' as const }))
+                            set({
+                              A: [{ ...targetDx, kategori: 'Utama' as const }, ...rest],
+                            })
+                          }}
+                          className="cursor-pointer rounded-xl bg-white/90 hover:bg-white px-3 py-1.5 text-xs font-bold text-primary transition-colors"
+                        >
+                          Jadikan Diagnosis Utama
+                        </button>
+                      )}
+                      {n.suggestedItem && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sug = n.suggestedItem!
+                            set({
+                              P: [
+                                ...form.P,
+                                {
+                                  nama_item: sug.nama_item,
+                                  dosis_keterangan: sug.dosis_keterangan,
+                                  kategori: sug.kategori,
+                                  tgl_mulai: today(),
+                                  tgl_stop: null,
+                                  status: 'aktif',
+                                },
+                              ],
+                            })
+                          }}
+                          className="cursor-pointer rounded-xl bg-white/90 hover:bg-white px-3 py-1.5 text-xs font-bold text-primary transition-colors"
+                        >
+                          + Tambah
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {komentarAnalisis && !stagedAnalysis && (
         <div className="rounded-2xl bg-blue-50/80 p-3.5 border border-blue-100">
@@ -2820,19 +2886,38 @@ export default function Brainstorm() {
       {/* Tombol Aksi Form */}
       <div className="flex gap-2 w-full pt-2">
         <button
+          type="button"
           onClick={handleAnalisisClick}
           disabled={busy === 'analisis'}
-          className={`flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-blue-100 px-4 py-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-200 active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || (!form.S.trim() && !form.O_pemfis.trim()) ? 'opacity-50' : ''}`}
+          className={`flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-blue-100 px-3 py-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-200 active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || (!form.S.trim() && !form.O_pemfis.trim()) ? 'opacity-50' : ''}`}
         >
           {busy === 'analisis' && <Loader2 size={16} className="animate-spin" />}
           <span>Analisis</span>
         </button>
         <button
+          type="button"
+          disabled={form.A.length === 0 && form.P.length === 0}
+          onClick={async () => {
+            const txt = formatWaConsultReply(form.A, form.P)
+            if (!txt) return notify('Isi Diagnosis atau Terapi dulu sebelum menyalin.')
+            try {
+              await navigator.clipboard.writeText(txt)
+              notify('Format A & P disalin ke clipboard')
+            } catch {
+              notify('Gagal menyalin teks')
+            }
+          }}
+          className={`flex-1 flex cursor-pointer items-center justify-center rounded-2xl border border-slate-300 bg-white px-3 py-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 active:scale-95 ${form.A.length === 0 && form.P.length === 0 ? 'opacity-50' : ''}`}
+        >
+          Salin AP
+        </button>
+        <button
+          type="button"
           onClick={simpan}
           disabled={busy === 'analisis'}
-          className={`flex-[2] flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-primary hover:bg-primary-deep px-5 py-3 text-xs font-semibold text-white transition-colors active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || !form.nama_depan.trim() ? 'opacity-50' : ''}`}
+          className={`flex-[1.3] flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-primary hover:bg-primary-deep px-4 py-3 text-xs font-semibold text-white transition-colors active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || !form.nama_depan.trim() ? 'opacity-50' : ''}`}
         >
-          <span>Simpan Pasien</span>
+          <span>Simpan</span>
         </button>
       </div>
 
@@ -2979,17 +3064,17 @@ export default function Brainstorm() {
               <p className="text-xs text-slate-600">Tidak ada perubahan diagnosis maupun terapi dari form saat ini.</p>
             )}
 
-          {/* Preview Template Jawaban WA */}
+          {/* Preview Usulan AP */}
           {formatWaConsultReply(stagedAnalysis.A, stagedAnalysis.P) && (
             <div className="space-y-1.5 pt-1 border-t border-slate-200">
-              <div className="text-xs font-bold text-slate-700">Template Jawaban WA</div>
+              <div className="text-xs font-bold text-slate-700">Usulan AP</div>
               <pre className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 whitespace-pre-wrap font-sans leading-relaxed max-h-48 overflow-y-auto select-text">
                 {formatWaConsultReply(stagedAnalysis.A, stagedAnalysis.P)}
               </pre>
             </div>
           )}
 
-          {/* Action Buttons Staging: Batal, Salin WA, & Terapkan */}
+          {/* Action Buttons Staging: Batal, Salin AP, & Terapkan */}
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
@@ -3005,14 +3090,14 @@ export default function Brainstorm() {
                 if (!txt) return
                 try {
                   await navigator.clipboard.writeText(txt)
-                  notify('Jawaban WA disalin')
+                  notify('Usulan AP disalin')
                 } catch {
                   notify('Gagal menyalin teks')
                 }
               }}
               className="flex-1 py-3 px-3.5 rounded-2xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs cursor-pointer transition-colors"
             >
-              Salin Jawaban WA
+              Salin AP
             </button>
             <button
               type="button"
@@ -3373,13 +3458,11 @@ export default function Brainstorm() {
             {importingInboxId && (
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/90 backdrop-blur-xs p-6 animate-in fade-in duration-200">
                 <div className="w-full max-w-xs p-6 space-y-4 text-center animate-in zoom-in-95 duration-200">
-                  <div className="w-12 h-12 mx-auto rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center overflow-hidden">
-                    <img
-                      src={DOCTOID_D_ICON}
-                      alt="Doctoid"
-                      className="w-8 h-8 object-contain animate-doctoid-wipe"
-                    />
-                  </div>
+                  <img
+                    src={DOCTOID_D_ICON}
+                    alt="Doctoid"
+                    className="w-16 h-16 mx-auto object-contain animate-doctoid-wipe scale-125"
+                  />
 
                   <div className="space-y-1">
                     <h4 className="text-sm font-semibold text-slate-900">Memproses Buku Log Pasien</h4>

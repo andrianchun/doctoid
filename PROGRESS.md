@@ -1,7 +1,12 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `0.1.99`
+**Versi Saat Ini:** `1.0.0`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v1.0.0 (2026-12-05)
+- [x] **Ikon Brand & Analisis AI Ringkas:** Pembesaran ikon **D** Doctoid tanpa kotak bingkai + animasi *flicker* halus di [UpdaterAlert.tsx](file:///e:/CODING/docto.id/src/components/UpdaterAlert.tsx), [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), dan [index.css](file:///e:/CODING/docto.id/src/index.css); pembersihan kode ICD-10 ganda di input, penyertaan `[ICD-10]` pada salinan **Salin AP** di baris aksi bawah, serta perbaikan prompt & diff-matching agar **Ringkasan Analisis** hanya menyorot item yang benar-benar salah/kurang tanpa penjelasan bertele-tele.
+- [x] **Guardrails Klinis Lengkap & Auto-Tier A/PDx/PTx:** Penambahan interaksi obat-ke-obat (`Clopidogrel+Omeprazole`, `Antiplatelet+NSAID`, `Spironolakton+ACEi/ARB`, `Simvastatin+Amlodipine`, risiko QT), cek rute/sediaan (`PO` vs `IV`), batas dosis harian (`Paracetamol`/`Ketorolac`), penyesuaian ginjal/hati, cek indikasi antibiotik, awareness terapi tap-down/berbatas hari (`Manitol`, `Steroid`, `Nimodipine`, `DAPT`, `Antibiotik`), blok peringatan `!` merah transparan lebar penuh, serta pengurutan otomatis tier **A**, **PDx**, dan **PTx** + filter BHP SIMRS di [clinicalGuardrails.ts](file:///e:/CODING/docto.id/src/utils/clinicalGuardrails.ts), [parser.ts](file:///e:/CODING/docto.id/src/parser.ts), dan [clinicalVision.ts](file:///e:/CODING/docto.id/src/utils/clinicalVision.ts).
+- [x] **Tanggal MRS/Onset & Notifikasi WA Akurat:** Pemakaian timestamp WA (`item.created_at`) dan tanggal Lab/SIMRS (dengan pengaman > 2 hari untuk lab lama/rujukan) untuk akurasi `tgl_mrs`/`tgl_onset`, serta perbaikan ekstraksi nama pasien (`Tn.Meseni`) pada notifikasi lokal [waInboxSync.ts](file:///e:/CODING/docto.id/src/utils/waInboxSync.ts) dan bot [server.js](file:///e:/CODING/docto.id/scripts/wa-bot/server.js).
 
 ## Rilis v0.1.99 (2026-12-05)
 - [x] **Perbaikan Parser SOAP, ICD-10/9 Otomatis & Alur Inbox:** Peningkatan ekstraksi S/O/A/P di [parser.ts](file:///e:/CODING/docto.id/src/parser.ts) & [visitePemfis.ts](file:///e:/CODING/docto.id/src/utils/visitePemfis.ts), penghapusan kata sapaan/pengantar foto chat WA, pemisahan nama pasien (`Tn.Meseni`), auto-mapping `resolveIcd10` & `resolveIcd9` di [clinicalDictionary.ts](file:///e:/CODING/docto.id/src/utils/clinicalDictionary.ts), serta impor Inbox langsung ke form tanpa menyisakan teks di kotak bawah [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx).

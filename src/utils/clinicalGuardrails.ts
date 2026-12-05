@@ -23,21 +23,128 @@ export function normalizeTherapyName(name: string): string {
   return name
     .toLowerCase()
     .replace(ROUTE_PREFIX_RE, '')
+    .replace(/\b0[.,]9\s*%\b/g, '')
+    .replace(/\bnacl\b/g, 'ns')
     .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\bondancetron\b/g, 'ondansetron')
+    .replace(/\bmetoklopramid\b|\bmetoclopramid\b|\bmetochlopramid(?:e)?\b/g, 'metoclopramide')
+    .replace(/\bdipenhidramin\b|\bdiphenhidramin\b/g, 'diphenhydramine')
+    .replace(/\bnicardipin\b/g, 'nicardipine')
+    .replace(/\bciticolin\b|\bciticholine\b/g, 'citicoline')
+    .replace(/\bomeprazol\b/g, 'omeprazole')
+    .replace(/\branitidin\b/g, 'ranitidine')
+    .replace(/\bketorolak\b/g, 'ketorolac')
+    .replace(/\bparasetamol\b/g, 'paracetamol')
+    .replace(/\bkaptopril\b/g, 'captopril')
+    .replace(/\bamlodipin\b/g, 'amlodipine')
+    .replace(/\bflunarizin\b/g, 'flunarizine')
+    .replace(/\bbetahistin\b/g, 'betahistine')
     .replace(/\s+/g, ' ')
     .trim()
 }
 
+export function getSecondaryDxTier(dx: DiagnosisItem): number {
+  const n = dx.nama_diagnosis.toLowerCase()
+  if (/\?|\bsusp\b|\bdd\b/i.test(n)) return 3 // Diagnosis tentatif / DD paling bawah
+  if (
+    /\b(?:hemiparese|hemiparesis|hemiplegi|disfagia|afasia|disartria|pneumonia|aspirasi|aki\b|hipokalemia|hiponatremia|hiperkalemia|hiperglikemia|hipoglikemia|sepsis|edema\s*serebri|herniasi|kejang|status\s*konvulsivus|ul[ck]us|hematemesis|melena)\b/i.test(
+      n
+    )
+  ) {
+    return 1 // Komplikasi & defisit akut
+  }
+  return 2 // Komorbid kronis / faktor risiko / lainnya
+}
+
+export function sortDiagnosisItems(items: DiagnosisItem[]): DiagnosisItem[] {
+  if (items.length <= 2) return items
+  const primary = { ...items[0], kategori: 'Utama' as const }
+  const secondary = items
+    .slice(1)
+    .map((d) => ({ ...d, kategori: 'Sekunder' as const }))
+    .sort((a, b) => getSecondaryDxTier(a) - getSecondaryDxTier(b))
+  return [primary, ...secondary]
+}
+
+export function getPdxTier(item: TerapiItem): number {
+  const n = item.nama_item.toLowerCase()
+  if (/\b(?:ekg|ecg)\b/i.test(n)) return 1
+  if (/\b(?:ct[\s-]?scan|msct|mri|xray|x-ray|rontgen|ro\b|foto\s*thorax|thorax|usg|echo|radiologi)\b/i.test(n)) return 2
+  if (/\b(?:eeg|tcd|emg|ncv|lumbal\s*pungsi|funduskopi)\b/i.test(n)) return 3
+  if (/\b(?:dl\b|darah\s*lengkap|gda|gds|ur\/cr|ureum|kreatinin|elektrolit|se\b|na\/k|bga|agd|troponin|d-?dimer)\b/i.test(n)) return 4
+  if (/\b(?:gdp|gd2pp|hba1c|lipid|kolesterol|au\b|asam\s*urat|albumin|sgot|sgpt|lab)\b/i.test(n)) return 5
+  if (/\b(?:kultur|mikro|bta|pa\b|biopsi)\b/i.test(n)) return 6
+  if (/\b(?:konsul|raber|alih\s*rawat|sp\.)\b/i.test(n)) return 7
+  return 8
+}
+
+function getPharmaSubTier(n: string): number {
+  if (/\b(?:phenytoin|fenitoin|diazepam|levetiracetam|valproat|furosemide|dexamethasone|deksametason|methylprednisolone|metilprednisolon)\b/i.test(n)) return 1 // Antikejang / Diuretik IV / Steroid IV
+  if (/\b(?:omeprazole|pantoprazole|lansoprazole|esomeprazole|rabeprazole|ranitidine|famotidine|sukralfat|sucralfate|antasida)\b/i.test(n)) return 2 // Gastroprotektan
+  if (/\b(?:ondansetron|ondancetron|metoclopramide|metochlopramide|domperidone|granisetron)\b/i.test(n)) return 3 // Antimual
+  if (/\b(?:paracetamol|ketorolac|metamizole|santagesik|antrain|ibuprofen|meloxicam|diklofenak|tramadol)\b/i.test(n)) return 4 // Antinyeri / Antipiretik
+  if (/\b(?:diphenhydramine|dipenhidramin|betahistine|flunarizine|dimenhydrinate)\b/i.test(n)) return 5 // Antipusing / Antihistamin
+  if (/\b(?:citicoline|citicholine|piracetam|mecobalamin|vit\s*b|neurobion|beneuron|b\s*complex|asam\s*folat)\b/i.test(n)) return 6 // Neuroprotektan / Vitamin
+  if (/\b(?:ceftriaxone|cefotaxime|cefixime|levofloxacin|ciprofloxacin|azithromycin|meropenem|metronidazole|amoxicillin)\b/i.test(n)) return 7 // Antibiotik
+  if (/\b(?:aspilet|aspirin|clopidogrel|ticagrelor|simvastatin|atorvastatin|rosuvastatin)\b/i.test(n)) return 8 // Antiplatelet & Statin
+  if (/\b(?:candesartan|valsartan|losartan|amlodipine|captopril|ramipril|bisoprolol|spironolakton|nicardipine)\b/i.test(n)) return 9 // AntiHT
+  return 10
+}
+
+export function getPtxTier(item: TerapiItem): number {
+  const n = `${item.nama_item} ${item.dosis_keterangan}`.toLowerCase()
+  if (item.kategori === 'Diagnostik') return getPdxTier(item)
+  if (item.kategori === 'Monitoring' || /\b(?:observasi|monitoring|balance\s*cairan|cek\s*gda|ttv\b)\b/i.test(n)) return 95
+  if (item.kategori === 'Edukasi' || /\b(?:edukasi|kie)\b/i.test(n)) return 98
+  if (/\b(?:hobe|head\s*(?:trunk\s*)?up|posisi|semifowler|fowler)\b/i.test(n)) return 20
+  if (/\b(?:o2|oksigen|nasal\s*c|nc\b|nrm\b|masker)\b/i.test(n)) return 30
+  if (/\b(?:nebul|inhalasi|combivent|pulmicort|ventolin|budesonide)\b/i.test(n)) return 35
+  if (item.kategori === 'Non-Farmakologi' || /\b(?:fisioterapi|puasa|gc\b|spooling|ngt|kateter|dc\b|mayo|opa|tirah\s*baring|bed\s*rest|rawat\s*luka|suction)\b/i.test(n)) {
+    return 10
+  }
+  if (/\b(?:ivfd|infus\s*(?:ns|rl|asering|d5|d10|ka-?en)|^ns\b|^rl\b|^asering\b)\b/i.test(item.nama_item)) return 40
+  if (/\b(?:drip|loading|nicardipine|nicardipin|manitol|mannitol|norepinephrine|dopamine|dobutamine)\b/i.test(n)) return 50
+  if (/\b(?:insulin|apidra|novorapid|lantus|levemir|humalog)\b/i.test(n) || /\bsc\b/i.test(item.dosis_keterangan)) return 75
+  if (/\b(?:supp|suppositoria|salep|krim|topikal|tetes)\b/i.test(n)) return 88
+  const sub = getPharmaSubTier(n)
+  const isOral = /^(?:po|oral|sl|pngt|tab|kaps)\b/i.test(item.nama_item.trim()) || /\b(?:po|oral|sl|pngt)\b/i.test(item.dosis_keterangan)
+  if (!isOral && /^(?:inj|injeksi)\b/i.test(item.nama_item.trim())) {
+    return 60 + sub
+  }
+  if (isOral) {
+    return 80 + sub
+  }
+  return 70 + sub
+}
+
+export function sortTherapyItems(items: TerapiItem[]): TerapiItem[] {
+  return [...items].sort((a, b) => {
+    if (a.kategori === 'Diagnostik' && b.kategori !== 'Diagnostik') return -1
+    if (a.kategori !== 'Diagnostik' && b.kategori === 'Diagnostik') return 1
+    if (a.kategori === 'Diagnostik' && b.kategori === 'Diagnostik') {
+      return getPdxTier(a) - getPdxTier(b)
+    }
+    return getPtxTier(a) - getPtxTier(b)
+  })
+}
+
 const DRUG_CLASS_MAP: { token: string; cls: string; label: string }[] = [
+  { token: 'ondansetron', cls: 'antiemetik', label: 'Antiemetik' },
+  { token: 'metoclopramide', cls: 'antiemetik', label: 'Antiemetik' },
+  { token: 'domperidone', cls: 'antiemetik', label: 'Antiemetik' },
+  { token: 'domperidon', cls: 'antiemetik', label: 'Antiemetik' },
+  { token: 'granisetron', cls: 'antiemetik', label: 'Antiemetik' },
   { token: 'simvastatin', cls: 'statin', label: 'Statin' },
   { token: 'atorvastatin', cls: 'statin', label: 'Statin' },
   { token: 'rosuvastatin', cls: 'statin', label: 'Statin' },
   { token: 'pravastatin', cls: 'statin', label: 'Statin' },
-  { token: 'omeprazole', cls: 'ppi', label: 'PPI' },
-  { token: 'pantoprazole', cls: 'ppi', label: 'PPI' },
-  { token: 'lansoprazole', cls: 'ppi', label: 'PPI' },
-  { token: 'esomeprazole', cls: 'ppi', label: 'PPI' },
-  { token: 'rabeprazole', cls: 'ppi', label: 'PPI' },
+  { token: 'omeprazole', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
+  { token: 'pantoprazole', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
+  { token: 'lansoprazole', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
+  { token: 'esomeprazole', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
+  { token: 'rabeprazole', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
+  { token: 'ranitidine', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
+  { token: 'famotidine', cls: 'gastroprotektor', label: 'Gastroprotektor (PPI/H2RA)' },
   { token: 'candesartan', cls: 'arb', label: 'ARB' },
   { token: 'valsartan', cls: 'arb', label: 'ARB' },
   { token: 'losartan', cls: 'arb', label: 'ARB' },
@@ -273,6 +380,190 @@ export function evaluateClinicalGuardrails(params: {
       category: 'kontraindikasi',
       title: 'Asma/PPOK + Propranolol',
       detail: 'Beta-blocker non-selektif berisiko memicu bronkospasme.',
+    })
+  }
+
+  // 2B. Interaksi Obat-ke-Obat (High-Signal Advisory)
+  const hasClopidogrel = /\bclopidogrel\b/i.test(allPText)
+  const hasOmeprazole = /\b(?:omeprazole|esomeprazole)\b/i.test(allPText)
+  if (hasClopidogrel && hasOmeprazole) {
+    notices.push({
+      id: 'ddi-clopi-omep',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Interaksi Clopidogrel + Omeprazole',
+      detail: 'Omeprazole menurunkan aktivasi Clopidogrel; pertimbangkan Pantoprazole atau Lansoprazole.',
+    })
+  }
+
+  const hasAntiplatelet = /\b(?:aspilet|aspirin|miniaspi|clopidogrel|ticagrelor|warfarin)\b/i.test(allPText)
+  if (hasAntiplatelet && hasNsaid) {
+    notices.push({
+      id: 'ddi-antiplatelet-nsaid',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Interaksi Antiplatelet + NSAID',
+      detail: 'Kombinasi meningkatkan risiko perdarahan saluran cerna; evaluasi kebutuhan NSAID.',
+    })
+  }
+
+  const hasSpiro = /\b(?:spironolakton|spironolactone)\b/i.test(allPText)
+  const hasAceArb = /\b(?:candesartan|valsartan|losartan|telmisartan|irbesartan|captopril|ramipril|lisinopril)\b/i.test(allPText)
+  if (hasSpiro && hasAceArb) {
+    notices.push({
+      id: 'ddi-spiro-acearb',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Interaksi Spironolakton + ACEi/ARB',
+      detail: 'Risiko hiperkalemia meningkat; pantau kadar Kalium berkala.',
+    })
+  }
+
+  if (/\bsimvastatin\b/i.test(allPText) && /\b(?:amlodipine|diltiazem)\b/i.test(allPText)) {
+    const simvaItem = activeP.find((p) => /\bsimvastatin\b/i.test(p.nama_item))
+    const simvaDose = extractMaxNumber(simvaItem?.dosis_keterangan || '', /(\d+)\s*mg/i)
+    if (simvaDose !== null && simvaDose > 20) {
+      notices.push({
+        id: 'ddi-simva-amlo',
+        severity: 'warning',
+        category: 'kontraindikasi',
+        title: 'Interaksi Simvastatin + Amlodipine/Diltiazem',
+        detail: `Dosis Simvastatin ${simvaDose} mg melebihi batas aman (maks 20 mg/hari) bersama Amlodipine/Diltiazem.`,
+      })
+    }
+  }
+
+  if (/\bondansetron\b/i.test(allPText) && /\b(?:domperidone|haloperidol|amiodaron)\b/i.test(allPText)) {
+    notices.push({
+      id: 'ddi-qt',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Risiko Pemanjangan QT',
+      detail: 'Kombinasi Ondansetron + Domperidone/Haloperidol/Amiodaron berisiko memanjangkan QT.',
+    })
+  }
+
+  if (/\b(?:ciprofloxacin|levofloxacin)\b/i.test(allPText) && /\b(?:antasida|sucralfate|sukralfat)\b/i.test(allPText)) {
+    notices.push({
+      id: 'ddi-fq-antacid',
+      severity: 'info',
+      category: 'klinis',
+      title: 'Jeda Fluorokuinolon & Antasida/Sukralfat',
+      detail: 'Beri jeda minimal 2-4 jam agar absorpsi antibiotik tidak menurun.',
+    })
+  }
+
+  // 2C. Cek Kesesuaian Sediaan & Rute
+  const ORAL_ONLY_RE = /\b(?:simvastatin|atorvastatin|rosuvastatin|aspilet|clopidogrel|candesartan|valsartan|amlodipine|bisoprolol|captopril|betahistine|flunarizine|allopurinol|metformin|glimepiride)\b/i
+  const IV_ONLY_RE = /\b(?:ceftriaxone|meropenem|nicardipine|manitol|mannitol|norepinephrine|dopamine|dobutamine)\b/i
+
+  for (const item of activeP) {
+    const full = `${item.nama_item} ${item.dosis_keterangan}`
+    if (ORAL_ONLY_RE.test(item.nama_item) && /\b(?:iv|im|sc|drip|inj|injeksi)\b/i.test(full)) {
+      notices.push({
+        id: `route-oral-${normalizeTherapyName(item.nama_item)}`,
+        severity: 'warning',
+        category: 'klinis',
+        title: `Cek Rute/Sediaan: ${item.nama_item}`,
+        detail: 'Sediaan umumnya oral (PO), tetapi tertulis rute parenteral/injeksi.',
+      })
+    } else if (IV_ONLY_RE.test(item.nama_item) && /\b(?:po|oral|tab|tablet|kaps)\b/i.test(full)) {
+      notices.push({
+        id: `route-iv-${normalizeTherapyName(item.nama_item)}`,
+        severity: 'warning',
+        category: 'klinis',
+        title: `Cek Rute/Sediaan: ${item.nama_item}`,
+        detail: 'Sediaan umumnya injeksi/infus (IV), tetapi tertulis rute oral (PO).',
+      })
+    }
+
+    // 2D. Cek Batas Dosis Maksimum Harian
+    const freqDoseMatch = full.match(/(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*mg/i)
+    if (freqDoseMatch) {
+      const dailyMg = parseFloat(freqDoseMatch[1]) * parseFloat(freqDoseMatch[2].replace(',', '.'))
+      if (/\bparacetamol\b/i.test(item.nama_item) && dailyMg > 4000) {
+        notices.push({
+          id: 'dose-pct-max',
+          severity: 'critical',
+          category: 'klinis',
+          title: `Dosis Paracetamol Tinggi (${dailyMg} mg/hari)`,
+          detail: 'Melebihi batas maksimal 4000 mg/hari; cek ulang frekuensi/dosis.',
+        })
+      }
+      if (/\bketorolac\b/i.test(item.nama_item) && dailyMg > 120) {
+        notices.push({
+          id: 'dose-ketorolac-max',
+          severity: 'warning',
+          category: 'klinis',
+          title: `Dosis Ketorolac Tinggi (${dailyMg} mg/hari)`,
+          detail: 'Melebihi batas lazim 120 mg/hari (maksimal pemakaian 5 hari).',
+        })
+      }
+    }
+  }
+
+  // 2E. Pengingat Penyesuaian Dosis Ginjal & Hati
+  const hasRenalImpairment = (crVal !== null && crVal >= 1.5) || /\b(?:ckd|aki|gagal\s*ginjal)\b/i.test(dxText)
+  if (hasRenalImpairment) {
+    const renalDrugs = activeP
+      .filter((p) => /\b(?:levofloxacin|ceftazidime|ranitidine|gabapentin|allopurinol|enoxaparin|spironolakton)\b/i.test(p.nama_item))
+      .map((p) => p.nama_item)
+    if (renalDrugs.length > 0) {
+      notices.push({
+        id: 'renal-adjust',
+        severity: 'info',
+        category: 'klinis',
+        title: 'Pertimbangkan Penyesuaian Dosis Ginjal',
+        detail: `Terdapat ${renalDrugs.join(', ')} pada gangguan fungsi ginjal; cek eGFR/Cr.`,
+      })
+    }
+  }
+
+  const sgot = extractMaxNumber(O_penunjang, /\bsgot\s*[:=]?\s*(\d+)/i)
+  const sgpt = extractMaxNumber(O_penunjang, /\bsgpt\s*[:=]?\s*(\d+)/i)
+  if ((sgot !== null && sgot >= 120) || (sgpt !== null && sgpt >= 120) || /\b(?:sirosis|hepatitis|gagal\s*hati)\b/i.test(dxText)) {
+    if (/\b(?:paracetamol|simvastatin|atorvastatin|rosuvastatin)\b/i.test(allPText)) {
+      notices.push({
+        id: 'hepatic-adjust',
+        severity: 'info',
+        category: 'klinis',
+        title: 'Perhatian Fungsi Hati',
+        detail: 'Transaminase meningkat / gangguan hati dengan Paracetamol atau Statin.',
+      })
+    }
+  }
+
+  // 2F. Cek Indikasi Dasar (Antibiotik tanpa tanda/diagnosis infeksi)
+  const abxItems = activeP
+    .filter((p) => /\b(?:ceftriaxone|cefotaxime|cefixime|levofloxacin|ciprofloxacin|azithromycin|meropenem|metronidazole|amoxicillin)\b/i.test(p.nama_item))
+    .map((p) => p.nama_item)
+  if (
+    abxItems.length > 0 &&
+    !/\b(?:infeksi|febris|demam|pneumonia|isk|sepsis|leuko|wbc|abses|ulkus|luka|diare|tifoid|meningitis|bakteri|pus|nanah)\b/i.test(clinicalText)
+  ) {
+    notices.push({
+      id: 'indication-abx',
+      severity: 'info',
+      category: 'klinis',
+      title: 'Cek Indikasi Antibiotik',
+      detail: `Terdapat ${abxItems.join(', ')} tanpa catatan tanda/diagnosis infeksi di S/O/A.`,
+    })
+  }
+
+  // 2G. Pengingat Terapi dengan Durasi Hari / Tap-Down
+  const trackedLabels: string[] = []
+  if (/\b(?:manitol|mannitol)\b/i.test(allPText)) trackedLabels.push('Manitol (tap-down harian)')
+  if (/\b(?:dexamethasone|deksametason|methylprednisolone|metilprednisolon)\b/i.test(allPText)) trackedLabels.push('Steroid (perlu tap-down)')
+  if (/\bnimodipine?\b/i.test(allPText)) trackedLabels.push('Nimodipine (durasi 21 hari)')
+  if (/\b(?:aspilet|aspirin|miniaspi)\b/i.test(allPText) && /\bclopidogrel\b/i.test(allPText)) trackedLabels.push('DAPT (pantau durasi 21 hari)')
+  if (abxItems.length > 0) trackedLabels.push(`${abxItems[0]} (hitung hari ke-N)`)
+  if (trackedLabels.length > 0) {
+    notices.push({
+      id: 'tracked-duration-tapdown',
+      severity: 'info',
+      category: 'klinis',
+      title: 'Terapi Berbatas Hari / Tap-Down',
+      detail: trackedLabels.join(', '),
     })
   }
 

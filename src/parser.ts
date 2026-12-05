@@ -4,6 +4,7 @@ import { isValidPatientName, isGenderToken as checkGenderToken } from './utils/p
 import { normalizePenunjangText } from './utils/penunjangNormalizer'
 import { cleanDuplicateMedicalPrefixes } from './utils/visitePemfis'
 import { resolveIcd10, resolveIcd9 } from './utils/clinicalDictionary'
+import { normalizeTherapyName, sortDiagnosisItems, sortTherapyItems } from './utils/clinicalGuardrails'
 
 /* Deteksi token jenis kelamin (L/P/Laki-laki/Perempuan) agar tidak pernah salah dibaca sebagai nama pasien */
 export function isGenderToken(str: string): boolean {
@@ -85,9 +86,10 @@ export function isNonTherapyText(text: string): boolean {
     }
   }
 
-  // 5. Nama berkas lampiran
+  // 5. Nama berkas lampiran & BHP / alat habis pakai SIMRS (bukan terapi klinis)
   if (/\b(?:Foto_\d+|image_\d+|\d{12,}\.(?:webp|jpg|jpeg|png))\b/i.test(clean)) return true
   if (/\.(?:webp|jpg|jpeg|png|pdf)$/i.test(clean)) return true
+  if (/\b(?:medicut|venflon|abbocath|iv\s*cath|spuit|syringe|infuset|infus\s*set|blood\s*set|hansaplast|handsaplast|plester|kasa|alkohol\s*swab|three\s*way|wing\s*needle)\b/i.test(clean)) return true
 
   // 6. Status KRS / instruksi alih rawat yang bukan terapi
   if (/^(?:acc\s*krs|boleh\s*pulang|alih\s*rawat|rawat\s*bersama|rujuk\s*ke)\b/i.test(clean)) return true
@@ -293,11 +295,29 @@ function normalizeYearIfStale(isoDate: string, currentYear: number): string {
   return isoDate
 }
 
-function extractDates(raw: string): { tgl_mrs: string; tgl_onset: string } {
+function extractWaHeaderDate(raw: string): string | null {
+  const m = raw.match(/(?:^|\r?\n)(?:\[|)(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?),?\s*\d{1,2}[:.]\d{2}/)
+  if (!m?.[1]) return null
+  return parseIndoDate(m[1])
+}
+
+function extractDates(raw: string, referenceDate?: string): { tgl_mrs: string; tgl_onset: string } {
   const now = new Date()
   const todayIso = formatDateToIso(now)
   const currentYear = now.getFullYear()
-  let tgl_mrs = todayIso
+
+  let fallbackIso = todayIso
+  if (referenceDate) {
+    const refParsed = new Date(referenceDate)
+    if (!Number.isNaN(refParsed.getTime())) {
+      fallbackIso = formatDateToIso(refParsed)
+    }
+  } else {
+    const waDate = extractWaHeaderDate(raw)
+    if (waDate) fallbackIso = normalizeYearIfStale(waDate, currentYear)
+  }
+
+  let tgl_mrs = fallbackIso
   let tgl_onset = ''
 
   // A. Cari Tgl MRS eksplisit
@@ -404,6 +424,7 @@ function extractDates(raw: string): { tgl_mrs: string; tgl_onset: string } {
 export function extractDemografi(
   raw: string,
   learnedRules: RegexRule[] = [],
+  referenceDate?: string,
 ): {
   title: string
   nama_depan: string
@@ -657,7 +678,7 @@ export function extractDemografi(
   }
 
   // 9. Tanggal MRS & Tanggal Onset
-  const { tgl_mrs, tgl_onset } = extractDates(raw)
+  const { tgl_mrs, tgl_onset } = extractDates(raw, referenceDate)
 
   // 10. PROTEKSI MUTLAK: Nama Depan TIDAK BOLEH Gender Token, Tanda Vital, atau Karakter Non-Nama!
   if (!isValidPatientName(nama_depan)) {
@@ -914,6 +935,9 @@ function sectionize(raw: string): RawSections {
 
     if (!isTemp) {
       for (const { regex, section } of SECTION_HEADER_PATTERNS) {
+        if (section === 'O_penunjang' && (current === 'P' || current === 'A')) {
+          continue
+        }
         const match = line.match(regex)
         if (match) {
           // Guard ekstra: huruf tunggal "S" tidak boleh mencocokkan temperatur
@@ -1254,9 +1278,9 @@ function parseSingleBlock(raw: string, today: string) {
   }
 }
 
-export function localParse(raw: string, learnedRules: RegexRule[] = []): { data: LocalParseResult; success: boolean } {
-  const demo = extractDemografi(raw, learnedRules)
-  const today = getLocalDateString()
+export function localParse(raw: string, learnedRules: RegexRule[] = [], referenceDate?: string): { data: LocalParseResult; success: boolean } {
+  const demo = extractDemografi(raw, learnedRules, referenceDate)
+  const today = demo.tgl_mrs || getLocalDateString()
   const { consult, advis } = splitConsultAndAdvis(raw)
 
   const consultBlock = parseSingleBlock(consult || raw, today)
@@ -1291,13 +1315,29 @@ export function localParse(raw: string, learnedRules: RegexRule[] = []): { data:
       A = [...advisA.map((d, idx) => ({ ...d, kategori: (idx === 0 ? 'Utama' : 'Sekunder') as 'Utama' | 'Sekunder' })), ...extraConsultA]
     }
 
-    // Gabungkan P: Jawaban Dokter di atas, disusul item IGD yang belum ada di Jawaban Dokter
+    // Gabungkan P: Jawaban Dokter di atas (menggantikan obat yang sama dari IGD, mis. Ondancetron 1 amp -> Ondansetron 3 x 4 mg)
     if (advisP.length > 0) {
-      const seenP = new Set(advisP.map((p) => p.nama_item.trim().toLowerCase()))
-      const extraConsultP = P.filter((p) => !seenP.has(p.nama_item.trim().toLowerCase()))
+      const seenP = new Set(advisP.map((p) => normalizeTherapyName(p.nama_item) || p.nama_item.trim().toLowerCase()))
+      const extraConsultP = P.filter((p) => {
+        const key = normalizeTherapyName(p.nama_item) || p.nama_item.trim().toLowerCase()
+        return !seenP.has(key)
+      })
       P = [...advisP, ...extraConsultP]
     }
   }
+
+  // Deduplikasi akhir P & urutkan sesuai tier PDx/PTx
+  const finalSeenP = new Set<string>()
+  P = sortTherapyItems(
+    P.filter((p) => {
+      const key = normalizeTherapyName(p.nama_item) || p.nama_item.trim().toLowerCase()
+      if (!key || finalSeenP.has(key)) return false
+      finalSeenP.add(key)
+      return true
+    })
+  )
+
+  A = sortDiagnosisItems(A)
 
   const data: LocalParseResult = {
     ...demo,

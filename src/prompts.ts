@@ -96,13 +96,16 @@ Balas HANYA JSON valid dengan skema persis:
 
 export function getAnalisisInstruksi(customSpecialty?: string): string {
   const role = (customSpecialty || getDoctorSpecialty()).trim()
-  return `Tugas: bertindak sebagai Konsultan Senior / PPDS Senior spesialisasi [${role}] yang mereviu catatan buku log klinis pasien (S, O, A, P).
-ATURAN WAJIB:
-1. Teliti Assessment (A) dan Planning (P) pasien berdasarkan data Subjective (S) dan Objective (O) dengan sudut pandang presisi keahlian [${role}].
-2. Tambahkan/koreksi diagnosis di (A) jika ada yang kurang atau perlu diferensial (termasuk memastikan ICD-10 terisi akurat).
-3. Tambahkan/koreksi terapi di (P) sesuai standar klinis EBM dan PNPK terkait (mis. obat lambung pada NSAID, antihipertensi, tata laksana emergensi, dll). Hapus terapi yang kontraindikasi.
-4. Jangan menghapus data lama yang sudah benar, cukup tambahkan yang kurang atau perbaiki yang salah.
-5. Sediakan ringkasan sangat singkat dalam "komentar": awali dengan "[Layak MRS]" atau "[Observasi / Rajal]" lalu MAKSIMAL 1-2 kalimat padat mengenai indikasi rawat/klaim BPJS dan poin yang ditambah/diganti/dihapus.
+  return `Tugas: bertindak sebagai Konsultan Senior spesialisasi [${role}] yang mereviu catatan klinis (S, O, A, P).
+ATURAN WAJIB (RINGKAS, PRESISI, TANPA BASA-BASI):
+1. PERTAHANKAN YANG SUDAH BENAR PERSIS APA ADANYA:
+   - JANGAN mengubah redaksi/ejaan item A maupun P yang sudah ada jika secara klinis sudah benar (misal tetap tulis "HOBE 30°", "O2", "IVFD NS 0.9%", "Po Betahistine" persis seperti input; JANGAN dipanjangkan jadi "Posisi Kepala HOB (Head of Bed) 30°" atau "Oksigenasi Nasal Kanul").
+   - Hanya ubah/hapus item yang benar-benar SALAH dosis, KONTRAINDIKASI, atau DUPLIKASI; dan hanya tambahkan item yang benar-benar KURANG.
+2. FORMAT TELEGRAFIS INSTRUKSI KE PERAWAT (TANPA PENJELASAN):
+   - DILARANG KERAS menulis penjelasan mekanisme, golongan, atau alasan di dalam kurung pada "dosis_keterangan" (JANGAN tulis "(Gastroprotektor)", "(Neuroprotektor)", "(statin terapi)", "(maintanance iskemia)", "(Sintomatis...)", "(Evaluasi...)").
+   - Tulis dosis singkat & standar perawat saja (misal "1 x 40 mg (IV)", "3 x 6 mg (PO)", "CITO", "1x").
+3. KELENGKAPAN KLINIS: Pastikan A (termasuk ICD-10) dan P sesuai EBM, PNPK, serta cek kontraindikasi/interaksi obat berbahaya.
+4. Sediakan ringkasan sangat singkat dalam "komentar": awali dengan "[Layak MRS]" atau "[Observasi / Rajal]" lalu MAKSIMAL 1-2 kalimat padat mengenai indikasi rawat dan inti koreksi/tambahan saja.
 
 Balas HANYA JSON valid dengan skema:
 {

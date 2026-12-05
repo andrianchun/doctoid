@@ -686,7 +686,12 @@ export async function sendLocalNotification(item: any) {
   let patientName = item.parsed_data?.nama_depan || ''
   let rawAge = item.parsed_data?.usia || ''
 
-  if (!patientName || /atas nama|igd/i.test(patientName)) {
+  const hasSuspiciousName =
+    !patientName ||
+    /atas nama|igd|bade\s*lapor|ass?l?m|dokter|izin|ijin|konsul/i.test(patientName) ||
+    item.parsed_data?.title === 'dr.'
+
+  if (hasSuspiciousName) {
     const demo = extractDemografi(item.raw_text || '')
     if (demo.nama_depan) {
       patientName = `${demo.title ? demo.title + ' ' : ''}${demo.nama_depan}`.trim()

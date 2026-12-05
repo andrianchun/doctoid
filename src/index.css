@@ -235,27 +235,18 @@ input, textarea, [contenteditable="true"] {
   scrollbar-width: none;
 }
 
-/* Animasi circular wipe ringan untuk ikon D Doctoid saat memproses */
+/* Animasi flicker ringan untuk ikon D Doctoid saat memproses */
 @keyframes doctoid-circular-wipe {
-  0% {
-    clip-path: circle(18% at 50% 50%);
-    opacity: 0.45;
-    transform: scale(0.94);
+  0%, 100% {
+    opacity: 1;
   }
   50% {
-    clip-path: circle(75% at 50% 50%);
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    clip-path: circle(18% at 50% 50%);
-    opacity: 0.45;
-    transform: scale(0.94);
+    opacity: 0.32;
   }
 }
 
 .animate-doctoid-wipe {
-  animation: doctoid-circular-wipe 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: doctoid-circular-wipe 1.2s ease-in-out infinite;
 }
 
 /* Kunci scroll background saat dialog/modal terbuka */

@@ -511,21 +511,23 @@ function extractWaPatientInfo(text) {
       // Nama pasien
       if (!nama_depan) {
         const cleanSeg = seg.replace(/^(?:pasien\s+baru|pasien|px|identitas)\s*[:-]?\s*/i, '').trim()
-        const titleM = cleanSeg.match(/^(dr|dok|dokter|Tn|Ny|Sdri|Sdr|An|By)\b(?:\.|\s)\s*(.+)$/i)
+        const embeddedTitle = cleanSeg.match(/\b(Tn|Ny|Sdri|Sdr|An|By)(?:\.\s*|\s+)([A-Za-z][A-Za-z'.-]*(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
+        const titleM = embeddedTitle || cleanSeg.match(/^(Tn|Ny|Sdri|Sdr|An|By)(?:\.\s*|\s+)(.+)$/i)
         let cGelar = ''
         let cNama = cleanSeg
         if (titleM) {
           cGelar = titleM[1].toLowerCase()
           cNama = titleM[2].trim()
         } else {
+          if (/\b(?:ass?alam|ass?lm|selamat\s*(?:pagi|siang|sore|malam)|bade\s*lapor|izin\s*lapor|ijin\s*lapor|mohon\s*(?:advis|advice|konsul)|dokter\s+bade)\b/i.test(cleanSeg)) {
+            continue
+          }
           cNama = cNama.replace(/^(?:nama(?:\s*pasien)?|pasien|px|identitas)\s*[:-]?\s*/i, '').trim()
         }
         cNama = cNama.replace(/\b(?:usia|umur|th|thn|tahun|rm|no\.?\s*rm)\b.*$/i, '').trim()
         if (isValidWaName(cNama)) {
           if (cGelar) {
-            title = (cGelar === 'dr' || cGelar === 'dok' || cGelar === 'dokter')
-              ? 'dr.'
-              : cGelar.charAt(0).toUpperCase() + cGelar.slice(1) + (titleM[1].endsWith('.') ? '' : '.')
+            title = cGelar.charAt(0).toUpperCase() + cGelar.slice(1) + '.'
           }
           nama_depan = cNama.replace(/[/,*_–—|]/g, '').trim()
         }
@@ -563,15 +565,13 @@ function extractWaPatientInfo(text) {
       ) {
         continue
       }
-      const titleM = line.match(/[*_~#]*\s*\b(dr|dok|dokter|Tn|Ny|Sdri|Sdr|An|By)\b(?:\.|\s)\s*([A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
+      const titleM = line.match(/[*_~#]*\s*\b(Tn|Ny|Sdri|Sdr|An|By)(?:\.\s*|\s+)([A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
       if (titleM) {
         const cGelar = titleM[1].toLowerCase()
         let cNama = titleM[2].replace(/[/,*_–—|]/g, '').trim()
         cNama = cNama.replace(/\b(?:usia|umur|th|thn|tahun|rm|no\.?\s*rm)\b.*$/i, '').trim()
-        if (isValidWaName(cNama)) {
-          title = (cGelar === 'dr' || cGelar === 'dok' || cGelar === 'dokter')
-            ? 'dr.'
-            : cGelar.charAt(0).toUpperCase() + cGelar.slice(1) + (titleM[1].endsWith('.') ? '' : '.')
+        if (isValidWaName(cNama) && !/^(?:bade|lapor|izin|ijin|konsul|dokter)/i.test(cNama)) {
+          title = cGelar.charAt(0).toUpperCase() + cGelar.slice(1) + '.'
           nama_depan = cNama
           break
         }
