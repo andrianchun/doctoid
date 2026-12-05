@@ -346,6 +346,20 @@ export async function setupPushNotifications() {
               status: 'pending',
               created_at: new Date().toISOString(),
             })
+            LocalNotifications.schedule({
+              notifications: [
+                {
+                  id: getNotificationIdForItem({ id: numId }),
+                  title: d.title || notification.title || 'Konsul Pasien Baru',
+                  body: String(d.body).replace(/\n+/g, ' ').slice(0, 120),
+                  channelId: 'wa_inbox_channel',
+                  sound: 'default',
+                  smallIcon: 'ic_stat_doctoid',
+                  iconColor: '#2563EB',
+                  extra: { type: 'wa_inbox', inboxId: numId },
+                },
+              ],
+            }).catch(() => {})
           }
         }
         syncWaInboxToDexie()

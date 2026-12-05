@@ -1,7 +1,12 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.1`
+**Versi Saat Ini:** `1.0.2`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v1.0.2 (2026-12-05)
+- [x] **Kamus Penuh ICD-10 & ICD-9-CM Lazy-Load + Auto-Scroll:** Penambahan `public/icd/icd10.json` (10.469 entri bilingual ID+EN) & `public/icd/icd9.json` (3.882 prosedur) secara *lazy-load*, kelengkapan pemeriksaan Neuro/IPD/Paru/Kardio (`SE Darah`, `SE Urine`, `FH INR`, `LP`, `AU`, `GDP`, `GD2PP`, dll.) di [clinicalDictionary.ts](file:///e:/CODING/docto.id/src/utils/clinicalDictionary.ts), serta auto-scroll & penghapusan label `ICD-9:`/`ICD-10:` di [PredictiveInput.tsx](file:///e:/CODING/docto.id/src/components/PredictiveInput.tsx).
+- [x] **Normalisasi Kapitalisasi, PDx, Konflik Real-Time & Chat Bubble Analisis:** Penyeragaman kapitalisasi item/dosis dan highlight merah *real-time* untuk obat ganda/segolongan/interaksi di [clinicalGuardrails.ts](file:///e:/CODING/docto.id/src/utils/clinicalGuardrails.ts), [parser.ts](file:///e:/CODING/docto.id/src/parser.ts), dan [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx); desain chat bubble **Analisis** menyambung tanpa *nested box*; serta aturan AI mempertahankan rentang dosis titrasi/drip (`5-15 mg/jam`) dan komentar natural tanpa `[Layak MRS]` di [prompts.ts](file:///e:/CODING/docto.id/src/prompts.ts).
+- [x] **Sync Last-Write-Wins, Notif Foreground APK & Normalisasi Pasien Aktif:** Timestamp `updated_at` per-record, proteksi tabrakan ID pasien, dan wajib *merge-before-push* di [sync.ts](file:///e:/CODING/docto.id/src/sync.ts); penjadwalan notifikasi *foreground* di [waInboxSync.ts](file:///e:/CODING/docto.id/src/utils/waInboxSync.ts); serta normalisasi otomatis satu kali untuk pasien aktif di [activeRecordNormalizer.ts](file:///e:/CODING/docto.id/src/utils/activeRecordNormalizer.ts) & [App.tsx](file:///e:/CODING/docto.id/src/App.tsx).
 
 ## Rilis v1.0.1 (2026-12-05)
 - [x] **Layout Flat & `AutoWrapTextarea` Planning Terapi:** Pelepasan pembungkus *nested card* di 6 seksi form [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), penggantian `ResizableTextarea` dengan `AutoWrapTextarea` (auto-wrap, mengecil otomatis saat teks dipendekkan, kolom sejajar tanpa tombol `×` terdorong), penghapusan toast ganda saat analisis berjalan, dan perapihan padding bawah ganda di [Layout.tsx](file:///e:/CODING/docto.id/src/components/Layout.tsx).

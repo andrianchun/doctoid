@@ -205,14 +205,24 @@ export function triggerCloudSync(delayMs = 200) {
   }, delayMs)
 }
 
-// Pasang hooks otomatis ke seluruh tabel Dexie agar setiap mutasi lokal otomatis ter-sync ke cloud
+// Pasang hooks otomatis ke seluruh tabel Dexie agar setiap mutasi lokal tercatat timestamp & ter-sync ke cloud
 TABLES.forEach((tableName) => {
   const table = db.table(tableName)
-  table.hook('creating', () => {
-    if (!isImporting) triggerCloudSync(100)
+  table.hook('creating', (_primKey, obj: any) => {
+    if (!isImporting) {
+      if (obj && typeof obj === 'object' && !obj.updated_at) {
+        obj.updated_at = Date.now()
+      }
+      triggerCloudSync(100)
+    }
   })
-  table.hook('updating', () => {
-    if (!isImporting) triggerCloudSync(100)
+  table.hook('updating', (modifications: any) => {
+    if (!isImporting) {
+      triggerCloudSync(100)
+      if (modifications && typeof modifications === 'object' && !('updated_at' in modifications)) {
+        return { updated_at: Date.now() }
+      }
+    }
   })
   table.hook('deleting', function (primKey) {
     if (typeof primKey === 'number') {
@@ -565,6 +575,31 @@ export async function safeImportTables(
           const existingLocal = localMap.get(remoteItem.id)
 
           if (existingLocal) {
+            const localTs = Number(existingLocal.updated_at || 0)
+            const remoteTs = Number(remoteItem.updated_at || 0)
+            // Last-Write-Wins (gaya Google Keep / Docs):
+            // Pertahankan record lokal jika diedit lebih baru daripada snapshot remote
+            if (localTs > 0 && (remoteTs === 0 || localTs > remoteTs)) {
+              continue
+            }
+
+            // Proteksi tabrakan auto-increment ID antar perangkat untuk tabel pasien:
+            // Jika ID sama tapi nama & no_rm/tgl_mrs berbeda total, simpan keduanya alih-alih menimpa!
+            if (t === 'patients') {
+              const localName = String(existingLocal.nama_depan || '').trim().toLowerCase()
+              const remoteName = String(remoteItem.nama_depan || '').trim().toLowerCase()
+              const isDifferentPatient =
+                localName &&
+                remoteName &&
+                localName !== remoteName &&
+                String(existingLocal.no_rm || '') !== String(remoteItem.no_rm || '')
+              if (isDifferentPatient) {
+                const { id: _ignoreId, ...restRemote } = remoteItem
+                await db.table(t).add(restRemote)
+                continue
+              }
+            }
+
             // Khusus tabel pasien: Proteksi absolut status KRS (Terminal State Invariant)
             if (t === 'patients') {
               const isReadmission =
@@ -742,8 +777,9 @@ export async function syncUserCloud(uid: string, forcePush = false): Promise<str
     const isFromOtherDevice = !!remote.lastModifiedBy && remote.lastModifiedBy !== deviceId
     const isNewRemoteSnapshot = remoteUpdatedAt > 0 && remoteUpdatedAt !== lastImportedRemote
 
-    // PULL & MERGE DATA 2 ARAH (Web/Localhost/PWA <-> APK) jika ada snapshot remote baru, berasal dari perangkat lain, atau remote lebih baru
-    if (!forcePush && (isNewRemoteSnapshot || isFromOtherDevice || (remoteUpdatedAt && remoteUpdatedAt > lastPush)) && remote.tables) {
+    // PULL & MERGE DATA 2 ARAH (Web/Localhost/PWA <-> APK):
+    // Selalu gabungkan perubahan remote terlebih dahulu (termasuk sebelum forcePush) agar tidak menimpa pasien/catatan baru dari perangkat lain!
+    if ((isNewRemoteSnapshot || isFromOtherDevice || (remoteUpdatedAt && remoteUpdatedAt > lastPush)) && remote.tables) {
       const imported = await safeImportTables(remote.tables, remote.deletedIds, false)
       if (imported) {
         localStorage.setItem('doctoid_last_imported_remote', String(remoteUpdatedAt))
@@ -768,14 +804,16 @@ export async function syncUserCloud(uid: string, forcePush = false): Promise<str
         }
       }
 
-      // Update info perangkat lokal saja tanpa mengubah snapshot/updatedAt utama (Anti Ping-Pong)
-      devices[deviceId] = {
-        nama: localStorage.getItem('doctoid_device_name') ?? `Perangkat ${deviceId.slice(0, 4)}`,
-        lastSeen: new Date().toISOString(),
+      // Jika bukan mode push setelah mutasi lokal, cukup update info perangkat lalu selesai (Anti Ping-Pong)
+      if (!forcePush) {
+        devices[deviceId] = {
+          nama: localStorage.getItem('doctoid_device_name') ?? `Perangkat ${deviceId.slice(0, 4)}`,
+          lastSeen: new Date().toISOString(),
+        }
+        await setDoc(ref, { devices }, { merge: true })
+        localStorage.setItem('doctoid_devices', JSON.stringify(devices))
+        return arah
       }
-      await setDoc(ref, { devices }, { merge: true })
-      localStorage.setItem('doctoid_devices', JSON.stringify(devices))
-      return arah
     }
   }
 

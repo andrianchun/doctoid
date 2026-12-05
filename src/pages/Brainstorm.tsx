@@ -56,7 +56,15 @@ import {
 import { splitTitleAndName, cleanNamaDepan, isValidPatientName } from '../utils/patientName'
 import { convertToWebP } from '../utils/mediaCompress'
 import { normalizePenunjangText, resolvePenunjangModalityName } from '../utils/penunjangNormalizer'
-import { evaluateClinicalGuardrails, normalizeTherapyName, sortDiagnosisItems, sortTherapyItems } from '../utils/clinicalGuardrails'
+import {
+  evaluateClinicalGuardrails,
+  formatClinicalDoseCase,
+  formatClinicalItemCase,
+  getTherapyConflictMap,
+  normalizeTherapyName,
+  sortDiagnosisItems,
+  sortTherapyItems,
+} from '../utils/clinicalGuardrails'
 import { resolveIcd10 } from '../utils/clinicalDictionary'
 import { DOCTOID_D_ICON } from '../assets/doctoidIconD'
 
@@ -1257,6 +1265,15 @@ export default function Brainstorm() {
     [form.S, form.O_pemfis, form.O_penunjang, form.A, form.P]
   )
 
+  const therapyConflictMap = useMemo(() => getTherapyConflictMap(form.P), [form.P])
+
+  const isPtxOutOfOrder = useMemo(() => {
+    const ptxOnly = form.P.filter((it) => it.kategori !== 'Diagnostik' && it.nama_item.trim())
+    if (ptxOnly.length < 2) return false
+    const sorted = sortTherapyItems(ptxOnly)
+    return ptxOnly.some((item, idx) => item !== sorted[idx])
+  }, [form.P])
+
   // Diff ringkas untuk Usulan Analisis AI (hanya tampilkan yang benar-benar ditambah, diubah dosis bermakna, atau dihapus)
   const analysisDiff = useMemo(() => {
     if (!stagedAnalysis) return null
@@ -1528,6 +1545,8 @@ export default function Brainstorm() {
         A: sortDiagnosisItems(r.A),
         P: sortTherapyItems(r.P.map(p => ({
           ...p,
+          nama_item: formatClinicalItemCase(p.nama_item),
+          dosis_keterangan: formatClinicalDoseCase(p.dosis_keterangan),
           tgl_mulai: today(),
           tgl_stop: null,
           status: 'aktif' as const
@@ -1596,13 +1615,13 @@ export default function Brainstorm() {
     if (data.A.length) {
       const existingNames = new Set(form.A.map((d) => d.nama_diagnosis.toLowerCase().trim()))
       const baru = data.A.filter((d) => d.nama_diagnosis.trim() && !existingNames.has(d.nama_diagnosis.toLowerCase().trim()))
-      if (baru.length) { patch.A = [...form.A, ...baru]; changed.push('A') }
+      if (baru.length) { patch.A = sortDiagnosisItems([...form.A, ...baru]); changed.push('A') }
     }
 
     if (data.P.length) {
       const existingItems = new Set(form.P.map((p) => p.nama_item.toLowerCase().trim()))
       const baru = data.P.filter((p) => p.nama_item.trim() && !existingItems.has(p.nama_item.toLowerCase().trim()))
-      if (baru.length) { patch.P = [...form.P, ...baru]; changed.push('P') }
+      if (baru.length) { patch.P = sortTherapyItems([...form.P, ...baru]); changed.push('P') }
     }
 
     if (Object.keys(patch).length) set(patch)
@@ -1692,10 +1711,20 @@ export default function Brainstorm() {
       }
       set({
         ...r,
+        A: sortDiagnosisItems(r.A),
         jaminan: r.jaminan || 'BPJS',
         tgl_mrs: tglMrs,
         tgl_onset: tglOnset,
-        P: r.P.map((it) => ({ ...it, tgl_mulai: tglMrs, tgl_stop: null, status: 'aktif' as const })),
+        P: sortTherapyItems(
+          r.P.map((it) => ({
+            ...it,
+            nama_item: formatClinicalItemCase(it.nama_item),
+            dosis_keterangan: formatClinicalDoseCase(it.dosis_keterangan),
+            tgl_mulai: tglMrs,
+            tgl_stop: null,
+            status: 'aktif' as const,
+          }))
+        ),
       })
       await simpanRegexBaru(r.regex_baru)
       setRaw('')
@@ -2727,8 +2756,17 @@ export default function Brainstorm() {
 
       {/* KARTU 5: PLANNING TERAPI */}
       <div className={'pt-5 border-t border-slate-200 space-y-3 animate-in fade-in slide-in-from-bottom-2 relative focus-within:z-30 ' + hl('P')}>
-        <div className="pb-2 border-b border-slate-200">
+        <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2">
           <h2 className="text-xs font-semibold text-slate-800">Planning Terapi</h2>
+          {isPtxOutOfOrder && (
+            <button
+              type="button"
+              onClick={() => set({ P: sortTherapyItems(form.P) })}
+              className="text-[11px] font-semibold text-primary hover:text-primary-deep cursor-pointer transition-colors"
+            >
+              Rapikan Urutan
+            </button>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -2736,44 +2774,53 @@ export default function Brainstorm() {
             .filter(it => it.kategori !== 'Diagnostik')
             .map((it) => {
               const originalIndex = form.P.indexOf(it)
+              const conflictMsg = therapyConflictMap.get(originalIndex)
+              const rowToneCls = conflictMsg
+                ? 'bg-rose-50/80 border-rose-400 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15'
+                : 'bg-slate-100/90 border-slate-300 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10'
               return (
-                <div key={originalIndex} className="flex items-stretch gap-1.5 sm:gap-2">
-                  <AutoWrapTextarea
-                    value={it.nama_item}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      const isNonFarmako = /head\s*up|posisi|tirah\s*baring|diet|o2|oksigen|fisioterapi|mobilisasi|edukasi|ngt|kateter/i.test(val)
-                      const newP = [...form.P]
-                      newP[originalIndex] = {
-                        ...newP[originalIndex],
-                        nama_item: val,
-                        kategori: isNonFarmako ? 'Non-Farmakologi' : 'Farmakologi',
-                      }
-                      set({ P: newP })
-                    }}
-                    placeholder="Nama Obat / Terapi"
-                    className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none font-semibold text-slate-900 text-xs leading-snug placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors resize-none overflow-hidden"
-                  />
+                <div key={originalIndex} className="space-y-1">
+                  <div className="flex items-stretch gap-1.5 sm:gap-2">
+                    <AutoWrapTextarea
+                      value={it.nama_item}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        const isNonFarmako = /head\s*up|posisi|tirah\s*baring|diet|o2|oksigen|fisioterapi|mobilisasi|edukasi|ngt|kateter/i.test(val)
+                        const newP = [...form.P]
+                        newP[originalIndex] = {
+                          ...newP[originalIndex],
+                          nama_item: val,
+                          kategori: isNonFarmako ? 'Non-Farmakologi' : 'Farmakologi',
+                        }
+                        set({ P: newP })
+                      }}
+                      placeholder="Nama Obat / Terapi"
+                      className={`flex-1 min-w-0 rounded-xl border px-3 py-2.5 outline-none font-semibold text-slate-900 text-xs leading-snug placeholder:text-slate-400 placeholder:font-normal transition-colors resize-none overflow-hidden ${rowToneCls}`}
+                    />
 
-                  <AutoWrapTextarea
-                    value={it.dosis_keterangan}
-                    onChange={(e) => {
-                      const newP = [...form.P]
-                      newP[originalIndex] = { ...newP[originalIndex], dosis_keterangan: e.target.value }
-                      set({ P: newP })
-                    }}
-                    placeholder="Dosis / Ket."
-                    className="w-24 sm:w-32 shrink-0 rounded-xl bg-slate-100/90 border border-slate-300 px-2.5 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors resize-none overflow-hidden"
-                  />
+                    <AutoWrapTextarea
+                      value={it.dosis_keterangan}
+                      onChange={(e) => {
+                        const newP = [...form.P]
+                        newP[originalIndex] = { ...newP[originalIndex], dosis_keterangan: e.target.value }
+                        set({ P: newP })
+                      }}
+                      placeholder="Dosis / Ket."
+                      className={`w-24 sm:w-32 shrink-0 rounded-xl border px-2.5 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal transition-colors resize-none overflow-hidden ${rowToneCls}`}
+                    />
 
-                  <button
-                    type="button"
-                    aria-label="Hapus planning terapi"
-                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer p-1.5 shrink-0 self-center transition-colors"
-                    onClick={() => set({ P: form.P.filter((_, j) => j !== originalIndex) })}
-                  >
-                    <X size={16} strokeWidth={2.5} />
-                  </button>
+                    <button
+                      type="button"
+                      aria-label="Hapus planning terapi"
+                      className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer p-1.5 shrink-0 self-center transition-colors"
+                      onClick={() => set({ P: form.P.filter((_, j) => j !== originalIndex) })}
+                    >
+                      <X size={16} strokeWidth={2.5} />
+                    </button>
+                  </div>
+                  {conflictMsg && (
+                    <p className="text-[11px] font-medium text-rose-600 pl-1">{conflictMsg}</p>
+                  )}
                 </div>
               )
             })}
@@ -2897,22 +2944,18 @@ export default function Brainstorm() {
         </div>
       )}
 
-      {komentarAnalisis && !stagedAnalysis && (
-        <div className="rounded-2xl bg-blue-50/80 p-3.5 border border-blue-100">
-          <div className="mb-1 text-blue-700 font-bold text-xs">
-            Analisis Kasus
-          </div>
-          <p className="text-xs text-blue-900 leading-relaxed">{komentarAnalisis}</p>
-        </div>
-      )}
-
-      {/* Tombol Aksi Form */}
-      <div className="flex gap-2 w-full pt-2">
+      {/* Tombol Aksi Form + Chat Bubble Analisis Menyambung */}
+      <div className="pt-2">
+      <div className="flex items-stretch gap-2 w-full">
         <button
           type="button"
           onClick={handleAnalisisClick}
           disabled={busy === 'analisis'}
-          className={`flex-1 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-blue-100 px-3 py-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-200 active:scale-95 disabled:active:scale-100 ${busy === 'analisis' || (!form.S.trim() && !form.O_pemfis.trim()) ? 'opacity-50' : ''}`}
+          className={`flex-1 flex cursor-pointer items-center justify-center gap-1.5 bg-blue-100 px-3 py-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-200 active:scale-95 disabled:active:scale-100 ${
+            stagedAnalysis || komentarAnalisis
+              ? 'rounded-t-2xl rounded-b-none pb-4 -mb-2 relative z-10'
+              : 'rounded-2xl'
+          } ${busy === 'analisis' || (!form.S.trim() && !form.O_pemfis.trim()) ? 'opacity-50' : ''}`}
         >
           {busy === 'analisis' && <Loader2 size={16} className="animate-spin" />}
           <span>Analisis</span>
@@ -2944,37 +2987,30 @@ export default function Brainstorm() {
         </button>
       </div>
 
-      {/* Review Usulan Analisis (Diff-Only & Ringkas) */}
-      {stagedAnalysis && analysisDiff && (
-        <div className="glass-card rounded-3xl p-4 sm:p-5 shadow-md space-y-3.5 border border-primary/40 bg-white animate-in fade-in slide-in-from-bottom-2">
-          <div className="pb-2 border-b border-slate-200 flex items-center justify-between gap-2">
-            <h3 className="text-xs font-bold text-slate-900">
-              Ringkasan Analisis
-            </h3>
-            <button
-              type="button"
-              onClick={() => setStagedAnalysis(null)}
-              aria-label="Tutup analisis"
-              className="p-1.5 cursor-pointer text-slate-400 hover:text-slate-700 rounded-xl transition-colors"
-            >
-              <X size={16} />
-            </button>
-          </div>
+      {/* Komentar Analisis Tersimpan — Menyambung sebagai chat bubble dari tombol Analisis */}
+      {komentarAnalisis && !stagedAnalysis && (
+        <div className="rounded-3xl rounded-tl-none bg-blue-100 p-4 text-xs text-blue-950 leading-relaxed animate-in fade-in">
+          <p>{komentarAnalisis}</p>
+        </div>
+      )}
 
+      {/* Review Usulan Analisis — Menyambung sebagai chat bubble dari tombol Analisis (tanpa kotak di dalam kotak) */}
+      {stagedAnalysis && analysisDiff && (
+        <div className="rounded-3xl rounded-tl-none bg-blue-100 p-4 sm:p-5 space-y-3.5 animate-in fade-in">
           {stagedAnalysis.komentar && (
-            <div className="rounded-2xl bg-slate-50 p-3 border border-slate-200 text-xs text-slate-800 leading-relaxed">
+            <p className="text-xs text-blue-950 leading-relaxed">
               {stagedAnalysis.komentar}
-            </div>
+            </p>
           )}
 
           {/* Diff Diagnosis */}
           {(analysisDiff.addedA.length > 0 || analysisDiff.removedA.length > 0) && (
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold text-slate-700">Perubahan Diagnosis (A)</div>
+            <div className="space-y-1 pt-2 border-t border-blue-200/80 divide-y divide-blue-200/60">
+              <div className="text-xs font-bold text-blue-900 pb-1">Perubahan Diagnosis (A)</div>
               {analysisDiff.addedA.map(({ dx, idx }) => (
-                <div key={`add-a-${idx}`} className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
+                <div key={`add-a-${idx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="shrink-0 rounded-full bg-emerald-500 text-white px-2 py-0.5 font-bold">Tambah</span>
+                    <span className="shrink-0 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[11px] font-bold">Tambah</span>
                     <span className="font-semibold text-slate-900 truncate">{dx.nama_diagnosis}</span>
                   </div>
                   <button
@@ -2984,22 +3020,22 @@ export default function Brainstorm() {
                       const newA = stagedAnalysis.A.filter((_, j) => j !== idx)
                       setStagedAnalysis({ ...stagedAnalysis, A: newA })
                     }}
-                    className="p-1 cursor-pointer text-rose-500 hover:bg-rose-50 rounded-xl shrink-0"
+                    className="p-1 cursor-pointer text-rose-600 hover:bg-blue-200/60 rounded-xl shrink-0"
                   >
                     <X size={16} />
                   </button>
                 </div>
               ))}
               {analysisDiff.removedA.map((dx, rIdx) => (
-                <div key={`rem-a-${rIdx}`} className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs">
+                <div key={`rem-a-${rIdx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="shrink-0 rounded-full bg-rose-500 text-white px-2 py-0.5 font-bold">Hapus</span>
+                    <span className="shrink-0 rounded-full bg-rose-600 text-white px-2 py-0.5 text-[11px] font-bold">Hapus</span>
                     <span className="font-semibold text-slate-700 line-through truncate">{dx.nama_diagnosis}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setStagedAnalysis({ ...stagedAnalysis, A: [...stagedAnalysis.A, dx] })}
-                    className="shrink-0 cursor-pointer rounded-xl bg-white border border-slate-300 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-100"
+                    className="shrink-0 cursor-pointer rounded-xl bg-white/80 px-2.5 py-1 font-bold text-slate-700 hover:bg-white"
                   >
                     Pertahankan
                   </button>
@@ -3010,14 +3046,14 @@ export default function Brainstorm() {
 
           {/* Diff Terapi & Prosedur */}
           {(analysisDiff.addedP.length > 0 || analysisDiff.changedP.length > 0 || analysisDiff.removedP.length > 0) && (
-            <div className="space-y-1.5 pt-1 border-t border-slate-200">
-              <div className="text-xs font-bold text-slate-700">Perubahan Terapi &amp; PDx (P)</div>
+            <div className="space-y-1 pt-2 border-t border-blue-200/80 divide-y divide-blue-200/60">
+              <div className="text-xs font-bold text-blue-900 pb-1">Perubahan Terapi &amp; PDx (P)</div>
 
               {analysisDiff.changedP.map(({ item, oldDose, idx }) => (
-                <div key={`chg-p-${idx}`} className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs">
+                <div key={`chg-p-${idx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="shrink-0 rounded-full bg-amber-500 text-white px-2 py-0.5 font-bold">Ubah</span>
+                      <span className="shrink-0 rounded-full bg-amber-600 text-white px-2 py-0.5 text-[11px] font-bold">Ubah</span>
                       <span className="font-bold text-slate-900">{item.nama_item}</span>
                     </div>
                     <div className="text-slate-700">
@@ -3032,7 +3068,7 @@ export default function Brainstorm() {
                       newP[idx] = { ...newP[idx], dosis_keterangan: oldDose }
                       setStagedAnalysis({ ...stagedAnalysis, P: newP })
                     }}
-                    className="p-1 cursor-pointer text-rose-500 hover:bg-rose-50 rounded-xl shrink-0"
+                    className="p-1 cursor-pointer text-rose-600 hover:bg-blue-200/60 rounded-xl shrink-0"
                   >
                     <X size={16} />
                   </button>
@@ -3040,11 +3076,11 @@ export default function Brainstorm() {
               ))}
 
               {analysisDiff.addedP.map(({ item, idx }) => (
-                <div key={`add-p-${idx}`} className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
+                <div key={`add-p-${idx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                    <span className="shrink-0 rounded-full bg-emerald-500 text-white px-2 py-0.5 font-bold">Tambah</span>
+                    <span className="shrink-0 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[11px] font-bold">Tambah</span>
                     <span className="font-bold text-slate-900">{item.nama_item}</span>
-                    {item.dosis_keterangan && <span className="text-slate-600 font-medium">{item.dosis_keterangan}</span>}
+                    {item.dosis_keterangan && <span className="text-slate-700 font-medium">{item.dosis_keterangan}</span>}
                   </div>
                   <button
                     type="button"
@@ -3053,7 +3089,7 @@ export default function Brainstorm() {
                       const newP = stagedAnalysis.P.filter((_, j) => j !== idx)
                       setStagedAnalysis({ ...stagedAnalysis, P: newP })
                     }}
-                    className="p-1 cursor-pointer text-rose-500 hover:bg-rose-50 rounded-xl shrink-0"
+                    className="p-1 cursor-pointer text-rose-600 hover:bg-blue-200/60 rounded-xl shrink-0"
                   >
                     <X size={16} />
                   </button>
@@ -3061,16 +3097,16 @@ export default function Brainstorm() {
               ))}
 
               {analysisDiff.removedP.map((item, rIdx) => (
-                <div key={`rem-p-${rIdx}`} className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs">
+                <div key={`rem-p-${rIdx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                    <span className="shrink-0 rounded-full bg-rose-500 text-white px-2 py-0.5 font-bold">Hapus</span>
+                    <span className="shrink-0 rounded-full bg-rose-600 text-white px-2 py-0.5 text-[11px] font-bold">Hapus</span>
                     <span className="font-semibold text-slate-700 line-through">{item.nama_item}</span>
                     {item.dosis_keterangan && <span className="text-slate-500 line-through">{item.dosis_keterangan}</span>}
                   </div>
                   <button
                     type="button"
                     onClick={() => setStagedAnalysis({ ...stagedAnalysis, P: [...stagedAnalysis.P, item] })}
-                    className="shrink-0 cursor-pointer rounded-xl bg-white border border-slate-300 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-100"
+                    className="shrink-0 cursor-pointer rounded-xl bg-white/80 px-2.5 py-1 font-bold text-slate-700 hover:bg-white"
                   >
                     Pertahankan
                   </button>
@@ -3084,14 +3120,14 @@ export default function Brainstorm() {
             analysisDiff.addedP.length === 0 &&
             analysisDiff.changedP.length === 0 &&
             analysisDiff.removedP.length === 0 && (
-              <p className="text-xs text-slate-600">Tidak ada perubahan diagnosis maupun terapi dari form saat ini.</p>
+              <p className="text-xs text-blue-900">Tidak ada perubahan diagnosis maupun terapi dari form saat ini.</p>
             )}
 
-          {/* Preview Usulan AP */}
+          {/* Preview Usulan AP — Langsung tanpa kotak dalam kotak */}
           {formatWaConsultReply(stagedAnalysis.A, stagedAnalysis.P) && (
-            <div className="space-y-1.5 pt-1 border-t border-slate-200">
-              <div className="text-xs font-bold text-slate-700">Usulan AP</div>
-              <pre className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 whitespace-pre-wrap font-sans leading-relaxed max-h-48 overflow-y-auto select-text">
+            <div className="space-y-1.5 pt-2 border-t border-blue-200/80">
+              <div className="text-xs font-bold text-blue-900">Usulan AP</div>
+              <pre className="text-xs text-slate-800 whitespace-pre-wrap font-sans leading-relaxed max-h-48 overflow-y-auto select-text">
                 {formatWaConsultReply(stagedAnalysis.A, stagedAnalysis.P)}
               </pre>
             </div>
@@ -3102,7 +3138,7 @@ export default function Brainstorm() {
             <button
               type="button"
               onClick={() => setStagedAnalysis(null)}
-              className="py-3 px-3.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+              className="py-3 px-3.5 rounded-2xl bg-white/85 hover:bg-white text-slate-700 font-bold text-xs cursor-pointer transition-colors"
             >
               Batal
             </button>
@@ -3118,7 +3154,7 @@ export default function Brainstorm() {
                   notify('Gagal menyalin teks')
                 }
               }}
-              className="flex-1 py-3 px-3.5 rounded-2xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs cursor-pointer transition-colors"
+              className="flex-1 py-3 px-3.5 rounded-2xl bg-white/85 hover:bg-white text-blue-700 font-bold text-xs cursor-pointer transition-colors"
             >
               Salin AP
             </button>
@@ -3140,6 +3176,7 @@ export default function Brainstorm() {
           </div>
         </div>
       )}
+      </div>
 
       {/* hidden inputs */}
       <input ref={pemfisAttachRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && handleAttachFile(e.target.files[0], 'pemfis')} />

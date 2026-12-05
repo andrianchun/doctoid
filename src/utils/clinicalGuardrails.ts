@@ -43,6 +43,128 @@ export function normalizeTherapyName(name: string): string {
     .trim()
 }
 
+const UPPER_ACRONYMS = new Set([
+  'PO', 'IV', 'IM', 'SC', 'SL', 'PNGT', 'IVFD', 'NS', 'RL', 'D5', 'D10',
+  'HOBE', 'O2', 'NC', 'NRM', 'NGT', 'DC', 'OPA', 'EKG', 'ECG', 'CT', 'MRI',
+  'MSCT', 'USG', 'DL', 'GDA', 'GDS', 'GDP', 'GD2PP', 'BGA', 'AGD', 'AU',
+  'SE', 'PA', 'PK', 'BTA', 'TTV', 'GCS', 'CITO', 'ICU', 'IGD', 'NPO', 'KSR', 'KCL',
+])
+
+const ROUTE_CASE_MAP: Record<string, string> = {
+  'inj': 'Inj.',
+  'inj.': 'Inj.',
+  'injeksi': 'Inj.',
+  'drip': 'Drip',
+  'tab': 'Tab.',
+  'tab.': 'Tab.',
+  'supp': 'Supp.',
+  'supp.': 'Supp.',
+  'syr': 'Syr.',
+  'syr.': 'Syr.',
+  'po': 'PO',
+  'sl': 'SL',
+  'pngt': 'PNGT',
+  'ivfd': 'IVFD',
+  'hobe': 'HOBE',
+}
+
+export function formatClinicalItemCase(raw: string): string {
+  const s = raw.trim()
+  if (!s) return s
+
+  return s
+    .split(/\s+/)
+    .map((word, idx) => {
+      const bare = word.replace(/[.,:;()]+$/, '')
+      const suffix = word.slice(bare.length)
+      const lower = bare.toLowerCase()
+      if (idx === 0 && ROUTE_CASE_MAP[lower]) return ROUTE_CASE_MAP[lower]
+      if (lower === 'hba1c') return 'HbA1c' + suffix
+      if (UPPER_ACRONYMS.has(bare.toUpperCase())) return bare.toUpperCase() + suffix
+      if (/^(?:0[.,]9%|0[.,]45%|\d+°?)$/.test(bare)) return word
+      const letters = bare.replace(/[^a-zA-Z]/g, '')
+      if (letters.length >= 2 && (bare === bare.toUpperCase() || bare === bare.toLowerCase())) {
+        return lower.charAt(0).toUpperCase() + lower.slice(1) + suffix
+      }
+      return word
+    })
+    .join(' ')
+}
+
+export function formatClinicalDoseCase(raw: string): string {
+  const s = raw.trim()
+  if (!s) return s
+  return s
+    .replace(/(\d+)\s*[xX×]\s*(\d+)/g, '$1 × $2')
+    .replace(/\b(MG|Mg|MCG|Mcg|GR|Gr|ML|Ml|CC|Cc|TPM|Tpm|GTT|Gtt|LPM|Lpm|AMP|Amp|VIAL|Vial|TAB|Tab|KAPS|Kaps|FLS|Fls|KOLF|Kolf|PUFF|Puff|TETES|Tetes|JAM|Jam|HARI|Hari|KP|Kp)\b/g, (m) => m.toLowerCase())
+    .replace(/\b(IV|Iv|IM|Im|SC|Sc|PO|Po|SL|Sl|PNGT|Pngt|CITO|Cito|NC|Nc|NRM|Nrm)\b/g, (m) => m.toUpperCase())
+}
+
+export function getTherapyConflictMap(items: TerapiItem[]): Map<number, string> {
+  const map = new Map<number, string>()
+  const addConflict = (idx: number, msg: string) => {
+    const prev = map.get(idx)
+    if (!prev) map.set(idx, msg)
+    else if (!prev.includes(msg)) map.set(idx, `${prev} • ${msg}`)
+  }
+
+  const nameIndices = new Map<string, number[]>()
+  const classIndices = new Map<string, { label: string; indices: number[]; norms: Set<string> }>()
+
+  items.forEach((item, idx) => {
+    if (item.status === 'stop' || !item.nama_item.trim() || item.kategori === 'Diagnostik') return
+    const norm = normalizeTherapyName(item.nama_item)
+    if (!norm) return
+
+    const arr = nameIndices.get(norm) || []
+    arr.push(idx)
+    nameIndices.set(norm, arr)
+
+    const clsInfo = findDrugClass(norm)
+    if (clsInfo) {
+      const existing = classIndices.get(clsInfo.cls) || { label: clsInfo.label, indices: [], norms: new Set<string>() }
+      existing.indices.push(idx)
+      existing.norms.add(norm)
+      classIndices.set(clsInfo.cls, existing)
+    }
+  })
+
+  for (const [, idxs] of nameIndices) {
+    if (idxs.length > 1) {
+      for (const idx of idxs) addConflict(idx, 'Obat ganda / duplikat')
+    }
+  }
+
+  for (const [, info] of classIndices) {
+    if (info.norms.size > 1) {
+      for (const idx of info.indices) addConflict(idx, `Segolongan: ${info.label}`)
+    }
+  }
+
+  // Interaksi mayor antar-obat aktif
+  const findIdx = (re: RegExp) =>
+    items
+      .map((it, idx) => (it.status !== 'stop' && re.test(`${it.nama_item} ${it.dosis_keterangan}`) ? idx : -1))
+      .filter((idx) => idx >= 0)
+
+  const pairChecks: [RegExp, RegExp, string][] = [
+    [/\bclopidogrel\b/i, /\b(?:omeprazole|esomeprazole)\b/i, 'Interaksi Clopidogrel + PPI'],
+    [/\b(?:aspilet|aspirin|miniaspi|clopidogrel|ticagrelor)\b/i, /\b(?:ketorolac|ibuprofen|meloxicam|diklofenak)\b/i, 'Interaksi Antiplatelet + NSAID'],
+    [/\b(?:spironolakton|spironolactone)\b/i, /\b(?:captopril|ramipril|lisinopril|candesartan|valsartan|losartan)\b/i, 'Risiko hiperkalemia'],
+    [/\bsimvastatin\b/i, /\bamlodipin(?:e)?\b/i, 'Interaksi Simvastatin + Amlodipine'],
+    [/\bondansetron\b/i, /\b(?:amiodaron|haloperidol|domperidon)\b/i, 'Risiko QT memanjang'],
+  ]
+  for (const [reA, reB, msg] of pairChecks) {
+    const a = findIdx(reA)
+    const b = findIdx(reB)
+    if (a.length && b.length) {
+      for (const idx of [...a, ...b]) addConflict(idx, msg)
+    }
+  }
+
+  return map
+}
+
 export function getSecondaryDxTier(dx: DiagnosisItem): number {
   const n = dx.nama_diagnosis.toLowerCase()
   if (/\?|\bsusp\b|\bdd\b/i.test(n)) return 3 // Diagnosis tentatif / DD paling bawah
@@ -71,7 +193,7 @@ export function getPdxTier(item: TerapiItem): number {
   if (/\b(?:ekg|ecg)\b/i.test(n)) return 1
   if (/\b(?:ct[\s-]?scan|msct|mri|xray|x-ray|rontgen|ro\b|foto\s*thorax|thorax|usg|echo|radiologi)\b/i.test(n)) return 2
   if (/\b(?:eeg|tcd|emg|ncv|lumbal\s*pungsi|funduskopi)\b/i.test(n)) return 3
-  if (/\b(?:dl\b|darah\s*lengkap|gda|gds|ur\/cr|ureum|kreatinin|elektrolit|se\b|na\/k|bga|agd|troponin|d-?dimer)\b/i.test(n)) return 4
+  if (/\b(?:dl\b|darah\s*lengkap|gda|gds|ur\/cr|ureum|kreatinin|elektrolit|se\b|na\/k|bga|agd|troponin|d-?dimer|fh\b|faal\s*hemostasis|pt\/?aptt|inr)\b/i.test(n)) return 4
   if (/\b(?:gdp|gd2pp|hba1c|lipid|kolesterol|au\b|asam\s*urat|albumin|sgot|sgpt|lab)\b/i.test(n)) return 5
   if (/\b(?:kultur|mikro|bta|pa\b|biopsi)\b/i.test(n)) return 6
   if (/\b(?:konsul|raber|alih\s*rawat|sp\.)\b/i.test(n)) return 7

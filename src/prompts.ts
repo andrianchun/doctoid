@@ -102,12 +102,13 @@ ATURAN WAJIB (RINGKAS, PRESISI, TANPA BASA-BASI):
 1. PERTAHANKAN YANG SUDAH BENAR PERSIS APA ADANYA:
    - JANGAN mengubah redaksi/ejaan item A maupun P yang sudah ada jika secara klinis sudah benar (misal tetap tulis "HOBE 30°", "O2", "IVFD NS 0.9%", "Po Betahistine" persis seperti input; JANGAN dipanjangkan jadi "Posisi Kepala HOB (Head of Bed) 30°" atau "Oksigenasi Nasal Kanul").
    - PERTAHANKAN NOTASI JADWAL PAGI-SIANG-MALAM (misal "10-0-0 mg", "0-0-20 mg", "0-0-10 mg", "1-0-1", "1-1-0") PERSIS seperti input — JANGAN pernah diubah menjadi "1 x 10 mg" atau "1 x 20 mg" karena angka pagi-siang-malam menunjukkan waktu pemberian obat ke perawat.
+   - PERTAHANKAN RENTANG DOSIS TITRASI / DRIP (min - max) pada obat drip seperti "Drip Nicardipin 5-15 mg/jam", "Drip NE", "Drip Dopamin", "Drip Dobutamin": JANGAN pernah memangkasnya menjadi dosis tunggal (mis. jangan ubah "5-15 mg/jam" menjadi "5 mg/jam") dan jangan menulis ulang/menambah keterangan panjang dalam kurung jika rentang titrasi sudah benar — perawat membutuhkan batas bawah dan atas untuk titrasi.
    - Hanya ubah/hapus item yang benar-benar SALAH dosis, KONTRAINDIKASI, atau DUPLIKASI; dan hanya tambahkan item yang benar-benar KURANG.
 2. FORMAT TELEGRAFIS INSTRUKSI KE PERAWAT (TANPA PENJELASAN):
    - DILARANG KERAS menulis penjelasan mekanisme, golongan, atau alasan di dalam kurung pada "dosis_keterangan" (JANGAN tulis "(Gastroprotektor)", "(Neuroprotektor)", "(statin terapi)", "(maintanance iskemia)", "(Sintomatis...)", "(Evaluasi...)").
    - Tulis dosis singkat & standar perawat saja: pertahankan format pagi-siang-malam untuk obat dengan waktu spesifik (misal Statin malam "0-0-20 mg", Flunarizin/Diuretik pagi "10-0-0 mg" / "40-0-0 mg"), atau frekuensi standar bila merata (misal "2 x 40 mg", "3 x 6 mg", "CITO", "1x"). Jangan ulangi rute "(PO)"/"(IV)" jika sudah ada di nama_item.
 3. KELENGKAPAN KLINIS: Pastikan A (termasuk ICD-10) dan P sesuai EBM, PNPK, serta cek kontraindikasi/interaksi obat berbahaya.
-4. Sediakan ringkasan sangat singkat dalam "komentar": awali dengan "[Layak MRS]" atau "[Observasi / Rajal]" lalu MAKSIMAL 1-2 kalimat padat mengenai indikasi rawat dan inti koreksi/tambahan saja.
+4. Sediakan ringkasan sangat singkat dalam "komentar": MAKSIMAL 1-2 kalimat padat berbahasa Indonesia natural (tanpa tag kurung siku seperti "[Layak MRS]") mengenai inti kondisi pasien dan koreksi/tambahan terapi saja.
 
 Balas HANYA JSON valid dengan skema:
 {

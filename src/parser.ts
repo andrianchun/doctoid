@@ -4,7 +4,13 @@ import { isValidPatientName, isGenderToken as checkGenderToken } from './utils/p
 import { normalizePenunjangText } from './utils/penunjangNormalizer'
 import { cleanDuplicateMedicalPrefixes } from './utils/visitePemfis'
 import { resolveIcd10, resolveIcd9 } from './utils/clinicalDictionary'
-import { normalizeTherapyName, sortDiagnosisItems, sortTherapyItems } from './utils/clinicalGuardrails'
+import {
+  formatClinicalDoseCase,
+  formatClinicalItemCase,
+  normalizeTherapyName,
+  sortDiagnosisItems,
+  sortTherapyItems,
+} from './utils/clinicalGuardrails'
 
 /* Deteksi token jenis kelamin (L/P/Laki-laki/Perempuan) agar tidak pernah salah dibaca sebagai nama pasien */
 export function isGenderToken(str: string): boolean {
@@ -111,7 +117,7 @@ export function lineToTerapi(line: string, today: string, defaultKategori?: Tera
   const cleanDx = clean.replace(/^(?:cek|periksa|ambil|pro|rencana|lakukan|kirim|usul|order|request)\s+/i, '').trim()
   const isDiagVerb = /^(?:cek|periksa|ambil|pro|rencana|usul|order|request)\s+/i.test(clean)
   const isDiagNoun =
-    /\b(?:ct[\s-]?scan|msct|mri|usg|ekg|ecg|xray|x-ray|rontgen|ro\s+thorax|foto\s+thorax|bga|agd|kultur|darah\s*lengkap|elektrolit|hba1c|gda|gds|gdp|konsul)\b/i.test(
+    /\b(?:ct[\s-]?scan|msct|mri|usg|ekg|ecg|xray|x-ray|rontgen|ro\s+thorax|foto\s+thorax|bga|agd|kultur|darah\s*lengkap|dl|elektrolit|se(?:\s+darah|\s+urin(?:e)?)?|hba1c|gda|gds|gdp|gd2pp|profil\s*lipid|lipid\s*profile|kolesterol|cholesterol|ldl|hdl|trigliserida|triglyceride|au|asam\s*urat|uric\s*acid|ur\/cr|ureum|kreatinin|sgot|sgpt|albumin|fh|faal\s*(?:hemostasis|ginjal|hati)|pt\/?aptt|inr|d-?dimer|tcm|genexpert|procalcitonin|laktat|tsh|ft4|ck-?mb|bnp|nt-?probnp|lp|lumbal\s*pungsi|lcs|csf|tcd|eeg|emg|echo|holter|treadmill|cag|spirometri|funduskopi|konsul|raber|alih\s*rawat)\b/i.test(
       clean
     ) && !DRUG_INDICATORS.test(clean)
   const usedClean = defaultKategori === 'Diagnostik' || isDiagVerb ? cleanDx : clean
@@ -155,14 +161,17 @@ export function lineToTerapi(line: string, today: string, defaultKategori?: Tera
     }
   }
 
+  const formattedName = formatClinicalItemCase(nama_item)
+  const formattedDose = formatClinicalDoseCase(dosis_keterangan)
+
   return {
-    nama_item,
-    dosis_keterangan,
+    nama_item: formattedName,
+    dosis_keterangan: formattedDose,
     tgl_mulai: today,
     tgl_stop: null,
     status: 'aktif',
     kategori,
-    ...(kategori === 'Diagnostik' ? { icd9: resolveIcd9(nama_item) } : {}),
+    ...(kategori === 'Diagnostik' ? { icd9: resolveIcd9(formattedName) } : {}),
   }
 }
 

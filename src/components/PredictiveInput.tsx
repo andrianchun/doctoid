@@ -4,6 +4,8 @@ import {
   searchStandardProcedures,
   searchStandardDiagnoses,
   searchStandardComplaints,
+  ensureFullIcd10Loaded,
+  ensureFullIcd9Loaded,
   extractRoutePrefix,
   type StandardDrug,
   type StandardProcedure,
@@ -55,6 +57,7 @@ export default function PredictiveInput({
   const [isOpen, setIsOpen] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState<number>(-1)
   const [activeDrugForDosage, setActiveDrugForDosage] = useState<StandardDrug | null>(null)
+  const [, setFullDictTick] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const generatedId = useId()
@@ -70,13 +73,25 @@ export default function PredictiveInput({
       return searchStandardDrugs(value, 5)
     }
     if (type === 'procedure') {
-      return searchStandardProcedures(value, procedureCategory, 5)
+      return searchStandardProcedures(value, procedureCategory, 8)
     }
     if (type === 'diagnosis') {
-      return searchStandardDiagnoses(value, 5)
+      return searchStandardDiagnoses(value, 8)
     }
     return []
   })()
+
+  // Auto-scroll input ke atas agar daftar rekomendasi di bawahnya tidak tertutup keyboard/dock bawah
+  useEffect(() => {
+    if (!isOpen || suggestions.length === 0) return
+    const el = inputRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const viewportH = window.visualViewport?.height ?? window.innerHeight
+    if (rect.top > viewportH * 0.28) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [isOpen, suggestions.length])
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -217,11 +232,20 @@ export default function PredictiveInput({
           setActiveDrugForDosage(null)
         }}
         onFocus={() => {
+          if (type === 'diagnosis') {
+            ensureFullIcd10Loaded().then((loaded) => {
+              if (loaded) setFullDictTick((t) => t + 1)
+            })
+          } else if (type === 'procedure') {
+            ensureFullIcd9Loaded().then((loaded) => {
+              if (loaded) setFullDictTick((t) => t + 1)
+            })
+          }
           if (type === 'complaint' || value.trim().length >= 2) setIsOpen(true)
         }}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className={inputClassName}
+        className={`scroll-mt-20 ${inputClassName}`}
         autoComplete="off"
       />
 
@@ -231,7 +255,7 @@ export default function PredictiveInput({
           {type !== 'complaint' && (
             <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-500">
               <span>
-                Rekomendasi {type === 'drug' ? 'Standar Fornas' : type === 'procedure' ? 'ICD-9-CM' : 'ICD-10'}
+                {type === 'drug' ? 'Rekomendasi Fornas' : 'Rekomendasi'}
               </span>
             </div>
           )}
@@ -260,7 +284,7 @@ export default function PredictiveInput({
                         <span className={`text-xs px-1.5 py-0.5 rounded-md font-mono shrink-0 tabular-nums ${
                           isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600 border border-slate-200'
                         }`}>
-                          ICD-9: {proc.icd9}
+                          {proc.icd9}
                         </span>
                       )}
                       {type === 'diagnosis' && diag.icd10 && (

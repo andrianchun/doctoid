@@ -23,6 +23,7 @@ import { checkRevoked, initRealtimeCloudSync, fbConfigured, autoRecoverPreSyncBa
 import { useWaInboxSync } from './utils/waInboxSync'
 import { sanitizeExistingPatientNamesInDb } from './utils/patientName'
 import { sanitizeMedicalRecordsInDb } from './utils/sanitizeRecords'
+import { normalizeActiveRecordsOnce } from './utils/activeRecordNormalizer'
 
 const IDLE_LOCK_MS = 5 * 60 * 1000 // 5 menit tanpa aktivitas → auto-lock layar (proteksi data pasien)
 
@@ -124,7 +125,11 @@ export default function App() {
     if (!user || !fbConfigured() || user.uid === 'local') return
     const unsubscribe = initRealtimeCloudSync(user.uid)
     // Tarik & gabungkan data cloud saat aplikasi dibuka, kembali fokus, atau koneksi kembali online (berlaku untuk Web & APK)
-    forcePullCloud(user.uid).catch((err) => console.warn('Auto initial pull error:', err))
+    forcePullCloud(user.uid)
+      .catch((err) => console.warn('Auto initial pull error:', err))
+      .finally(() => {
+        if (isUnlocked) void normalizeActiveRecordsOnce()
+      })
 
     const handleReconnect = () => {
       syncUserCloud(user.uid, false).catch(() => {})
@@ -137,6 +142,12 @@ export default function App() {
       window.removeEventListener('online', handleReconnect)
     }
   }, [user])
+
+  useEffect(() => {
+    if (user && isUnlocked) {
+      void normalizeActiveRecordsOnce()
+    }
+  }, [user, isUnlocked])
 
   return (
     <>

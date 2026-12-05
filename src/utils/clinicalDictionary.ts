@@ -472,10 +472,28 @@ export const STANDARD_PROCEDURES: StandardProcedure[] = [
     aliases: ['gda', 'gds', 'gula darah', 'glukosa acak', 'gula'],
   },
   {
-    name: 'Elektrolit Serum (Na/K/Cl)',
+    name: 'Gula Darah Puasa (GDP)',
+    icd9: '90.53',
+    category: 'Laboratorium',
+    aliases: ['gdp', 'gula darah puasa', 'fbs'],
+  },
+  {
+    name: 'Gula Darah 2 Jam PP (GD2PP)',
+    icd9: '90.53',
+    category: 'Laboratorium',
+    aliases: ['gd2pp', 'gula darah 2 jam pp', '2 jam pp'],
+  },
+  {
+    name: 'Elektrolit Darah (SE Darah - Na/K/Cl)',
     icd9: '90.59',
     category: 'Laboratorium',
-    aliases: ['se', 'elektrolit', 'natrium kalium klorida', 'kalium', 'natrium'],
+    aliases: ['se', 'se darah', 'elektrolit', 'elektrolit darah', 'natrium kalium klorida', 'kalium', 'natrium'],
+  },
+  {
+    name: 'Elektrolit Urine (SE Urine - Na/K/Cl)',
+    icd9: '91.39',
+    category: 'Laboratorium',
+    aliases: ['se urine', 'se urin', 'elektrolit urine', 'elektrolit urin', 'natrium urine'],
   },
   {
     name: 'Faal Ginjal (Ureum / Kreatinin)',
@@ -493,13 +511,37 @@ export const STANDARD_PROCEDURES: StandardProcedure[] = [
     name: 'Profil Lipid (Kol/TG/HDL/LDL)',
     icd9: '90.59',
     category: 'Laboratorium',
-    aliases: ['lipid', 'kolesterol', 'trigliserida', 'ldl', 'kol'],
+    aliases: ['profil lipid', 'lipid', 'kolesterol', 'trigliserida', 'ldl', 'hdl', 'kol'],
+  },
+  {
+    name: 'Asam Urat (AU)',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['au', 'asam urat', 'uric acid'],
+  },
+  {
+    name: 'Albumin Serum',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['albumin', 'alb'],
+  },
+  {
+    name: 'D-Dimer',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['d-dimer', 'd dimer', 'ddimer'],
+  },
+  {
+    name: 'LED / CRP',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['led', 'crp'],
   },
   {
     name: 'Koagulasi (PT / APTT / INR)',
     icd9: '90.59',
     category: 'Laboratorium',
-    aliases: ['pt', 'aptt', 'inr', 'faal hemostasis', 'hemostasis'],
+    aliases: ['fh', 'fh inr', 'pt', 'aptt', 'pt aptt', 'inr', 'faal hemostasis', 'hemostasis'],
   },
   {
     name: 'HbA1c',
@@ -537,6 +579,216 @@ export const STANDARD_PROCEDURES: StandardProcedure[] = [
     category: 'Laboratorium',
     aliases: ['sputum', 'bta', 'kultur dahak'],
   },
+  {
+    name: 'TCM / GeneXpert MTB',
+    icd9: '90.49',
+    category: 'Laboratorium',
+    aliases: ['tcm', 'genexpert', 'xpert', 'tb'],
+  },
+  {
+    name: 'Kultur Urin & Uji Sensitivitas',
+    icd9: '91.39',
+    category: 'Laboratorium',
+    aliases: ['kultur urin', 'kultur urine'],
+  },
+  {
+    name: 'Kalsium & Magnesium Serum (Ca/Mg)',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['ca', 'mg', 'kalsium', 'magnesium', 'ca ion'],
+  },
+  {
+    name: 'Bilirubin Total / Direk / Indirek',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['bilirubin', 'bil tot'],
+  },
+  {
+    name: 'Procalcitonin (PCT)',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['procalcitonin', 'pct'],
+  },
+  {
+    name: 'Laktat Serum',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['laktat', 'lactate'],
+  },
+  {
+    name: 'Fungsi Tiroid (TSH / FT4)',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['tsh', 'ft4', 'tiroid', 't3 t4'],
+  },
+  {
+    name: 'Panel Hepatitis (HBsAg / Anti-HCV)',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['hbsag', 'anti hcv', 'hepatitis'],
+  },
+  {
+    name: 'Screening HIV',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['hiv', 'pitc', 'vct'],
+  },
+  {
+    name: 'Widal / Tubex / NS1 / IgM Dengue',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['widal', 'tubex', 'ns1', 'dengue'],
+  },
+  {
+    name: 'Ferritin / SI / TIBC',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['ferritin', 'si tibc', 'profil besi'],
+  },
+  {
+    name: 'Feses Lengkap & Darah Samar',
+    icd9: '90.99',
+    category: 'Laboratorium',
+    aliases: ['fl', 'feses lengkap', 'benzidine'],
+  },
+  {
+    name: 'Osmolaritas Darah / Urine',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['osmolaritas', 'osmolalitas'],
+  },
+  {
+    name: 'Keton Darah / Urine',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['keton', 'keton darah', 'keton urine'],
+  },
+  {
+    name: 'CK-MB / CK Total',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['ckmb', 'ck-mb', 'ck'],
+  },
+  {
+    name: 'NT-proBNP / BNP',
+    icd9: '90.59',
+    category: 'Laboratorium',
+    aliases: ['bnp', 'nt-probnp', 'probnp'],
+  },
+  {
+    name: 'Analisa LCS / CSF',
+    icd9: '90.09',
+    category: 'Laboratorium',
+    aliases: ['lcs', 'csf', 'analisa cairan otak'],
+  },
+  {
+    name: 'Analisa Cairan Pleura',
+    icd9: '90.49',
+    category: 'Laboratorium',
+    aliases: ['cairan pleura', 'rivalta'],
+  },
+  {
+    name: 'CT-Scan Thorax',
+    icd9: '87.41',
+    category: 'Radiologi',
+    aliases: ['ct thorax', 'hrct', 'ct dada'],
+  },
+  {
+    name: 'CT-Scan Abdomen',
+    icd9: '88.01',
+    category: 'Radiologi',
+    aliases: ['ct abdomen', 'ct abd', 'msct abdomen'],
+  },
+  {
+    name: 'CT-Scan Vertebra / Spine',
+    icd9: '88.38',
+    category: 'Radiologi',
+    aliases: ['ct spine', 'ct vertebra', 'ct servikal', 'ct lumbal'],
+  },
+  {
+    name: 'MRI Vertebra / Spine',
+    icd9: '88.93',
+    category: 'Radiologi',
+    aliases: ['mri spine', 'mri vertebra', 'mri lumbal', 'mri servikal'],
+  },
+  {
+    name: 'USG Thorax / Efusi Pleura',
+    icd9: '88.73',
+    category: 'Radiologi',
+    aliases: ['usg thorax', 'usg pleura'],
+  },
+  {
+    name: 'TCD (Transcranial Doppler)',
+    icd9: '88.71',
+    category: 'Lainnya',
+    aliases: ['tcd', 'transcranial doppler'],
+  },
+  {
+    name: 'DSA (Digital Subtraction Angiography)',
+    icd9: '88.41',
+    category: 'Radiologi',
+    aliases: ['dsa', 'angiografi serebral'],
+  },
+  {
+    name: 'Funduskopi',
+    icd9: '16.21',
+    category: 'Lainnya',
+    aliases: ['funduskopi', 'funduscopy', 'oftalmoskopi'],
+  },
+  {
+    name: 'Spirometri',
+    icd9: '89.37',
+    category: 'Lainnya',
+    aliases: ['spirometri', 'uji fungsi paru'],
+  },
+  {
+    name: 'Holter Monitoring 24 Jam',
+    icd9: '89.50',
+    category: 'Lainnya',
+    aliases: ['holter', 'ekg 24 jam'],
+  },
+  {
+    name: 'Treadmill Test (ETT)',
+    icd9: '89.41',
+    category: 'Lainnya',
+    aliases: ['treadmill', 'ett'],
+  },
+  {
+    name: 'Cor Angiografi (CAG / PCI)',
+    icd9: '88.55',
+    category: 'Lainnya',
+    aliases: ['cag', 'cor angiografi', 'kateterisasi jantung'],
+  },
+  {
+    name: 'Torakosentesis / Punksi Pleura',
+    icd9: '34.91',
+    category: 'Lainnya',
+    aliases: ['punksi pleura', 'torakosentesis'],
+  },
+  {
+    name: 'Bronkoskopi',
+    icd9: '33.22',
+    category: 'Lainnya',
+    aliases: ['bronkoskopi'],
+  },
+  {
+    name: 'Endoskopi / EGD',
+    icd9: '45.13',
+    category: 'Lainnya',
+    aliases: ['egd', 'endoskopi', 'gastroskopi'],
+  },
+  {
+    name: 'Kolonoskopi',
+    icd9: '45.23',
+    category: 'Lainnya',
+    aliases: ['kolonoskopi', 'colonoscopy'],
+  },
+  {
+    name: 'Konsul Spesialis / Rawat Bersama (Raber)',
+    icd9: '89.07',
+    category: 'Lainnya',
+    aliases: ['konsul', 'raber', 'rawat bersama', 'konsultasi'],
+  },
 
   // Prosedur Diagnostik & Konsul
   {
@@ -564,10 +816,10 @@ export const STANDARD_PROCEDURES: StandardProcedure[] = [
     aliases: ['echo', 'usg jantung'],
   },
   {
-    name: 'Lumbal Pungsi',
+    name: 'Lumbal Pungsi (LP)',
     icd9: '03.31',
     category: 'Lainnya',
-    aliases: ['lp', 'lumbar puncture'],
+    aliases: ['lp', 'lumbal pungsi', 'pungsi lumbal', 'lumbar puncture'],
   },
   {
     name: 'Pemasangan NGT',
@@ -906,6 +1158,48 @@ export function searchStandardDrugs(query: string, limit = 6): StandardDrug[] {
   }).slice(0, limit)
 }
 
+type RawIcd10Tuple = [string, string, string?]
+type RawIcd9Tuple = [string, string]
+
+let fullIcd10Cache: RawIcd10Tuple[] | null = null
+let fullIcd10Promise: Promise<boolean> | null = null
+let fullIcd9Cache: RawIcd9Tuple[] | null = null
+let fullIcd9Promise: Promise<boolean> | null = null
+
+export function ensureFullIcd10Loaded(): Promise<boolean> {
+  if (fullIcd10Cache) return Promise.resolve(false)
+  if (!fullIcd10Promise) {
+    fullIcd10Promise = fetch('/icd/icd10.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: RawIcd10Tuple[]) => {
+        if (Array.isArray(data) && data.length > 0) {
+          fullIcd10Cache = data
+          return true
+        }
+        return false
+      })
+      .catch(() => false)
+  }
+  return fullIcd10Promise
+}
+
+export function ensureFullIcd9Loaded(): Promise<boolean> {
+  if (fullIcd9Cache) return Promise.resolve(false)
+  if (!fullIcd9Promise) {
+    fullIcd9Promise = fetch('/icd/icd9.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: RawIcd9Tuple[]) => {
+        if (Array.isArray(data) && data.length > 0) {
+          fullIcd9Cache = data
+          return true
+        }
+        return false
+      })
+      .catch(() => false)
+  }
+  return fullIcd9Promise
+}
+
 /**
  * Pencarian prediktif tindakan & pemeriksaan penunjang (ICD-9-CM)
  */
@@ -917,7 +1211,7 @@ export function searchStandardProcedures(
   const q = query.trim().toLowerCase()
   if (!q) return []
 
-  return STANDARD_PROCEDURES.filter((p) => {
+  const curated = STANDARD_PROCEDURES.filter((p) => {
     if (categoryFilter && p.category !== categoryFilter && p.category !== 'Lainnya') {
       return false
     }
@@ -926,6 +1220,20 @@ export function searchStandardProcedures(
     if (p.aliases?.some((a) => a.toLowerCase().includes(q) || q.includes(a.toLowerCase()))) return true
     return false
   }).slice(0, limit)
+
+  if (curated.length >= limit || !fullIcd9Cache) return curated
+
+  const seenNames = new Set(curated.map((c) => c.name.toLowerCase()))
+  const extra: StandardProcedure[] = []
+  for (let i = 0; i < fullIcd9Cache.length && curated.length + extra.length < limit; i++) {
+    const [code, name] = fullIcd9Cache[i]
+    if (seenNames.has(name.toLowerCase())) continue
+    if (code.toLowerCase().includes(q) || name.toLowerCase().includes(q)) {
+      seenNames.add(name.toLowerCase())
+      extra.push({ name, icd9: code, category: 'Lainnya' })
+    }
+  }
+  return [...curated, ...extra]
 }
 
 /**
@@ -935,12 +1243,30 @@ export function searchStandardDiagnoses(query: string, limit = 6): StandardDiagn
   const q = query.trim().toLowerCase()
   if (!q) return []
 
-  return STANDARD_DIAGNOSES.filter((d) => {
+  const curated = STANDARD_DIAGNOSES.filter((d) => {
     if (d.name.toLowerCase().includes(q)) return true
     if (d.icd10.toLowerCase().includes(q)) return true
     if (d.aliases?.some((a) => a.toLowerCase().includes(q) || q.includes(a.toLowerCase()))) return true
     return false
   }).slice(0, limit)
+
+  if (curated.length >= limit || !fullIcd10Cache) return curated
+
+  const seenCodes = new Set(curated.map((c) => c.icd10.toLowerCase()))
+  const extra: StandardDiagnosis[] = []
+  for (let i = 0; i < fullIcd10Cache.length && curated.length + extra.length < limit; i++) {
+    const [code, nameId, nameEn] = fullIcd10Cache[i]
+    if (seenCodes.has(code.toLowerCase())) continue
+    const matchCode = code.toLowerCase().includes(q)
+    const matchId = nameId.toLowerCase().includes(q)
+    const matchEn = nameEn ? nameEn.toLowerCase().includes(q) : false
+    if (matchCode || matchId || matchEn) {
+      seenCodes.add(code.toLowerCase())
+      const displayName = matchEn && !matchId && nameEn ? nameEn : nameId
+      extra.push({ name: displayName, icd10: code, category: 'Lainnya' })
+    }
+  }
+  return [...curated, ...extra]
 }
 
 function cleanClinicalMatchText(raw: string): string {
