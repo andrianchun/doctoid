@@ -218,12 +218,12 @@ export default function Layout() {
       <div
         className={`flex-1 ${
           isBrainstorm
-            ? 'pb-[calc(14rem+env(safe-area-inset-bottom,0px))]'
+            ? 'pb-[calc(12rem+env(safe-area-inset-bottom,0px))]'
             : 'pb-[calc(7rem+env(safe-area-inset-bottom,0px))]'
         }`}
         style={
           keyboardOffset > 0
-            ? { paddingBottom: `calc(${isBrainstorm ? '14rem' : '7rem'} + ${keyboardOffset}px)` }
+            ? { paddingBottom: `calc(${isBrainstorm ? '12rem' : '7rem'} + ${keyboardOffset}px)` }
             : undefined
         }
       >

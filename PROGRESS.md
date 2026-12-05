@@ -1,7 +1,11 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.0`
+**Versi Saat Ini:** `1.0.1`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v1.0.1 (2026-12-05)
+- [x] **Layout Flat & `AutoWrapTextarea` Planning Terapi:** Pelepasan pembungkus *nested card* di 6 seksi form [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), penggantian `ResizableTextarea` dengan `AutoWrapTextarea` (auto-wrap, mengecil otomatis saat teks dipendekkan, kolom sejajar tanpa tombol `×` terdorong), penghapusan toast ganda saat analisis berjalan, dan perapihan padding bawah ganda di [Layout.tsx](file:///e:/CODING/docto.id/src/components/Layout.tsx).
+- [x] **Single Source of Truth Urutan & Jadwal Pagi-Siang-Malam:** Penyeragaman urutan `sortDiagnosisItems` & `sortTherapyItems` di pratinjau **Usulan AP**, **Salin AP**, dan **Terapkan** pada [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), serta aturan AI di [prompts.ts](file:///e:/CODING/docto.id/src/prompts.ts) agar mempertahankan notasi dosis pagi-siang-malam (`10-0-0 mg`, `0-0-20 mg`, `1-0-1`) di mode Rapikan & Analisis.
 
 ## Rilis v1.0.0 (2026-12-05)
 - [x] **Ikon Brand & Analisis AI Ringkas:** Pembesaran ikon **D** Doctoid tanpa kotak bingkai + animasi *flicker* halus di [UpdaterAlert.tsx](file:///e:/CODING/docto.id/src/components/UpdaterAlert.tsx), [Brainstorm.tsx](file:///e:/CODING/docto.id/src/pages/Brainstorm.tsx), dan [index.css](file:///e:/CODING/docto.id/src/index.css); pembersihan kode ICD-10 ganda di input, penyertaan `[ICD-10]` pada salinan **Salin AP** di baris aksi bawah, serta perbaikan prompt & diff-matching agar **Ringkasan Analisis** hanya menyorot item yang benar-benar salah/kurang tanpa penjelasan bertele-tele.

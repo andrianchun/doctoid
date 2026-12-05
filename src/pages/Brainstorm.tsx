@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
+import { useEffect, useRef, useState, useMemo, useCallback, type TextareaHTMLAttributes } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { Capacitor, registerPlugin } from '@capacitor/core'
@@ -62,9 +62,34 @@ import { DOCTOID_D_ICON } from '../assets/doctoidIconD'
 
 const today = () => getLocalDateString()
 
+function AutoWrapTextarea({
+  value,
+  className = '',
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [value])
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      className={className}
+      {...props}
+    />
+  )
+}
+
 function formatWaConsultReply(A: DiagnosisItem[], P: TerapiItem[]): string {
-  const validA = A.filter((d) => d.nama_diagnosis.trim())
-  const activeP = P.filter((p) => p.status !== 'stop' && p.nama_item.trim())
+  const validA = sortDiagnosisItems(A.filter((d) => d.nama_diagnosis.trim()))
+  const activeP = sortTherapyItems(P.filter((p) => p.status !== 'stop' && p.nama_item.trim()))
   const pdx = activeP.filter((p) => p.kategori === 'Diagnostik')
   const ptx = activeP.filter((p) => p.kategori !== 'Diagnostik')
 
@@ -1500,13 +1525,13 @@ export default function Brainstorm() {
       
       const r = await analisisKasus(dataToAnalyze)
       setStagedAnalysis({
-        A: r.A,
-        P: r.P.map(p => ({
+        A: sortDiagnosisItems(r.A),
+        P: sortTherapyItems(r.P.map(p => ({
           ...p,
           tgl_mulai: today(),
           tgl_stop: null,
           status: 'aktif' as const
-        })),
+        }))),
         komentar: r.komentar || ''
       })
       notify('Analisis klinis selesai. Silakan periksa usulan di bawah tombol Analisis.')
@@ -2006,7 +2031,7 @@ export default function Brainstorm() {
 
   return (
     <>
-    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-36">
+    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5">
 
       {/* Banner Utama — Seragam */}
       <PageHeader
@@ -2195,7 +2220,7 @@ export default function Brainstorm() {
       )}
 
       {/* KARTU 1: IDENTITAS & LOKASI PASIEN */}
-      <div className="glass-card rounded-3xl p-5 shadow-sm space-y-4 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative z-10">
+      <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 relative z-10">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">
             {selectedPatient ? 'Identitas Pasien (Readmisi)' : 'Identitas Pasien'}
@@ -2378,7 +2403,7 @@ export default function Brainstorm() {
       </div>
 
       {/* S (SUBJEKTIF) */}
-      <div className="glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative z-0">
+      <div className="pt-5 border-t border-slate-200 space-y-3 animate-in fade-in slide-in-from-bottom-2 relative z-0">
         <div className="pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">
             S (Subjektif)
@@ -2396,7 +2421,7 @@ export default function Brainstorm() {
       </div>
 
       {/* O (OBJEKTIF) */}
-      <div className="glass-card rounded-3xl p-5 shadow-sm space-y-5 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative z-0">
+      <div className="pt-5 border-t border-slate-200 space-y-5 animate-in fade-in slide-in-from-bottom-2 relative z-0">
         <div className="pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">
             O (Objektif)
@@ -2483,7 +2508,7 @@ export default function Brainstorm() {
       </div>
 
       {/* KARTU 3: A (ASSESSMENT) */}
-      <div className={'glass-card rounded-3xl p-5 shadow-sm space-y-4 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30 ' + hl('A')}>
+      <div className={'pt-5 border-t border-slate-200 space-y-4 animate-in fade-in slide-in-from-bottom-2 relative focus-within:z-30 ' + hl('A')}>
         <div className="pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">A (Assessment)</h2>
         </div>
@@ -2608,7 +2633,7 @@ export default function Brainstorm() {
       </div>
 
       {/* KARTU 4: PLANNING DIAGNOSTIK */}
-      <div className="glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30">
+      <div className="pt-5 border-t border-slate-200 space-y-3 animate-in fade-in slide-in-from-bottom-2 relative focus-within:z-30">
         <div className="pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">Planning Diagnostik</h2>
         </div>
@@ -2701,7 +2726,7 @@ export default function Brainstorm() {
       </div>
 
       {/* KARTU 5: PLANNING TERAPI */}
-      <div className={'glass-card rounded-3xl p-5 shadow-sm space-y-3 animate-in fade-in slide-in-from-bottom-2 border border-slate-300/80 relative focus-within:z-30 ' + hl('P')}>
+      <div className={'pt-5 border-t border-slate-200 space-y-3 animate-in fade-in slide-in-from-bottom-2 relative focus-within:z-30 ' + hl('P')}>
         <div className="pb-2 border-b border-slate-200">
           <h2 className="text-xs font-semibold text-slate-800">Planning Terapi</h2>
         </div>
@@ -2712,9 +2737,8 @@ export default function Brainstorm() {
             .map((it) => {
               const originalIndex = form.P.indexOf(it)
               return (
-                <div key={originalIndex} className="flex items-stretch gap-2">
-                  <ResizableTextarea
-                    rows={1}
+                <div key={originalIndex} className="flex items-stretch gap-1.5 sm:gap-2">
+                  <AutoWrapTextarea
                     value={it.nama_item}
                     onChange={(e) => {
                       const val = e.target.value
@@ -2731,8 +2755,7 @@ export default function Brainstorm() {
                     className="flex-1 min-w-0 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none font-semibold text-slate-900 text-xs leading-snug placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 transition-colors resize-none overflow-hidden"
                   />
 
-                  <ResizableTextarea
-                    rows={1}
+                  <AutoWrapTextarea
                     value={it.dosis_keterangan}
                     onChange={(e) => {
                       const newP = [...form.P]
@@ -2740,13 +2763,13 @@ export default function Brainstorm() {
                       set({ P: newP })
                     }}
                     placeholder="Dosis / Ket."
-                    className="w-28 sm:w-36 rounded-xl bg-slate-100/90 border border-slate-300 px-3 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors resize-none overflow-hidden shrink-0"
+                    className="w-24 sm:w-32 shrink-0 rounded-xl bg-slate-100/90 border border-slate-300 px-2.5 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:border-primary transition-colors resize-none overflow-hidden"
                   />
 
                   <button
                     type="button"
                     aria-label="Hapus planning terapi"
-                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer p-1.5 shrink-0 transition-colors"
+                    className="text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer p-1.5 shrink-0 self-center transition-colors"
                     onClick={() => set({ P: form.P.filter((_, j) => j !== originalIndex) })}
                   >
                     <X size={16} strokeWidth={2.5} />
@@ -3103,8 +3126,8 @@ export default function Brainstorm() {
               type="button"
               onClick={() => {
                 set({
-                  A: stagedAnalysis.A.filter((a) => a.nama_diagnosis.trim()),
-                  P: stagedAnalysis.P.filter((p) => p.nama_item.trim()),
+                  A: sortDiagnosisItems(stagedAnalysis.A.filter((a) => a.nama_diagnosis.trim())),
+                  P: sortTherapyItems(stagedAnalysis.P.filter((p) => p.nama_item.trim())),
                 })
                 setKomentarAnalisis(stagedAnalysis.komentar)
                 setStagedAnalysis(null)
@@ -3130,11 +3153,10 @@ export default function Brainstorm() {
         const inputBarJsx = (
           <div className="w-full flex flex-col items-center pointer-events-auto">
             {/* Helper status text — Mengambang elegan di atas kotak input */}
-            {(busy === 'ocr' || listening || busy === 'ai' || busy === 'analisis') && (
+            {(busy === 'ocr' || listening || busy === 'ai') && (
               <div className="mb-2 flex items-center justify-center gap-2 caption font-medium text-ink bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-lg border border-primary/25 w-max mx-auto animate-in fade-in duration-150">
                 {busy === 'ocr' && <><Loader2 size={13} className="animate-spin text-primary" /> <span className="text-primary font-bold">Mengekstrak teks...</span></>}
                 {busy === 'ai' && <><Loader2 size={13} className="animate-spin text-primary" /> <span className="text-primary font-bold">Memproses dengan AI...</span></>}
-                {busy === 'analisis' && <><Loader2 size={13} className="animate-spin text-blue-600" /> <span className="text-blue-600 font-bold">Sedang menganalisis kasus...</span></>}
                 {listening && <><Mic size={13} className="animate-pulse text-rose-500" /> <span className="text-rose-500 font-bold">Mendengarkan...</span></>}
               </div>
             )}

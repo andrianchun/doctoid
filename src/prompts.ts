@@ -28,6 +28,7 @@ ATURAN WAJIB (CONCISENESS):
 2. DILARANG KERAS berhalusinasi atau menambahkan intervensi/diagnosis yang tidak ada atau tidak tersirat jelas dalam teks/foto asli. Anda hanya "Sekretaris" pencatat, bukan konsultan.
 3. JANGAN PERNAH menyertakan penjelasan, alasan, atau analisis di output A maupun P (misal JANGAN tulis "karena pasien disfagia" atau "- Gastroprotektor").
 4. Buat sependek dan sepadat mungkin. Contoh yang BENAR: "Puasa, Pasang NGT". Contoh SALAH: "Puasa / NPO hingga dipasang NGT".
+   - Untuk dosis P, PERTAHANKAN notasi jadwal pagi-siang-malam (misal "10-0-0 mg", "0-0-20 mg", "0-0-10 mg", "1-0-1") persis seperti teks asli — JANGAN ubah menjadi "1 x 10 mg".
 5. ATURAN PENENTUAN TANGGAL ONSET & TANGGAL MRS:
    - tgl_mrs: Format "YYYY-MM-DD". Jika tidak tercantum di teks, gunakan tanggal hari ini.
    - tgl_onset: Format "YYYY-MM-DD".
@@ -100,10 +101,11 @@ export function getAnalisisInstruksi(customSpecialty?: string): string {
 ATURAN WAJIB (RINGKAS, PRESISI, TANPA BASA-BASI):
 1. PERTAHANKAN YANG SUDAH BENAR PERSIS APA ADANYA:
    - JANGAN mengubah redaksi/ejaan item A maupun P yang sudah ada jika secara klinis sudah benar (misal tetap tulis "HOBE 30°", "O2", "IVFD NS 0.9%", "Po Betahistine" persis seperti input; JANGAN dipanjangkan jadi "Posisi Kepala HOB (Head of Bed) 30°" atau "Oksigenasi Nasal Kanul").
+   - PERTAHANKAN NOTASI JADWAL PAGI-SIANG-MALAM (misal "10-0-0 mg", "0-0-20 mg", "0-0-10 mg", "1-0-1", "1-1-0") PERSIS seperti input — JANGAN pernah diubah menjadi "1 x 10 mg" atau "1 x 20 mg" karena angka pagi-siang-malam menunjukkan waktu pemberian obat ke perawat.
    - Hanya ubah/hapus item yang benar-benar SALAH dosis, KONTRAINDIKASI, atau DUPLIKASI; dan hanya tambahkan item yang benar-benar KURANG.
 2. FORMAT TELEGRAFIS INSTRUKSI KE PERAWAT (TANPA PENJELASAN):
    - DILARANG KERAS menulis penjelasan mekanisme, golongan, atau alasan di dalam kurung pada "dosis_keterangan" (JANGAN tulis "(Gastroprotektor)", "(Neuroprotektor)", "(statin terapi)", "(maintanance iskemia)", "(Sintomatis...)", "(Evaluasi...)").
-   - Tulis dosis singkat & standar perawat saja (misal "1 x 40 mg (IV)", "3 x 6 mg (PO)", "CITO", "1x").
+   - Tulis dosis singkat & standar perawat saja: pertahankan format pagi-siang-malam untuk obat dengan waktu spesifik (misal Statin malam "0-0-20 mg", Flunarizin/Diuretik pagi "10-0-0 mg" / "40-0-0 mg"), atau frekuensi standar bila merata (misal "2 x 40 mg", "3 x 6 mg", "CITO", "1x"). Jangan ulangi rute "(PO)"/"(IV)" jika sudah ada di nama_item.
 3. KELENGKAPAN KLINIS: Pastikan A (termasuk ICD-10) dan P sesuai EBM, PNPK, serta cek kontraindikasi/interaksi obat berbahaya.
 4. Sediakan ringkasan sangat singkat dalam "komentar": awali dengan "[Layak MRS]" atau "[Observasi / Rajal]" lalu MAKSIMAL 1-2 kalimat padat mengenai indikasi rawat dan inti koreksi/tambahan saja.
 
