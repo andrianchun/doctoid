@@ -119,7 +119,9 @@ export async function clearParserNotifications(filter?: {
     const matchingDelivered = deliveredItems.filter((n: any) => {
       const extra = n?.extra || {}
       const isParserChannel = n?.channelId === PARSER_CHANNEL_ID || Boolean(extra.isParserNotif)
-      const isParserTitle = typeof n?.title === 'string' && n.title.includes('Selesai Diparsing')
+      const isParserTitle =
+        typeof n?.title === 'string' &&
+        (n.title.includes('Selesai Diparsing') || n.title.includes('Berhasil Memasukkan Data'))
       if (!isParserChannel && !isParserTitle && !trackedIds.has(n?.id)) {
         return false
       }
@@ -154,7 +156,7 @@ export async function notifyParserFinished(
   extraData?: NotificationExtraPayload
 ) {
   const type = extraData?.type || 'brainstorm'
-  const title = 'SIMRS / WA Selesai Diparsing'
+  const title = 'Berhasil Memasukkan Data'
   const body = `Data ${patientName}: ${detail}`
 
   const resolvedExtra: NotificationExtraPayload = {

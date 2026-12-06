@@ -278,11 +278,11 @@ export const ClinicalMediaCard: React.FC<ClinicalMediaCardProps> = ({
           <button
             type="button"
             onClick={handleMasterUnlock}
-            className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/55 p-1 text-center cursor-pointer hover:bg-slate-900/45 transition-colors"
+            aria-label="Buka Sensor Privasi"
+            className="absolute inset-0 flex items-center justify-center bg-slate-900/55 p-1 cursor-pointer hover:bg-slate-900/45 transition-colors"
             title="Buka Sensor Privasi (Biometrik)"
           >
-            <EyeOff size={16} className="text-white mb-0.5" />
-            <span className="text-xs font-semibold text-white">Privasi</span>
+            <EyeOff size={18} className="text-white/95 drop-shadow-xs" />
           </button>
         ) : (
           <button

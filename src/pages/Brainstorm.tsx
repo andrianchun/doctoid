@@ -65,7 +65,7 @@ import {
   sortDiagnosisItems,
   sortTherapyItems,
 } from '../utils/clinicalGuardrails'
-import { resolveIcd10 } from '../utils/clinicalDictionary'
+import { resolveIcd10, resolveIcd9 } from '../utils/clinicalDictionary'
 import { DOCTOID_D_ICON } from '../assets/doctoidIconD'
 
 const today = () => getLocalDateString()
@@ -1166,12 +1166,12 @@ export default function Brainstorm() {
           const lower = (att.name + ' ' + (att.tag || '')).toLowerCase()
           if (/ct|mri|rontgen|foto|thorax|xray|radiologi/i.test(lower)) {
             groups.Radiologi.push(att)
-          } else if (/lab|darah|urine|urin|gda|gds|elektrolit|se/i.test(lower)) {
+          } else if (/lab|darah|urine|urin|gda|gds|gdp|gd2pp|gd\s*stick|gd\s*stik|gula\s*darah|hba1c|elektrolit|se/i.test(lower)) {
             groups.Laboratorium.push(att)
           } else {
             if (/ct|msct|mri|rontgen|thorax/i.test(form.O_penunjang.toLowerCase())) {
               groups.Radiologi.push(att)
-            } else if (/lab|darah|gda|gds|leuko|hb/i.test(form.O_penunjang.toLowerCase())) {
+            } else if (/lab|darah|gda|gds|gdp|gd2pp|gd\s*stick|gd\s*stik|gula\s*darah|hba1c|leuko|hb/i.test(form.O_penunjang.toLowerCase())) {
               groups.Laboratorium.push(att)
             } else {
               groups.Lainnya.push(att)
@@ -1261,8 +1261,9 @@ export default function Brainstorm() {
         O_penunjang: form.O_penunjang,
         A: form.A,
         P: form.P,
+        jaminan: form.jaminan,
       }),
-    [form.S, form.O_pemfis, form.O_penunjang, form.A, form.P]
+    [form.S, form.O_pemfis, form.O_penunjang, form.A, form.P, form.jaminan]
   )
 
   const therapyConflictMap = useMemo(() => getTherapyConflictMap(form.P), [form.P])
@@ -1495,7 +1496,7 @@ export default function Brainstorm() {
 
       flashHighlight(['nama_depan', 'usia', 'no_rm', 'S', 'O_pemfis', 'O_penunjang', 'A', 'P'], 'amber')
       const pName = resolvedNama ? `${resolvedTitle ? resolvedTitle + ' ' : ''}${resolvedNama}` : 'Pasien'
-      notifyParserFinished(pName, 'Layar SIMRS berhasil diparsing ke form', {
+      notifyParserFinished(pName, 'Layar SIMRS berhasil dimasukkan ke form', {
         type: 'brainstorm',
         route: '/brainstorm',
         patientName: pName,
@@ -1729,12 +1730,12 @@ export default function Brainstorm() {
       await simpanRegexBaru(r.regex_baru)
       setRaw('')
       const pName = r.nama_depan ? `${r.title ? r.title + ' ' : ''}${r.nama_depan}` : 'Pasien'
-      notifyParserFinished(pName, 'Catatan medis berhasil diparsing ke form', {
+      notifyParserFinished(pName, 'Catatan medis berhasil dimasukkan ke form', {
         type: 'brainstorm',
         route: '/brainstorm',
         patientName: pName,
       })
-      notify(`Catatan medis ${pName} berhasil diparsing ke form ✓`)
+      notify(`Catatan medis ${pName} berhasil dimasukkan ke form`)
     } catch (e) {
       notify((e as Error).message)
     } finally {
@@ -1945,12 +1946,12 @@ export default function Brainstorm() {
         const lower = (att.name + ' ' + (att.tag || '')).toLowerCase()
         if (/ct|mri|rontgen|foto|thorax|xray|radiologi/i.test(lower)) {
           groups.Radiologi.push(att)
-        } else if (/lab|darah|urine|urin|gda|gds|elektrolit|se/i.test(lower)) {
+        } else if (/lab|darah|urine|urin|gda|gds|gdp|gd2pp|gd\s*stick|gd\s*stik|gula\s*darah|hba1c|elektrolit|se/i.test(lower)) {
           groups.Laboratorium.push(att)
         } else {
           if (/ct|msct|mri|rontgen|thorax/i.test(form.O_penunjang.toLowerCase())) {
             groups.Radiologi.push(att)
-          } else if (/lab|darah|gda|gds|leuko|hb/i.test(form.O_penunjang.toLowerCase())) {
+          } else if (/lab|darah|gda|gds|gdp|gd2pp|gd\s*stick|gd\s*stik|gula\s*darah|hba1c|leuko|hb/i.test(form.O_penunjang.toLowerCase())) {
             groups.Laboratorium.push(att)
           } else {
             groups.Lainnya.push(att)
@@ -2060,7 +2061,7 @@ export default function Brainstorm() {
 
   return (
     <>
-    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5">
+    <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-44 sm:pb-40">
 
       {/* Banner Utama — Seragam */}
       <PageHeader
@@ -2364,7 +2365,7 @@ export default function Brainstorm() {
               value={form.dpjp_utama}
               onChange={(val) => set({ dpjp_utama: val })}
               options={[...DEPT_ALIH_RAWAT]}
-              placeholder="Pilih KSM / Departemen"
+              ariaLabel="KSM / Departemen"
             />
           )}
         </div>
@@ -2391,7 +2392,7 @@ export default function Brainstorm() {
               <label className="block text-xs font-semibold text-slate-700">Tgl MRS</label>
               {form.tgl_mrs && (
                 <span className="text-xs font-semibold text-slate-500 italic tabular-nums">
-                  P-{hariKe(form.tgl_mrs)}
+                  PH-{hariKe(form.tgl_mrs)}
                 </span>
               )}
             </div>
@@ -2467,6 +2468,7 @@ export default function Brainstorm() {
             rows={6}
             className={textareaCls}
             highlightClass={hl('O_pemfis')}
+            gender={/^(?:ny|sdri)\b/i.test((form.title || '').trim()) ? 'P' : 'L'}
             headerRight={
               <button
                 type="button"
@@ -2678,8 +2680,9 @@ export default function Brainstorm() {
                 <input
                   value={displayProcName}
                   onChange={(e) => {
+                    const val = e.target.value
                     const newP = [...form.P]
-                    newP[originalIndex] = { ...newP[originalIndex], nama_item: e.target.value, icd9: displayIcd9 || newP[originalIndex].icd9 }
+                    newP[originalIndex] = { ...newP[originalIndex], nama_item: val, icd9: resolveIcd9(val) || newP[originalIndex].icd9 }
                     set({ P: newP })
                   }}
                   placeholder="Nama Prosedur / Lab"
@@ -2737,12 +2740,14 @@ export default function Brainstorm() {
           }}
           onCustomSubmit={() => {
             if (!newPdxInput.trim()) return
+            const cleanName = newPdxInput.trim()
             set({
               P: [
                 ...form.P,
                 {
-                  ...lineToTerapi(newPdxInput.trim(), today()),
+                  ...lineToTerapi(cleanName, today()),
                   kategori: 'Diagnostik',
+                  icd9: resolveIcd9(cleanName),
                 },
               ],
             })
@@ -2762,7 +2767,7 @@ export default function Brainstorm() {
             <button
               type="button"
               onClick={() => set({ P: sortTherapyItems(form.P) })}
-              className="text-[11px] font-semibold text-primary hover:text-primary-deep cursor-pointer transition-colors"
+              className="text-xs font-semibold text-primary hover:text-primary-deep cursor-pointer transition-colors"
             >
               Rapikan Urutan
             </button>
@@ -2806,7 +2811,7 @@ export default function Brainstorm() {
                         set({ P: newP })
                       }}
                       placeholder="Dosis / Ket."
-                      className={`w-24 sm:w-32 shrink-0 rounded-xl border px-2.5 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal transition-colors resize-none overflow-hidden ${rowToneCls}`}
+                      className={`flex-1 min-w-0 rounded-xl border px-3 py-2.5 outline-none text-xs leading-snug text-slate-800 font-semibold placeholder:text-slate-400 placeholder:font-normal transition-colors resize-none overflow-hidden ${rowToneCls}`}
                     />
 
                     <button
@@ -2819,7 +2824,7 @@ export default function Brainstorm() {
                     </button>
                   </div>
                   {conflictMsg && (
-                    <p className="text-[11px] font-medium text-rose-600 pl-1">{conflictMsg}</p>
+                    <p className="text-xs font-medium text-rose-600 pl-1">{conflictMsg}</p>
                   )}
                 </div>
               )
@@ -2829,6 +2834,7 @@ export default function Brainstorm() {
         <PredictiveInput
           type="drug"
           value={newPtxInput}
+          jaminan={form.jaminan}
           onChange={(val) => setNewPtxInput(val)}
           onSelect={(item) => {
             const isNonFarmako =
@@ -2921,6 +2927,7 @@ export default function Brainstorm() {
                                 ...form.P,
                                 {
                                   nama_item: sug.nama_item,
+                                  icd9: sug.icd9,
                                   dosis_keterangan: sug.dosis_keterangan,
                                   kategori: sug.kategori,
                                   tgl_mulai: today(),
@@ -3010,7 +3017,7 @@ export default function Brainstorm() {
               {analysisDiff.addedA.map(({ dx, idx }) => (
                 <div key={`add-a-${idx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="shrink-0 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[11px] font-bold">Tambah</span>
+                    <span className="shrink-0 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-xs font-bold">Tambah</span>
                     <span className="font-semibold text-slate-900 truncate">{dx.nama_diagnosis}</span>
                   </div>
                   <button
@@ -3029,7 +3036,7 @@ export default function Brainstorm() {
               {analysisDiff.removedA.map((dx, rIdx) => (
                 <div key={`rem-a-${rIdx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="shrink-0 rounded-full bg-rose-600 text-white px-2 py-0.5 text-[11px] font-bold">Hapus</span>
+                    <span className="shrink-0 rounded-full bg-rose-600 text-white px-2 py-0.5 text-xs font-bold">Hapus</span>
                     <span className="font-semibold text-slate-700 line-through truncate">{dx.nama_diagnosis}</span>
                   </div>
                   <button
@@ -3053,7 +3060,7 @@ export default function Brainstorm() {
                 <div key={`chg-p-${idx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="shrink-0 rounded-full bg-amber-600 text-white px-2 py-0.5 text-[11px] font-bold">Ubah</span>
+                      <span className="shrink-0 rounded-full bg-amber-600 text-white px-2 py-0.5 text-xs font-bold">Ubah</span>
                       <span className="font-bold text-slate-900">{item.nama_item}</span>
                     </div>
                     <div className="text-slate-700">
@@ -3078,7 +3085,7 @@ export default function Brainstorm() {
               {analysisDiff.addedP.map(({ item, idx }) => (
                 <div key={`add-p-${idx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                    <span className="shrink-0 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-[11px] font-bold">Tambah</span>
+                    <span className="shrink-0 rounded-full bg-emerald-600 text-white px-2 py-0.5 text-xs font-bold">Tambah</span>
                     <span className="font-bold text-slate-900">{item.nama_item}</span>
                     {item.dosis_keterangan && <span className="text-slate-700 font-medium">{item.dosis_keterangan}</span>}
                   </div>
@@ -3099,7 +3106,7 @@ export default function Brainstorm() {
               {analysisDiff.removedP.map((item, rIdx) => (
                 <div key={`rem-p-${rIdx}`} className="flex items-center justify-between gap-2 py-2 text-xs">
                   <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                    <span className="shrink-0 rounded-full bg-rose-600 text-white px-2 py-0.5 text-[11px] font-bold">Hapus</span>
+                    <span className="shrink-0 rounded-full bg-rose-600 text-white px-2 py-0.5 text-xs font-bold">Hapus</span>
                     <span className="font-semibold text-slate-700 line-through">{item.nama_item}</span>
                     {item.dosis_keterangan && <span className="text-slate-500 line-through">{item.dosis_keterangan}</span>}
                   </div>

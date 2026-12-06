@@ -40,8 +40,8 @@ export const INVALID_NAME_TERMS = [
   'keluhan', 'keluhan utama', 'rps', 'rpd', 'rpo', 'rpk', 'alergi',
   'anamnesis', 'anamnesa', 'pemeriksaan', 'pemfis', 'penunjang',
   'laboratorium', 'lab', 'radiologi', 'rontgen', 'ct scan', 'ekg', 'ecg',
-  'diagnosis', 'diagnosa', 'terapi', 'instruksi', 'advis',
-  'catatan', 'resume', 'konsul', 'konsulan', 'rujukan',
+  'diagnosis', 'diagnosa', 'terapi', 'instruksi', 'advis', 'advice', 'jawaban', 'balasan',
+  'catatan', 'resume', 'konsul', 'konsulan', 'rujukan', 'laporan', 'melaporkan',
   // Organ & Terapi
   'thorax', 'cor', 'paru', 'pulmo', 'jantung', 'infark', 'cva', 'stroke', 'uap', 'kardio',
   'drip', 'inj', 'injeksi', 'infus', 'ivfd', 'po', 'iv', 'im', 'sc', 'hobe',
@@ -66,8 +66,8 @@ export function isValidPatientName(candidate?: string): boolean {
   const clean = candidate.trim()
   if (clean.length < 2 || clean.length > 50) return false
 
-  // Tolak jika mengandung karakter non-nama (seperti :, (), [], {}, =, <, >, +, *, angka, dsb)
-  if (/[:()[\]{}=<>+*#_~0-9\/\\@$%^&|;?]/.test(clean)) return false
+  // Tolak jika mengandung karakter non-nama (seperti :, (), [], {}, =, <, >, +, *, angka, dsb) atau diawali/diakhiri tanda hubung
+  if (/[:()[\]{}=<>+*#_~0-9\/\\@$%^&|;?]/.test(clean) || /^[-.]|[-]$/.test(clean)) return false
 
   // Tolak jika merupakan token jenis kelamin murni
   if (isGenderToken(clean)) return false
@@ -86,7 +86,12 @@ export function isValidPatientName(candidate?: string): boolean {
     'vital', 'spo2', 'gcs', 'gda', 'gds', 'gdp', 'pemfis', 'subjektif',
     'objektif', 'assessment', 'planning', 'diagnosa', 'diagnosis', 'terapi',
     'laboratorium', 'radiologi', 'dpjp', 'pasien', 'identitas', 'catatan',
-    'igd', 'atas', 'nama', 'konsul', 'mohon', 'izin',
+    'igd', 'atas', 'nama', 'konsul', 'konsulan', 'mohon', 'izin', 'ijin',
+    'jawaban', 'balasan', 'advis', 'advice', 'instruksi', 'dokter', 'perawat', 'bidan',
+    'laporan', 'melaporkan', 'rujukan', 'resume',
+    'edema', 'oedem', 'ronkhi', 'rhonki', 'wheezing', 'murmur', 'gallop', 'ikterus',
+    'anemis', 'sianosis', 'akral', 'hangat', 'dingin', 'ascites', 'asites',
+    'isokor', 'anisokor', 'nistagmus', 'refleks', 'motorik', 'sensorik',
     'muntah', 'mual', 'nyeri', 'batuk', 'sesak', 'demam', 'pusing', 'kejang',
     'thorax', 'rontgen', 'ekg', 'drip', 'inj', 'ivfd', 'nicardipin'
   ])

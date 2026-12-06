@@ -1,6 +1,6 @@
 import type { DiagnosisItem, KategoriTerapi, TerapiItem } from '../db'
 import { getDoctorSpecialty } from '../auth'
-import { resolveIcd10 } from './clinicalDictionary'
+import { resolveIcd10, STANDARD_PROCEDURES, lookupDrugFornasInfo } from './clinicalDictionary'
 
 export interface ClinicalNotice {
   id: string
@@ -11,8 +11,26 @@ export interface ClinicalNotice {
   swapPrimaryIndex?: number
   suggestedItem?: {
     nama_item: string
+    icd9?: string
     dosis_keterangan: string
     kategori: KategoriTerapi
+  }
+}
+
+function suggestFromProcedures(
+  canonicalName: string,
+  dosis_keterangan: string,
+  kategori: KategoriTerapi
+): NonNullable<ClinicalNotice['suggestedItem']> {
+  const q = canonicalName.toLowerCase()
+  const found =
+    STANDARD_PROCEDURES.find((p) => p.name.toLowerCase() === q) ||
+    STANDARD_PROCEDURES.find((p) => p.name.toLowerCase().includes(q) || p.aliases?.some((a) => a.toLowerCase() === q))
+  return {
+    nama_item: found ? found.name : canonicalName,
+    icd9: found?.icd9,
+    dosis_keterangan,
+    kategori,
   }
 }
 
@@ -317,8 +335,9 @@ export function evaluateClinicalGuardrails(params: {
   A: DiagnosisItem[]
   P: TerapiItem[]
   specialty?: string
+  jaminan?: string
 }): ClinicalNotice[] {
-  const { S, O_pemfis, O_penunjang, A, P } = params
+  const { S, O_pemfis, O_penunjang, A, P, jaminan } = params
   const specialty = (params.specialty || getDoctorSpecialty()).toLowerCase()
   const notices: ClinicalNotice[] = []
 
@@ -410,7 +429,7 @@ export function evaluateClinicalGuardrails(params: {
       category: 'kontraindikasi',
       title: 'Risiko Aspirasi Obat Oral',
       detail: 'Ada disfagia / penurunan kesadaran dengan terapi PO, namun belum ada NGT/Puasa di P.',
-      suggestedItem: { nama_item: 'Pasang NGT', dosis_keterangan: '1x', kategori: 'Non-Farmakologi' },
+      suggestedItem: suggestFromProcedures('Pemasangan NGT', '1x', 'Non-Farmakologi'),
     })
   }
 
@@ -575,8 +594,120 @@ export function evaluateClinicalGuardrails(params: {
     })
   }
 
+  if (/\b(?:valproat|valproic|depakote)\b/i.test(allPText) && /\bmeropenem\b/i.test(allPText)) {
+    notices.push({
+      id: 'ddi-valproat-meropenem',
+      severity: 'critical',
+      category: 'kontraindikasi',
+      title: 'Interaksi Asam Valproat + Meropenem',
+      detail: 'Meropenem menurunkan kadar Asam Valproat drastis; risiko kejang berulang (pertimbangkan ganti antiepilepsi/antibiotik).',
+    })
+  }
+
+  const hasEnzymeInducer = /\b(?:phenytoin|fenitoin|dilantin|kutoin|carbamazepine|tegretol|phenobarbital|luminal)\b/i.test(allPText)
+  if (hasEnzymeInducer && /\b(?:warfarin|rivaroxaban|dabigatran|nimodipine|amlodipine)\b/i.test(allPText)) {
+    notices.push({
+      id: 'ddi-cyp-inducer',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Induksi Enzim CYP450 (OAE)',
+      detail: 'Phenytoin/Carbamazepine/Phenobarbital dapat menurunkan kadar Warfarin/DOAC/CCB; pantau respons klinis & INR.',
+    })
+  }
+
+  const isPregnant = /\b(?:hamil|kehamilan|gravida|ibu\s*hamil)\b|\bG\d+P\d+/i.test(clinicalText)
+  if (
+    isPregnant &&
+    /\b(?:valproat|valproic|depakote|phenytoin|fenitoin|carbamazepine|warfarin|simvastatin|atorvastatin|rosuvastatin|captopril|ramipril|lisinopril|candesartan|valsartan|losartan|methotrexate|mtx|ciprofloxacin|levofloxacin)\b/i.test(allPText)
+  ) {
+    notices.push({
+      id: 'ci-pregnancy',
+      severity: 'critical',
+      category: 'kontraindikasi',
+      title: 'Perhatian Keamanan Kehamilan',
+      detail: 'Tercatat indikasi kehamilan dengan obat berisiko teratogenik/kontraindikasi (OAE tertentu/Warfarin/Statin/ACEi-ARB/Kuinolon).',
+    })
+  }
+
+  const hasBetaLactamAllergy = /\balergi\s*(?:obat\s*)?(?:penisilin|penicillin|amoxicillin|ampicillin|beta[\s-]?laktam|sefalosporin|ceftriaxone)\b/i.test(clinicalText)
+  if (hasBetaLactamAllergy && /\b(?:amoxicillin|ampicillin|cefadroxil|cefixime|cefotaxime|ceftriaxone|ceftazidime|cefepime|meropenem)\b/i.test(allPText)) {
+    notices.push({
+      id: 'ci-allergy-betalactam',
+      severity: 'critical',
+      category: 'kontraindikasi',
+      title: 'Riwayat Alergi Beta-Laktam',
+      detail: 'Tercatat alergi penisilin/beta-laktam dengan antibiotik golongan beta-laktam aktif.',
+    })
+  }
+
+  if (
+    /\balergi\s*(?:obat\s*)?(?:nsaid|aspirin|aspilet|ketorolac|ibuprofen|asam\s*mefenamat)\b/i.test(clinicalText) &&
+    /\b(?:aspilet|aspirin|ketorolac|ibuprofen|meloxicam|diklofenak|diclofenac|asam\s*mefenamat|etoricoxib|celecoxib)\b/i.test(allPText)
+  ) {
+    notices.push({
+      id: 'ci-allergy-nsaid',
+      severity: 'critical',
+      category: 'kontraindikasi',
+      title: 'Riwayat Alergi NSAID / Aspirin',
+      detail: 'Tercatat riwayat alergi NSAID/Aspirin dengan preparat terkait yang aktif.',
+    })
+  }
+
+  if (
+    /\balergi\s*(?:obat\s*)?(?:sulfa|kotrimoksazol|cotrimoxazole)\b/i.test(clinicalText) &&
+    /\b(?:kotrimoksazol|cotrimoxazole|tmp-smx|sulfasalazine|furosemide)\b/i.test(allPText)
+  ) {
+    notices.push({
+      id: 'ci-allergy-sulfa',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Riwayat Alergi Sulfa',
+      detail: 'Tercatat alergi sulfa; evaluasi penggunaan Kotrimoksazol/Sulfasalazine/Furosemide.',
+    })
+  }
+
+  if (/\balergi\s*(?:zat\s*)?kontras\b/i.test(clinicalText) && /\b(?:kontras|cta)\b/i.test(penunjangAndP)) {
+    notices.push({
+      id: 'ci-allergy-contrast',
+      severity: 'critical',
+      category: 'kontraindikasi',
+      title: 'Riwayat Alergi Kontras',
+      detail: 'Tercatat alergi zat kontras dengan rencana pemeriksaan berkontras.',
+    })
+  }
+
+  if (/\bmetoclopramide\b/i.test(allPText) && /\b(?:haloperidol|risperidone|chlorpromazine|cpz)\b/i.test(allPText)) {
+    notices.push({
+      id: 'ddi-eps',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Risiko Sindrom Ekstrapiramidal (EPS)',
+      detail: 'Kombinasi Metoclopramide + Antipsikotik meningkatkan risiko distonia/parkinsonisme.',
+    })
+  }
+
+  if (/\bdigoxin\b/i.test(allPText) && /\bfurosemide\b/i.test(allPText) && kVal !== null && kVal < 3.5) {
+    notices.push({
+      id: 'ddi-digoxin-hypok',
+      severity: 'critical',
+      category: 'kontraindikasi',
+      title: `Risiko Toksisitas Digoxin (K ${kVal})`,
+      detail: 'Hipokalemia akibat Furosemide meningkatkan risiko aritmia toksisitas Digoxin.',
+    })
+  }
+
+  if (/\btramadol\b/i.test(allPText) && (/\b(?:fluoxetine|sertraline|escitalopram|duloxetine)\b/i.test(allPText) || /\b(?:kejang|epilepsi)\b/i.test(clinicalText))) {
+    notices.push({
+      id: 'ddi-tramadol-seizure',
+      severity: 'warning',
+      category: 'kontraindikasi',
+      title: 'Perhatian Tramadol (Kejang / Serotonin)',
+      detail: 'Tramadol menurunkan ambang kejang dan berinteraksi serotonergik dengan SSRI/SNRI.',
+    })
+  }
+
   // 2C. Cek Kesesuaian Sediaan & Rute
-  const ORAL_ONLY_RE = /\b(?:simvastatin|atorvastatin|rosuvastatin|aspilet|clopidogrel|candesartan|valsartan|amlodipine|bisoprolol|captopril|betahistine|flunarizine|allopurinol|metformin|glimepiride)\b/i
+  const ORAL_ONLY_RE = /\b(?:simvastatin|atorvastatin|rosuvastatin|aspilet|clopidogrel|candesartan|valsartan|amlodipine|bisoprolol|captopril|betahistine|flunarizine|allopurinol|metformin|glimepiride|levodopa|carbamazepine|donepezil|trihexyphenidyl|tamsulosin)\b/i
   const IV_ONLY_RE = /\b(?:ceftriaxone|meropenem|nicardipine|manitol|mannitol|norepinephrine|dopamine|dobutamine)\b/i
 
   for (const item of activeP) {
@@ -689,6 +820,38 @@ export function evaluateClinicalGuardrails(params: {
     })
   }
 
+  // 2H. Info Ringan Fornas (khusus pasien BPJS, tidak memblokir peresepan)
+  if ((jaminan || '').toUpperCase() === 'BPJS') {
+    const FORNAS_ALT_MAP: Record<string, string> = {
+      Esomeprazole: 'Omeprazole / Pantoprazole',
+      Ambroxol: 'N-Acetylcysteine (NAC)',
+      Etoricoxib: 'Meloxicam',
+      Celecoxib: 'Meloxicam',
+      Valaciclovir: 'Acyclovir',
+      Neurobion: 'Vitamin B1/B6/B12 atau B Kompleks',
+    }
+    const nonFornasDetails: string[] = []
+    const seenNf = new Set<string>()
+    for (const item of activeP) {
+      if (item.kategori !== 'Farmakologi') continue
+      const info = lookupDrugFornasInfo(item.nama_item)
+      if (info && info.fornas === 'non' && !seenNf.has(info.name)) {
+        seenNf.add(info.name)
+        const alt = FORNAS_ALT_MAP[info.name]
+        nonFornasDetails.push(alt ? `${info.name} (alt: ${alt})` : info.name)
+      }
+    }
+    if (nonFornasDetails.length > 0) {
+      notices.push({
+        id: 'bpjs-non-fornas',
+        severity: 'info',
+        category: 'klinis',
+        title: 'Info Fornas BPJS',
+        detail: `${nonFornasDetails.join(', ')} termasuk Non-Fornas BPJS (tetap bisa diresepkan; pastikan persetujuan pasien atau pakai alternatif Fornas).`,
+      })
+    }
+  }
+
   // 3. Saran PDx Otomatis (tanpa AI) jika belum ada di O_penunjang maupun P
   const isStrokeSuspect = /\b(?:stroke|cva|hemiparese|hemiplegi|pelo|disartria|defisit\s*neurologis)\b/i.test(clinicalText)
   if (isStrokeSuspect && !/\b(?:ct[\s-]?scan|msct|mri\s*kepala|ct\s*kepala)\b/i.test(penunjangAndP)) {
@@ -698,11 +861,14 @@ export function evaluateClinicalGuardrails(params: {
       category: 'pdx',
       title: 'Saran PDx: CT Scan Kepala',
       detail: 'Kecurigaan stroke/defisit fokal tanpa hasil atau rencana CT Scan Kepala.',
-      suggestedItem: { nama_item: 'CT Scan Kepala Non-Kontras', dosis_keterangan: 'CITO', kategori: 'Diagnostik' },
+      suggestedItem: suggestFromProcedures('CT-Scan Kepala Non-Kontras', 'CITO', 'Diagnostik'),
     })
   }
 
-  const hasRespSign = /\b(?:sesak|batuk|ronkhi|rhonki|wheezing|pneumonia|aspirasi)\b/i.test(clinicalText) || (hasFebris && hasDysphagiaOrLowGcs)
+  const positiveRespText = clinicalText.replace(/\b(?:ronkhi|rhonki|wheezing)\s*\(\s*-\s*(?:\/\s*-\s*)?\)/gi, '')
+  const hasRespSign =
+    /\b(?:sesak|batuk|ronkhi|rhonki|wheezing|pneumonia|aspirasi)\b/i.test(positiveRespText) ||
+    (hasFebris && hasDysphagiaOrLowGcs)
   if (hasRespSign && !/\b(?:thorax|thoraks|toraks|xray|x-ray|rontgen|cxr)\b/i.test(penunjangAndP)) {
     notices.push({
       id: 'pdx-thorax',
@@ -710,7 +876,7 @@ export function evaluateClinicalGuardrails(params: {
       category: 'pdx',
       title: 'Saran PDx: Foto Thorax',
       detail: 'Ada keluhan respirasi/risiko aspirasi tanpa hasil atau rencana Foto Thorax.',
-      suggestedItem: { nama_item: 'Foto Thorax PA/AP', dosis_keterangan: '1x', kategori: 'Diagnostik' },
+      suggestedItem: suggestFromProcedures('Foto Thorax AP/PA', '1x', 'Diagnostik'),
     })
   }
 
@@ -725,7 +891,7 @@ export function evaluateClinicalGuardrails(params: {
       category: 'pdx',
       title: 'Saran PDx: EKG 12 Lead',
       detail: 'Terdapat tanda kardiovaskular/takikardia tanpa hasil atau rencana EKG.',
-      suggestedItem: { nama_item: 'EKG 12 Lead', dosis_keterangan: '1x', kategori: 'Diagnostik' },
+      suggestedItem: suggestFromProcedures('EKG 12 Lead', '1x', 'Diagnostik'),
     })
   }
 
@@ -736,7 +902,7 @@ export function evaluateClinicalGuardrails(params: {
       category: 'pdx',
       title: 'Saran PDx: Troponin I',
       detail: 'Perubahan ST-T / kecurigaan iskemia tanpa rencana pemeriksaan Troponin.',
-      suggestedItem: { nama_item: 'Cek Troponin I', dosis_keterangan: 'CITO', kategori: 'Diagnostik' },
+      suggestedItem: suggestFromProcedures('Troponin I / T Kuantitatif', 'CITO', 'Diagnostik'),
     })
   }
 

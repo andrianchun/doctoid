@@ -1015,7 +1015,7 @@ export default function VisiteModal({
                           type="button"
                           onClick={() => runOcrOnAttachment(att)}
                           className="h-6 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
-                          title="Ulangi parsing AI dari foto ini"
+                          title="Baca ulang data AI dari foto ini"
                         >
                           <RotateCw size={11} />
                           <span>Ulangi</span>
@@ -2590,6 +2590,7 @@ export default function VisiteModal({
                   <PredictiveInput
                     type="drug"
                     value={quickPtxInput}
+                    jaminan={patient.jaminan}
                     onChange={(val) => setQuickPtxInput(val)}
                     onSelect={(item) => {
                       const text = item.detail ? `${item.name} ${item.detail}` : item.name

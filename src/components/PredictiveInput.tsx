@@ -6,13 +6,15 @@ import {
   searchStandardComplaints,
   ensureFullIcd10Loaded,
   ensureFullIcd9Loaded,
+  ensureFullDrugsLoaded,
   extractRoutePrefix,
   type StandardDrug,
   type StandardProcedure,
   type StandardDiagnosis,
   type StandardComplaint,
 } from '../utils/clinicalDictionary'
-import { Check, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
+import CustomSelect from './CustomSelect'
 
 export interface PredictiveSelection {
   name: string
@@ -29,6 +31,7 @@ interface PredictiveInputProps {
   onCustomSubmit?: () => void
   placeholder?: string
   procedureCategory?: 'Laboratorium' | 'Radiologi' | 'Lainnya'
+  jaminan?: 'BPJS' | 'Umum' | 'Asuransi'
   className?: string
   inputClassName?: string
   autoFocus?: boolean
@@ -38,6 +41,30 @@ interface PredictiveInputProps {
   disabled?: boolean
 }
 
+function parseDoseAndRegimen(raw: string): { dose: string; reg: string } {
+  const s = raw
+    .trim()
+    .replace(/\b(?:pagi|siang|malam)\s*(\(\s*[01]-[01]-[01]\s*\))/gi, '$1')
+    .replace(/^(?:\d+\s*[x×]\s+)(?=.*\(\s*[01]-[01]-[01]\s*\))/i, '')
+  // Cari kekuatan dosis (mis. 10 mg, 500 mg, 0.5 mg, 40 mg, 1500 cc, 1 tab)
+  const doseRe = /(\d+(?:[.,]\d+)?\s*(?:mg|gr|g|mcg|ug|iu|ui|cc|ml|%|tab(?:let)?|kaps(?:ul)?|amp(?:ul)?|vial|puff|tetes))\b/i
+  const m = s.match(doseRe)
+  if (m && m.index !== undefined) {
+    const dose = m[1].replace(/\s+/g, ' ').trim()
+    const before = s.slice(0, m.index).trim()
+    const after = s.slice(m.index + m[0].length).trim()
+    const reg = [before, after].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+    return { dose, reg }
+  }
+  const parenMatch = s.match(/^(.+?)\s+(\([^)]+\).*)$/)
+  if (parenMatch) {
+    return { dose: parenMatch[1].trim(), reg: parenMatch[2].trim() }
+  }
+  return { dose: s, reg: '' }
+}
+
+const FALLBACK_REGIMENS = ['(1-0-0)', '(0-0-1)', '(1-0-1)', '(1-1-1)', '(PO)', '(IV)', '(K/P)']
+
 export default function PredictiveInput({
   type,
   value,
@@ -46,6 +73,7 @@ export default function PredictiveInput({
   onCustomSubmit,
   placeholder,
   procedureCategory,
+  jaminan,
   className = '',
   inputClassName = '',
   autoFocus = false,
@@ -55,13 +83,32 @@ export default function PredictiveInput({
   disabled = false,
 }: PredictiveInputProps) {
   const [isOpen, setIsOpen] = useState(false)
+  const [openUpward, setOpenUpward] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState<number>(-1)
   const [activeDrugForDosage, setActiveDrugForDosage] = useState<StandardDrug | null>(null)
+  const [pickedDose, setPickedDose] = useState<string>('')
+  const [pickedRegimen, setPickedRegimen] = useState<string>('')
   const [, setFullDictTick] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const generatedId = useId()
   const inputId = id || generatedId
+
+  useEffect(() => {
+    if (!activeDrugForDosage?.commonDosages?.length) return
+    const parsed = activeDrugForDosage.commonDosages.map(parseDoseAndRegimen)
+    setPickedDose(parsed[0]?.dose || '')
+    setPickedRegimen(parsed.find((p) => p.reg)?.reg || FALLBACK_REGIMENS[0])
+  }, [activeDrugForDosage])
+
+  useEffect(() => {
+    if (isOpen && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect()
+      const spaceBelow = window.innerHeight - rect.bottom
+      const spaceAbove = rect.top
+      setOpenUpward(spaceBelow < 300 && spaceAbove > spaceBelow)
+    }
+  }, [isOpen, value, activeDrugForDosage])
 
   // Compute suggestions based on type
   const suggestions = (() => {
@@ -93,10 +140,12 @@ export default function PredictiveInput({
     }
   }, [isOpen, suggestions.length])
 
-  // Close dropdown on outside click
+  // Close dropdown on outside click (kecuali klik di portal CustomSelect)
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('[role="listbox"]')) return
+      if (containerRef.current && !containerRef.current.contains(target)) {
         setIsOpen(false)
         setActiveDrugForDosage(null)
       }
@@ -240,6 +289,10 @@ export default function PredictiveInput({
             ensureFullIcd9Loaded().then((loaded) => {
               if (loaded) setFullDictTick((t) => t + 1)
             })
+          } else if (type === 'drug') {
+            ensureFullDrugsLoaded().then((loaded) => {
+              if (loaded) setFullDictTick((t) => t + 1)
+            })
           }
           if (type === 'complaint' || value.trim().length >= 2) setIsOpen(true)
         }}
@@ -251,16 +304,12 @@ export default function PredictiveInput({
 
       {/* Floating Suggestions List */}
       {isOpen && suggestions.length > 0 && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl backdrop-blur-md animate-in fade-in duration-100 divide-y divide-slate-100">
-          {type !== 'complaint' && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-500">
-              <span>
-                {type === 'drug' ? 'Rekomendasi Fornas' : 'Rekomendasi'}
-              </span>
-            </div>
-          )}
-
-          <div className="py-1 space-y-0.5">
+        <div
+          className={`absolute left-0 right-0 z-50 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl backdrop-blur-md animate-in fade-in duration-100 ${
+            openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
+          }`}
+        >
+          <div className="py-0.5 space-y-0.5">
             {suggestions.map((item, idx) => {
               const isSelected = idx === selectedIndex
               const isDrug = type === 'drug'
@@ -269,7 +318,7 @@ export default function PredictiveInput({
               const diag = item as StandardDiagnosis
 
               return (
-                <div key={idx} className="rounded-xl overflow-hidden transition-colors">
+                <div key={idx} className="rounded-xl transition-colors">
                   <div
                     onClick={() => handlePick(item)}
                     className={`flex items-center justify-between gap-2 px-2.5 py-1.5 cursor-pointer text-xs rounded-xl transition-colors ${
@@ -280,6 +329,20 @@ export default function PredictiveInput({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="truncate font-semibold">{item.name}</span>
+                      {isDrug && drug.fornas === 'non' && (
+                        <span className={`text-xs px-1.5 py-0.5 rounded-md font-semibold shrink-0 ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}>
+                          Non-Fornas
+                        </span>
+                      )}
+                      {isDrug && drug.fornas === 'restriksi' && (
+                        <span className={`text-xs px-1.5 py-0.5 rounded-md font-semibold shrink-0 ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        }`}>
+                          Fornas*
+                        </span>
+                      )}
                       {type === 'procedure' && proc.icd9 && (
                         <span className={`text-xs px-1.5 py-0.5 rounded-md font-mono shrink-0 tabular-nums ${
                           isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -305,30 +368,66 @@ export default function PredictiveInput({
                     )}
                   </div>
 
-                  {/* Expanded Common Dosages for Drug */}
-                  {isDrug && activeDrugForDosage?.name === drug.name && (
-                    <div className="bg-slate-50 rounded-xl p-2 my-1 border border-slate-200 space-y-1">
-                      <p className="text-xs font-semibold text-slate-600 mb-1">
-                        Pilih Dosis Lazim {drug.name}:
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {drug.commonDosages.map((dos, dIdx) => (
+                  {/* Dropdown Dosis & Cara Pakai untuk Obat */}
+                  {isDrug && activeDrugForDosage?.name === drug.name && (() => {
+                    const parsed = (drug.commonDosages || []).map(parseDoseAndRegimen)
+                    const doseOpts = Array.from(new Set(parsed.map((p) => p.dose).filter(Boolean)))
+                    const rawRegOpts = Array.from(new Set(parsed.map((p) => p.reg).filter(Boolean)))
+                    const regOpts = rawRegOpts.length > 0 ? rawRegOpts : FALLBACK_REGIMENS
+                    const effDose = doseOpts.includes(pickedDose) ? pickedDose : (doseOpts[0] || '')
+                    const effReg = regOpts.includes(pickedRegimen) ? pickedRegimen : (regOpts[0] || '')
+                    const combined = effReg
+                      ? /^(?:\d+\s*[x×]|extra)/i.test(effReg)
+                        ? effReg.replace(/^(\d+\s*[x×])\s*(.*)$/i, (_, f, rest) =>
+                            rest ? `${f} ${effDose} ${rest}` : `${f} ${effDose}`
+                          )
+                        : `${effDose} ${effReg}`
+                      : effDose
+
+                    return (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-slate-50 rounded-xl p-2 my-1 border border-slate-200 space-y-1.5"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          {doseOpts.length > 0 && (
+                            <CustomSelect
+                              value={effDose}
+                              onChange={setPickedDose}
+                              ariaLabel="Pilih Dosis"
+                              className="flex-1 min-w-0"
+                              buttonClassName="w-full h-9 text-xs font-semibold bg-white border border-slate-200 rounded-lg px-2"
+                              options={doseOpts.map((d) => ({ value: d, label: d }))}
+                            />
+                          )}
+                          <CustomSelect
+                            value={effReg}
+                            onChange={setPickedRegimen}
+                            ariaLabel="Pilih Cara Pakai"
+                            className="flex-1 min-w-0"
+                            buttonClassName="w-full h-9 text-xs font-semibold bg-white border border-slate-200 rounded-lg px-2"
+                            options={regOpts.map((r) => ({ value: r, label: r }))}
+                          />
                           <button
-                            key={dIdx}
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handlePickDosage(drug, dos)
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-primary hover:text-white border border-slate-200 text-ink text-xs font-medium transition-colors cursor-pointer"
+                            onClick={() => handlePickDosage(drug, combined)}
+                            className="h-9 px-3 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-deep transition-colors cursor-pointer shrink-0"
                           >
-                            <Check size={12} className="text-primary group-hover:text-white" />
-                            <span>{dos}</span>
+                            Pilih
                           </button>
-                        ))}
+                        </div>
+                        {(drug.fornas === 'non' || drug.fornas === 'restriksi') && (
+                          <p className={`text-xs leading-snug ${
+                            drug.fornas === 'non' && jaminan === 'BPJS' ? 'text-amber-800 font-medium' : 'text-slate-500'
+                          }`}>
+                            {drug.fornas === 'non' && jaminan === 'BPJS'
+                              ? 'Pasien BPJS: obat ini Non-Fornas (tetap bisa dipilih; pasien mungkin perlu biaya mandiri / alternatif Fornas).'
+                              : drug.fornasNote || (drug.fornas === 'non' ? 'Non-Fornas BPJS' : 'Masuk Fornas bersyarat (ada restriksi indikasi)')}
+                          </p>
+                        )}
                       </div>
-                    </div>
-                  )}
+                    )
+                  })()}
                 </div>
               )
             })}

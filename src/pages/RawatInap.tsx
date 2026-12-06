@@ -13,22 +13,20 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   BedDouble, Plus, Search,
-  ChevronRight, Pencil, Eye, EyeOff, Settings, Building2, ChevronDown, X, Check, AlertTriangle
+  ChevronRight, Eye, EyeOff, Settings, Building2, ChevronDown, X, Check, AlertTriangle
 } from 'lucide-react'
 import { db, type Patient, type Ward, type Hospital, type ProgressNote, type TerapiItem } from '../db'
 import { PageHeader, HeaderIconButton } from '../components/ui/PageHeader'
 import { useUi } from '../store'
 import { verifyBiometric } from '../webauthn'
 import Masked from '../components/Masked'
-import { formatDate, hariKe, getLocalDateString } from '../utils/dateFormat'
-import { extractClinicalHighlights, extractObjectivePositives } from '../utils/clinicalExtractor'
+import { hariKe, getLocalDateString } from '../utils/dateFormat'
 import VisiteModal from '../components/VisiteModal'
 import { useBodyScrollLock } from '../utils/useBodyScrollLock'
 import { appCache, cacheHospitals, cacheWards, cachePatients, cacheNotes } from '../utils/dataCache'
 import { cleanNamaDepan } from '../utils/patientName'
 import { triggerCloudSync } from '../sync'
-import { cleanDuplicateMedicalPrefixes } from '../utils/visitePemfis'
-import { FormattedPenunjang, cleanPenunjangText } from '../components/FormattedPenunjang'
+import { RenderFaskesIcon } from './Settings'
 
 function cleanSubjective(raw?: string): string {
   if (!raw) return ''
@@ -113,11 +111,26 @@ function getPatientDiagnoses(patient: Patient, latestNote?: ProgressNote): strin
   const result: string[] = []
   const seen = new Set<string>()
 
+  const cleanDxText = (raw: string) =>
+    raw
+      .trim()
+      .replace(/^(?:[-•*]|\d+[.)])\s*/, '')
+      .replace(/^[*_~#]+|[*_~#:]+$/g, '')
+      .trim()
+
   const isDemographyOrGarbage = (text: string) => {
+    const clean = text.replace(/^[*_~#]+|[*_~#]+$/g, '').trim()
+    if (!clean) return true
     return (
-      /\b(?:a\s*[\/.]\s*n|an\.|atas\s*nama|\/n)\b/i.test(text) ||
-      /\b(?:bpjs|jkn|kis|pbi|non-pbi|kelas \d)\b/i.test(text) ||
-      (/\b\d{1,3}\s*(?:th|thn|tahun|yo)\b/i.test(text) && /\b(?:tn|ny|sdr|sdri|an|by)\b/i.test(text))
+      /^[-–—\s/*_~#.,;:]+$/.test(clean) ||
+      /^(?:jawaban|advis|balasan|instruksi|kirim|simpan|batal|balas|terima\s*kasih|mohon\s*advis)\b/i.test(clean) ||
+      /\b(?:advis\s*dokter|jawaban\s*dokter)\b/i.test(clean) ||
+      /^(?:po|iv|im|sc|inj\.?|injeksi|inf\.?|infus|ivfd|drip|bolus|tab|syr)\s+/i.test(clean) ||
+      /\b\d+\s*[x×]\s*\d+/i.test(clean) ||
+      /\b\d+\s*(?:mg|mcg|tpm|gtt|amp|vial|kolf)\b/i.test(clean) ||
+      /\b(?:a\s*[\/.]\s*n|an\.|atas\s*nama|\/n)\b/i.test(clean) ||
+      /\b(?:bpjs|jkn|kis|pbi|non-pbi|kelas \d)\b/i.test(clean) ||
+      (/\b\d{1,3}\s*(?:th|thn|tahun|yo)\b/i.test(clean) && /\b(?:tn|ny|sdr|sdri|an|by)\b/i.test(clean))
     )
   }
 
@@ -125,7 +138,7 @@ function getPatientDiagnoses(patient: Patient, latestNote?: ProgressNote): strin
   if (patient.diagnosis_utama) {
     const parts = patient.diagnosis_utama.split(/[\n;]+/)
     for (const p of parts) {
-      const name = p.trim().replace(/^(?:[-•*]|\d+[.)])\s*/, '')
+      const name = cleanDxText(p)
       if (name && !isDemographyOrGarbage(name) && !seen.has(name.toLowerCase())) {
         seen.add(name.toLowerCase())
         result.push(name)
@@ -139,7 +152,7 @@ function getPatientDiagnoses(patient: Patient, latestNote?: ProgressNote): strin
       for (const item of latestNote.A) {
         const name = (typeof item === 'string' ? item : item?.nama_diagnosis)?.trim()
         if (name) {
-          const cleanName = name.replace(/^(?:[-•*]|\d+[.)])\s*/, '')
+          const cleanName = cleanDxText(name)
           if (cleanName && !isDemographyOrGarbage(cleanName) && !seen.has(cleanName.toLowerCase())) {
             seen.add(cleanName.toLowerCase())
             result.push(cleanName)
@@ -149,7 +162,7 @@ function getPatientDiagnoses(patient: Patient, latestNote?: ProgressNote): strin
     } else if (typeof latestNote.A === 'string') {
       const parts = (latestNote.A as string).split(/[\n;]+/)
       for (const p of parts) {
-        const name = p.trim().replace(/^(?:[-•*]|\d+[.)])\s*/, '')
+        const name = cleanDxText(p)
         if (name && !isDemographyOrGarbage(name) && !seen.has(name.toLowerCase())) {
           seen.add(name.toLowerCase())
           result.push(name)
@@ -165,97 +178,20 @@ function PatientCardContent({
   patient,
   latestNote,
   latestNoteWithS,
-  unmasked,
   isVisitedToday,
   isOnlyKajianAwal,
   onOpenVisite,
-  handleToggleMask,
 }: {
   patient: Patient
   latestNote?: ProgressNote
   latestNoteWithS?: ProgressNote
-  unmasked: boolean
   isVisitedToday?: boolean
   isOnlyKajianAwal?: boolean
   onOpenVisite?: (e: React.MouseEvent) => void
-  handleToggleMask?: (e: React.MouseEvent) => void
 }) {
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({})
   const cleanUsia = patient.usia?.toString().replace(/\s*(th|tahun)\b/gi, '').trim()
   const diagnoses = getPatientDiagnoses(patient, latestNote)
   const currentNote = latestNote || latestNoteWithS
-  const noteForS = cleanSubjective(latestNote?.S) ? latestNote : (latestNoteWithS || latestNote)
-  const keluhan = cleanSubjective(noteForS?.S)
-  const clinical = extractClinicalHighlights(currentNote, noteForS)
-
-  const toggleSection = (key: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
-
-  // S: Subjektif (selalu ringkas temuan positif)
-  const sFull = cleanSubjective(noteForS?.S)
-  const sSummary = clinical.sList.length > 0 ? clinical.sList.join(' · ') : keluhan
-  const hasS = !!(sSummary || sFull)
-
-  // O: Fisik & Penunjang dipisahkan (filter nama berkas teknis)
-  const isTechnicalFilename = (str?: string) => {
-    if (!str) return false
-    const t = str.trim()
-    return (
-      /\b(?:Foto_\d+|image_\d+|img_\d+|\d{12,}\.(?:webp|jpg|jpeg|png))\b/i.test(t) ||
-      /\.(?:webp|jpg|jpeg|png)$/i.test(t)
-    )
-  }
-
-  const isGarbageToken = (s?: string) => {
-    if (!s) return true
-    const t = s.trim()
-    if (!t) return true
-    if (/^[/\\*_\-~#.,;:\s]+$/.test(t)) return true
-    return false
-  }
-
-  const isLikelyDiagnosis = (s?: string) => {
-    if (!s) return false
-    return (
-      /\b(?:fraktur|infark|cva\b|stroke|hemipares|spondil|hnp\b|gbs\b|meningitis|encephalitis|sol\b|tumor|vertigo|bppv|seizure|epilep|febris|syok|edema\s*paru|kardiomegali|hipertensi|dm\b|diabetes|lapsus)\b/i.test(s) &&
-      !/\b(?:inj|inf|ivfd|po|drip|tab|kapsul|mg|amp|vial)\b/i.test(s)
-    )
-  }
-
-  const oPemfis = currentNote?.O_pemfis?.trim() || ''
-  const cleanedPemfis = useMemo(() => cleanDuplicateMedicalPrefixes(oPemfis), [oPemfis])
-  const rawOPenunjang = currentNote?.O_penunjang?.trim() || ''
-  const oPenunjang = useMemo(() => {
-    if (!rawOPenunjang) return ''
-    return rawOPenunjang
-      .split('\n')
-      .filter((l) => !isTechnicalFilename(l))
-      .join('\n')
-      .trim()
-  }, [rawOPenunjang])
-
-  const cleanedPenunjangText = useMemo(() => cleanPenunjangText(oPenunjang), [oPenunjang])
-
-  const pemfisHighlights = useMemo(() => extractObjectivePositives(cleanedPemfis, ''), [cleanedPemfis])
-  const penunjangHighlights = useMemo(() => extractObjectivePositives('', cleanedPenunjangText), [cleanedPenunjangText])
-
-  const oFisikSummary = pemfisHighlights.length > 0 ? pemfisHighlights.join(' · ') : cleanedPemfis
-  const oPenunjangSummary = penunjangHighlights.length > 0 ? penunjangHighlights.join(' · ') : cleanedPenunjangText
-
-  const hasOFisik = !!(oFisikSummary || cleanedPemfis)
-  const hasOPenunjang = !!(oPenunjangSummary || oPenunjang)
-
-  const canExpandOFisik = !!(cleanedPemfis && (cleanedPemfis !== oFisikSummary || cleanedPemfis.length > 50))
-  const canExpandOPenunjang = !!(oPenunjang && (cleanedPenunjangText !== oPenunjangSummary || cleanedPenunjangText.length > 50))
-
-  // A: Assessment
-  const aSummary = diagnoses.join(' · ')
-  const hasA = diagnoses.length > 0
-  const canExpandA = diagnoses.length > 1 || (Array.isArray(currentNote?.A) && currentNote.A.length > 0)
-
-  // P: Plan dipisahkan jadi PDx & PTx
   const allTherapies = useMemo(() => (currentNote?.P || []) as TerapiItem[], [currentNote?.P])
 
   // Deteksi obat dalam pelacakan (Tapering / Batas Durasi)
@@ -283,490 +219,110 @@ function PatientCardContent({
       })
   }, [allTherapies, patient.tgl_mrs])
 
-  // PDx: Plan Diagnostik (Hanya yang berstatus 'menunggu' atau rencana konsul/evaluasi)
-  const rawPenunjang = useLiveQuery(
-    () => (patient.id ? db.penunjang.where('patient_id').equals(patient.id).toArray() : []),
-    [patient.id]
-  )
-  const penunjangList = useMemo(() => rawPenunjang || [], [rawPenunjang])
-
-  const pdxRawItems = useMemo(
-    () => allTherapies.filter((p) => p.kategori === 'Diagnostik' || /^konsul\b/i.test(p.nama_item)),
-    [allTherapies]
-  )
-
-  const diagnosticItems = useMemo(() => {
-    const list: {
-      nama: string
-      hasil?: string
-      status: 'selesai' | 'menunggu'
-      kategori?: string
-      id?: number
-    }[] = []
-    const seenNames = new Set<string>()
-
-    // 1. Data dari db.penunjang (HANYA yang statusnya masih 'menunggu', bukan hasil selesai)
-    for (const p of penunjangList) {
-      if (p.status !== 'menunggu') continue
-      if (isTechnicalFilename(p.nama_pemeriksaan)) continue
-      const lower = p.nama_pemeriksaan.trim().toLowerCase()
-      if (!seenNames.has(lower)) {
-        seenNames.add(lower)
-        list.push({
-          nama: p.nama_pemeriksaan,
-          hasil: undefined,
-          status: 'menunggu',
-          kategori: p.kategori,
-          id: p.id,
-        })
-      }
-    }
-
-    // 2. Data dari P (kategori 'Diagnostik' atau Konsul) di CPPT jika belum tercatat
-    for (const it of pdxRawItems) {
-      if (isTechnicalFilename(it.nama_item) || isGarbageToken(it.nama_item)) continue
-      if (it.status === 'stop') continue
-      const lower = it.nama_item.trim().toLowerCase()
-      if (!seenNames.has(lower)) {
-        seenNames.add(lower)
-        list.push({
-          nama: it.nama_item,
-          hasil: it.dosis_keterangan?.trim() || undefined,
-          status: 'menunggu',
-          kategori: 'Lainnya',
-        })
-      }
-    }
-
-    // 3. Jika pasien berstatus Konsul, tampilkan di PDx
-    if (patient.peran_rawat === 'Konsul') {
-      const konsulLabel = patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' ? `Konsul ${patient.dpjp_utama}` : 'Konsul'
-      if (!seenNames.has(konsulLabel.toLowerCase())) {
-        list.unshift({
-          nama: konsulLabel,
-          status: 'selesai',
-          kategori: 'Lainnya',
-        })
-      }
-    }
-
-    return list
-  }, [penunjangList, pdxRawItems, patient.peran_rawat, patient.dpjp_utama])
-
-  const pdxSummary = useMemo(() => {
-    if (diagnosticItems.length === 0) return ''
-    return diagnosticItems
-      .map((item) => (item.status === 'menunggu' ? `${item.nama} (Menunggu)` : item.nama))
-      .join(', ')
-  }, [diagnosticItems])
-
-  const hasPdx = diagnosticItems.length > 0
-  const canExpandPdx = diagnosticItems.length > 0
-
-  // PTx: Plan Terapi (Farmakologi, Non-Farmakologi, Monitoring, Edukasi)
-  const ptxItems = useMemo(() => {
-    const rawList = allTherapies.filter((p) => {
-      if (p.kategori === 'Diagnostik') return false
-      if (/^konsul\b/i.test(p.nama_item)) return false
-      if (isGarbageToken(p.nama_item)) return false
-      if (isLikelyDiagnosis(p.nama_item)) return false
-      if (isTechnicalFilename(p.nama_item)) return false
-      return true
-    })
-
-    // Deduplikasi cerdas berdasarkan nama obat dasar (misal "inf ns" vs "IVFD NS")
-    const deduplicated: TerapiItem[] = []
-    const seenMedKeys = new Map<string, number>()
-
-    for (const item of rawList) {
-      const coreKey = item.nama_item
-        .toLowerCase()
-        .replace(/\b(?:inj\.?|injeksi|inf\.?|infus|ivfd|po|oral|tab|kapsul|drip|syrup|sirup|fls|vial|amp)\b/g, '')
-        .replace(/[^a-z0-9]/g, '')
-        .trim()
-
-      if (!coreKey) {
-        deduplicated.push(item)
-        continue
-      }
-
-      if (seenMedKeys.has(coreKey)) {
-        const existingIdx = seenMedKeys.get(coreKey)!
-        const existing = deduplicated[existingIdx]
-        // Jika item baru punya dosis/keterangan lebih lengkap, pakai item baru
-        if ((item.dosis_keterangan?.length || 0) > (existing.dosis_keterangan?.length || 0)) {
-          deduplicated[existingIdx] = item
-        }
-      } else {
-        seenMedKeys.set(coreKey, deduplicated.length)
-        deduplicated.push(item)
-      }
-    }
-
-    return deduplicated
-  }, [allTherapies])
-
-  const activePtx = useMemo(() => ptxItems.filter((p) => p.status === 'aktif'), [ptxItems])
-  const ptxSummary = activePtx.length > 0
-    ? activePtx.map((p) => p.nama_item).join(', ')
-    : ptxItems.map((p) => p.nama_item).join(', ')
-  const hasPtx = ptxItems.length > 0
-  const canExpandPtx = ptxItems.length > 0
   const hasCatatan = !!currentNote?.catatan?.trim()
-
-  const hasSoap = !!currentNote && (hasS || hasOFisik || hasOPenunjang || hasA || hasPdx || hasPtx || hasCatatan)
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 truncate min-w-0">
-          <span className="text-xs font-bold text-ink truncate">
+      {/* Baris 1: Nama + Usia (kiri), No. RM (kanan jika ada) */}
+      <div className="flex items-baseline justify-between gap-2 min-w-0">
+        <div className="flex items-baseline gap-1.5 truncate min-w-0">
+          <span className="text-sm font-bold text-ink truncate">
             {patient.title ? `${patient.title} ` : ''}
             <Masked value={cleanNamaDepan(patient.nama_depan || (patient as any).inisial, patient.title)} type="name" />
           </span>
-          {cleanUsia && <span className="caption text-xs font-medium shrink-0">({cleanUsia} th)</span>}
+          {cleanUsia && <span className="caption text-xs font-medium text-ink-muted shrink-0">({cleanUsia} th)</span>}
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {currentNote?.tanggal && !currentNote.tanggal.startsWith(getLocalDateString()) && (
-            <span className="text-xs shrink-0 font-medium text-ink-muted/80">
-              {formatDate(currentNote.tanggal)}
-            </span>
-          )}
-
-          {/* Tombol Dedicated Sensor / Biometrik di Kanan Atas Kartu */}
-          {handleToggleMask ? (
-            <button
-              type="button"
-              onClick={handleToggleMask}
-              onPointerDown={(e) => e.stopPropagation()}
-              aria-label={unmasked ? 'Sensor Identitas Pasien' : 'Tampilkan Identitas Pasien (Biometrik)'}
-              title={unmasked ? 'Sensor Identitas' : 'Buka Sensor Identitas (Biometrik)'}
-              className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-ink-muted hover:text-primary hover:bg-primary/10 active:scale-90 transition-colors -mr-2"
-            >
-              {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
-            </button>
-          ) : (
-            <div className="flex size-10 shrink-0 items-center justify-center text-primary/70 -mr-2">
-              {unmasked ? <Eye size={16} /> : <EyeOff size={16} />}
-            </div>
-          )}
-        </div>
+        {patient.no_rm?.trim() && (
+          <span className="caption text-xs text-ink-muted tabular-nums shrink-0">
+            <Masked value={patient.no_rm} type="rm" />
+          </span>
+        )}
       </div>
 
-      {/* Baris di bawah nama sebelum SOAP: No. RM & Badge Leader / Konsul */}
-      {(patient.no_rm?.trim() || (patient.dpjp_utama && patient.dpjp_utama !== 'Neuro') || patient.peran_rawat === 'Konsul') && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 min-w-0">
-          {patient.no_rm?.trim() && (
-            <p className="caption text-xs text-ink-muted">
-              <Masked value={patient.no_rm} type="rm" />
+      {/* Baris 2: Diagnosis */}
+      {diagnoses.length > 0 ? (
+        <div className="mt-1 text-xs leading-snug break-words line-clamp-2">
+          <span className="font-bold text-primary">{diagnoses[0]}</span>
+          {diagnoses.length > 1 ? (
+            <span className="font-medium text-ink">{' · ' + diagnoses.slice(1).join(' · ')}</span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="group mt-1 flex items-center justify-between gap-1 text-xs font-bold text-primary py-0.5">
+          <span className="truncate">Lihat Buku Log Pasien</span>
+          <ChevronRight size={14} className="shrink-0 text-primary/70 group-hover:translate-x-0.5 transition-transform" />
+        </div>
+      )}
+
+      {/* Baris 3: Highlight Terapi Pantau (teks polos: nama + dosis + H-x) & Catatan */}
+      {trackedMeds.length > 0 && (
+        <div className="mt-1.5 space-y-0.5 text-xs tabular-nums leading-snug">
+          {trackedMeds.map((m, idx) => (
+            <p
+              key={idx}
+              className={`font-medium break-words ${m.isTaper ? 'text-amber-800' : 'text-slate-600'}`}
+            >
+              <span className="font-semibold">{m.name}</span>
+              {m.dosis ? ` ${m.dosis}` : ''}
+              <span className="font-bold">{` · H-${m.hari}${m.target ? `/${m.target}` : ''}`}</span>
             </p>
-          )}
-          {((patient.dpjp_utama && patient.dpjp_utama !== 'Neuro') || patient.peran_rawat === 'Konsul') && (
+          ))}
+        </div>
+      )}
+      {hasCatatan && (
+        <div className="mt-1.5 flex items-start gap-1.5 text-xs">
+          <AlertTriangle size={13} className="text-amber-500 fill-amber-400/20 shrink-0 mt-0.5" />
+          <span className="text-amber-900 font-semibold break-words leading-relaxed min-w-0 flex-1">
+            {currentNote?.catatan}
+          </span>
+        </div>
+      )}
+
+      {/* Baris 4: Pill Metadata (BPJS, Peran, OH-x, PH-x, OB) di kiri + Tombol Visite di paling kanan */}
+      <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+            {patient.jaminan}
+          </span>
+          {patient.peran_rawat === 'Konsul' ? (
             <span
-              title={patient.peran_rawat === 'Konsul' ? `Konsul dari ${patient.dpjp_utama || 'Dept Lain'}` : `Leader: ${patient.dpjp_utama} (Neuro Raber)`}
-              className={`rounded-full px-2.5 py-0.5 text-xs font-bold inline-flex items-center ${
-                patient.peran_rawat === 'Konsul'
-                  ? 'bg-sky-50 border border-sky-200/80 text-sky-700'
-                  : 'bg-slate-100 border border-slate-200 text-slate-700'
-              }`}
+              title={`Konsul dari ${patient.dpjp_utama || 'Dept Lain'}`}
+              className="rounded-full bg-sky-50 border border-sky-200/80 text-sky-700 px-2.5 py-0.5 text-xs font-bold inline-flex items-center"
             >
-              {patient.peran_rawat === 'Konsul'
-                ? `${patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' ? patient.dpjp_utama : 'Dept Lain'} (Konsul)`
-                : patient.dpjp_utama}
+              {patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' ? `${patient.dpjp_utama} · ` : ''}Konsul
+            </span>
+          ) : patient.peran_rawat === 'Raber' || (patient.dpjp_utama && patient.dpjp_utama !== 'Neuro') ? (
+            <span
+              title={`Raber (Leader: ${patient.dpjp_utama || 'Dept Lain'})`}
+              className="rounded-full bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-0.5 text-xs font-bold inline-flex items-center"
+            >
+              {patient.dpjp_utama && patient.dpjp_utama !== 'Neuro' ? `Raber · ${patient.dpjp_utama}` : 'Raber'}
+            </span>
+          ) : (
+            <span
+              title="DPJP Leader"
+              className="rounded-full bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-0.5 text-xs font-bold inline-flex items-center"
+            >
+              Leader
+            </span>
+          )}
+          {patient.tgl_onset && (
+            <span className="rounded-full bg-surface border border-slate-200/80 px-2.5 py-0.5 text-xs font-semibold text-ink-muted tabular-nums">
+              OH-{hariKe(patient.tgl_onset)}
+            </span>
+          )}
+          <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
+            PH-{hariKe(patient.tgl_mrs)}
+          </span>
+          {isOnlyKajianAwal && (
+            <span
+              className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-800 tabular-nums"
+              title="Kajian Awal / OB masuk tercatat, belum visite siang"
+            >
+              OB{latestNote?.waktu ? ` ${latestNote.waktu}` : ''}
             </span>
           )}
         </div>
-      )}
-
-      {/* Daftar Diagnosis bila belum ada catatan SOAP */}
-      {!hasSoap && (
-        diagnoses.length > 0 ? (
-          <div className="mt-2 space-y-1">
-            {diagnoses.map((dx, idx) => (
-              <div key={idx} className="flex items-start gap-1.5 text-xs leading-snug">
-                <span className="text-primary font-bold shrink-0 mt-0.5 leading-none">•</span>
-                <span
-                  className={`break-words whitespace-normal text-left ${
-                    idx === 0 ? 'font-bold text-primary' : 'font-medium text-ink'
-                  }`}
-                >
-                  {dx}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="group mt-1.5 flex items-center justify-between gap-1 text-xs font-bold text-primary py-0.5">
-            <span className="truncate">Lihat Buku Log Pasien</span>
-            <ChevronRight size={14} className="shrink-0 text-primary/70 group-hover:translate-x-0.5 transition-transform" />
-          </div>
-        )
-      )}
-
-      {/* Format SOAP Temuan Positif dengan Separator Line Antar Baris & Klik Area Toggle */}
-      {hasSoap && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="mt-2 pt-1 border-t border-slate-100 divide-y divide-slate-100 text-xs"
-        >
-          {/* S: Subjektif (Temuan positif ringkas) */}
-          {hasS && (
-            <div className="py-1.5 -mx-1 px-1">
-              <div className="flex items-start gap-1.5 min-w-0">
-                <span className="font-bold text-primary text-xs shrink-0 mt-0.5">S:</span>
-                <span className="text-ink font-medium break-words text-xs line-clamp-2 min-w-0 flex-1 leading-relaxed">
-                  {sSummary}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* O: Objektif (Fisik + Penunjang dengan hirarki tegas & master toggle) */}
-          {(hasOFisik || hasOPenunjang) && (
-            <div className="py-1.5 -mx-1 px-1">
-              <div className="flex items-start gap-1.5">
-                {/* Master Klik O: Toggle seluruh bagian Objektif */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    const isAnyOpen = !!(expandedSections['OFisik'] || expandedSections['OPenunjang'])
-                    setExpandedSections((prev) => ({
-                      ...prev,
-                      OFisik: !isAnyOpen,
-                      OPenunjang: !isAnyOpen,
-                    }))
-                  }}
-                  title="Klik O: untuk membuka/menutup seluruh temuan Objektif"
-                  className="font-bold text-primary text-xs shrink-0 mt-0.5 hover:underline cursor-pointer active:scale-95 transition-transform"
-                >
-                  O:
-                </button>
-
-                <div className="min-w-0 flex-1">
-                  {/* Sub-baris 1: Fisik */}
-                  {hasOFisik && (
-                    <div
-                      onClick={(e) => { if (canExpandOFisik) toggleSection('OFisik', e) }}
-                      className={`rounded-md -mx-1 px-1 py-0.5 transition-colors ${
-                        canExpandOFisik ? 'cursor-pointer hover:bg-slate-200/40 active:bg-slate-200/60' : ''
-                      }`}
-                    >
-                      {!expandedSections['OFisik'] ? (
-                        <span className="text-ink font-medium break-words text-xs line-clamp-2 leading-relaxed">
-                          {oFisikSummary}
-                        </span>
-                      ) : (
-                        <p className="text-ink font-medium break-words leading-relaxed whitespace-pre-line text-xs">
-                          {cleanedPemfis}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Separator halus antara Fisik & Penunjang */}
-                  {hasOFisik && hasOPenunjang && (
-                    <div className="my-1.5 border-t border-dashed border-slate-300/75" />
-                  )}
-
-                  {/* Sub-baris 2: Penunjang */}
-                  {hasOPenunjang && (
-                    <div
-                      onClick={(e) => { if (canExpandOPenunjang) toggleSection('OPenunjang', e) }}
-                      className={`rounded-md -mx-1 px-1 py-0.5 transition-colors ${
-                        canExpandOPenunjang ? 'cursor-pointer hover:bg-slate-200/40 active:bg-slate-200/60' : ''
-                      }`}
-                    >
-                      {!expandedSections['OPenunjang'] ? (
-                        <span className="text-ink font-medium break-words text-xs line-clamp-2 leading-relaxed">
-                          {oPenunjangSummary}
-                        </span>
-                      ) : (
-                        <FormattedPenunjang text={oPenunjang} />
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* A: Assessment */}
-          {hasA && (
-            <div
-              onClick={(e) => {
-                if (canExpandA) toggleSection('A', e)
-              }}
-              className={`py-1.5 -mx-1 px-1 rounded-xl transition-colors ${
-                canExpandA ? 'cursor-pointer hover:bg-slate-50/70 active:bg-slate-100/70' : ''
-              }`}
-            >
-              <div className="flex items-start justify-between gap-1.5">
-                <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                  <span className="font-bold text-primary text-xs shrink-0 mt-0.5">A:</span>
-                  <div className="min-w-0 flex-1">
-                    {!expandedSections['A'] ? (
-                      <span className="text-ink font-medium break-words text-xs line-clamp-2">
-                        {aSummary}
-                      </span>
-                    ) : (
-                      <div className="space-y-1 text-xs pt-1">
-                        {diagnoses.map((dx, idx) => (
-                          <div key={idx} className="flex items-start gap-1.5 text-ink font-medium">
-                            <span className="text-primary font-bold shrink-0 mt-0.5">•</span>
-                            <span className="break-words">{dx}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* P: Plan (PDx + PTx sebagai sub-baris) */}
-          {(hasPdx || hasPtx) && (
-            <div className="py-1.5 -mx-1 px-1">
-              <div className="flex items-start gap-1.5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    const isAnyOpen = !!(expandedSections['PDx'] || expandedSections['PTx'])
-                    setExpandedSections((prev) => ({
-                      ...prev,
-                      PDx: !isAnyOpen,
-                      PTx: !isAnyOpen,
-                    }))
-                  }}
-                  title="Klik P: untuk membuka/menutup seluruh rencana (PDx & PTx)"
-                  className="font-bold text-primary text-xs shrink-0 mt-0.5 hover:underline cursor-pointer active:scale-95 transition-transform"
-                >
-                  P:
-                </button>
-                <div className="min-w-0 flex-1">
-                  {/* Sub-baris 1: PDx */}
-                  {hasPdx && (
-                    <div
-                      onClick={(e) => { if (canExpandPdx) toggleSection('PDx', e) }}
-                      className={`rounded-md -mx-1 px-1 py-0.5 transition-colors ${
-                        canExpandPdx ? 'cursor-pointer hover:bg-slate-200/40 active:bg-slate-200/60' : ''
-                      }`}
-                    >
-                      {!expandedSections['PDx'] ? (
-                        <span className="text-ink font-medium break-words text-xs line-clamp-2 leading-relaxed">
-                          {pdxSummary}
-                        </span>
-                      ) : (
-                        <div className="space-y-1 text-xs">
-                          {diagnosticItems.map((item, idx) => (
-                            <div key={idx} className="flex items-start gap-1.5 text-ink font-medium">
-                              <span className="text-primary font-bold shrink-0 mt-0.5">•</span>
-                              <span className="break-words">
-                                <b>{item.nama}</b>{item.hasil ? ` (${item.hasil})` : ''}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Separator halus antara PDx & PTx */}
-                  {hasPdx && hasPtx && (
-                    <div className="my-1.5 border-t border-dashed border-slate-300/75" />
-                  )}
-
-                  {/* Sub-baris 2: PTx */}
-                  {hasPtx && (
-                    <div
-                      onClick={(e) => { if (canExpandPtx) toggleSection('PTx', e) }}
-                      className={`rounded-md -mx-1 px-1 py-0.5 transition-colors ${
-                        canExpandPtx ? 'cursor-pointer hover:bg-slate-200/40 active:bg-slate-200/60' : ''
-                      }`}
-                    >
-                      {!expandedSections['PTx'] ? (
-                        <span className="text-ink font-medium break-words text-xs line-clamp-5 leading-relaxed">
-                          {ptxSummary}
-                        </span>
-                      ) : (
-                        <div className="space-y-1 text-xs">
-                          {ptxItems.map((item, idx) => (
-                            <div key={idx} className="flex items-start gap-1.5 text-ink font-medium">
-                              <span className="text-primary font-bold shrink-0 mt-0.5">•</span>
-                              <span className="break-words">
-                                <b>{item.nama_item}</b> {item.dosis_keterangan}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Catatan Bebas di Bawah SOAP (rencana KRS, butuh extra, konsul, dll) */}
-          {hasCatatan && (
-            <div className="py-1 -mx-0.5 px-0.5">
-              <div className="flex items-start gap-1.5 text-xs">
-                <AlertTriangle size={13} className="text-amber-500 fill-amber-400/20 shrink-0 mt-0.5" />
-                <span className="text-amber-900 font-semibold break-words leading-relaxed min-w-0 flex-1">
-                  {currentNote.catatan}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Badges & Tombol Visite di Kanan Bawah */}
-      <div className="mt-2.5 space-y-1.5">
-        {trackedMeds.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
-            {trackedMeds.map((m, idx) => (
-              <span
-                key={idx}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
-                  m.isTaper
-                    ? 'bg-amber-50 text-amber-800 border border-amber-200/80'
-                    : 'bg-primary/10 text-primary-deep border border-primary/20'
-                }`}
-                title={`${m.name} ${m.dosis} (Hari ke-${m.hari}${m.target ? ` dari ${m.target}` : ''})`}
-              >
-                <span className="truncate max-w-[140px]">{m.name}</span>
-                <span className="opacity-75">H-{m.hari}{m.target ? `/${m.target}` : ''}</span>
-              </span>
-            ))}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
-              {patient.jaminan}
-            </span>
-            {patient.tgl_onset && (
-              <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-muted">
-                OH-{hariKe(patient.tgl_onset)}
-              </span>
-            )}
-            <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
-              P-{hariKe(patient.tgl_mrs)}
-            </span>
-            {isOnlyKajianAwal && (
-              <span
-                className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-semibold text-blue-800 tabular-nums"
-                title="Kajian Awal / OB masuk tercatat, belum visite siang"
-              >
-                OB{latestNote?.waktu ? ` ${latestNote.waktu}` : ''}
-              </span>
-            )}
-          </div>
 
         {onOpenVisite ? (
           <button
@@ -774,7 +330,7 @@ function PatientCardContent({
             onClick={onOpenVisite}
             onPointerDown={(e) => e.stopPropagation()}
             title={isVisitedToday ? 'Sudah divisite hari ini (Klik untuk edit)' : 'Belum divisite hari ini (Klik untuk catat visite)'}
-            className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center cursor-pointer select-none ${
+            className={`shrink-0 ml-auto h-8 px-3 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center cursor-pointer select-none ${
               isVisitedToday
                 ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-800 border border-slate-200'
                 : 'bg-primary hover:bg-primary-deep text-white shadow-xs'
@@ -790,7 +346,7 @@ function PatientCardContent({
           </button>
         ) : (
           <span
-            className={`shrink-0 h-8 px-3 rounded-xl text-xs font-semibold flex items-center justify-center select-none ${
+            className={`shrink-0 ml-auto h-8 px-3 rounded-xl text-xs font-semibold flex items-center justify-center select-none ${
               isVisitedToday
                 ? 'bg-slate-100 text-slate-500 border border-slate-200'
                 : 'bg-primary text-white opacity-85'
@@ -807,7 +363,6 @@ function PatientCardContent({
         )}
       </div>
     </div>
-  </div>
   )
 }
 
@@ -841,21 +396,10 @@ function PatientCard({
     id: `patient-${patient.id}`,
   })
   const navigate = useNavigate()
-  const { unmasked, setUnmasked } = useUi()
   const todayStr = getLocalDateString()
   const isNewToday = patient.tgl_mrs === todayStr
   const isVisitedToday = latestNote?.tanggal === todayStr && (isNewToday ? latestNote?.tipe_note === 'visite' : true)
   const isOnlyKajianAwal = isNewToday && latestNote?.tanggal === todayStr && latestNote?.tipe_note !== 'visite'
-
-  const handleToggleMask = async (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (unmasked) {
-      setUnmasked(false)
-    } else {
-      const ok = await verifyBiometric()
-      if (ok) setUnmasked(true)
-    }
-  }
 
   const handleOpenVisiteClick = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -906,11 +450,9 @@ function PatientCard({
         patient={patient}
         latestNote={latestNote}
         latestNoteWithS={latestNoteWithS}
-        unmasked={unmasked}
         isVisitedToday={isVisitedToday}
         isOnlyKajianAwal={isOnlyKajianAwal}
         onOpenVisite={handleOpenVisiteClick}
-        handleToggleMask={handleToggleMask}
       />
     </div>
   )
@@ -1660,54 +1202,42 @@ export default function RawatInap() {
         </div>
       </PageHeader>
 
-      {/* Filter Faskes / RS + Tombol Kelola Faskes (Pencil) */}
-      <div className="flex items-center gap-2">
-        <div
-          ref={filterScrollRef}
-          className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar scroll-smooth"
-        >
-          <button
-            type="button"
-            data-active={!filterRs}
-            onClick={(e) => handleFilterClick(0, e)}
-            className={`min-h-[44px] cursor-pointer rounded-full px-4 text-xs font-semibold shrink-0 transition-colors whitespace-nowrap ${
-              !filterRs
-                ? 'bg-primary text-white shadow-xs'
-                : 'glass-card text-ink-muted hover:text-ink'
-            }`}
-          >
-            Semua
-          </button>
-          {hospitals?.map((h) => (
-            <button
-              key={h.id}
-              type="button"
-              data-active={filterRs === h.id}
-              onClick={(e) => handleFilterClick(h.id!, e)}
-              className={`flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
-                filterRs === h.id ? 'text-white shadow-xs' : 'glass-card text-ink-muted hover:text-ink'
-              }`}
-              style={filterRs === h.id ? { backgroundColor: h.kode_warna } : undefined}
-            >
-              <span
-                className={`size-2 rounded-full shrink-0 ${filterRs === h.id ? 'bg-white' : ''}`}
-                style={filterRs === h.id ? undefined : { backgroundColor: h.kode_warna }}
-              />
-              <span>{h.nama}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Tombol Kelola Faskes */}
+      {/* Filter Faskes / RS */}
+      <div
+        ref={filterScrollRef}
+        className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar scroll-smooth"
+      >
         <button
           type="button"
-          onClick={() => navigate('/pengaturan?tab=manajemen')}
-          title="Kelola Faskes & Ruangan"
-          aria-label="Kelola Faskes & Ruangan"
-          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full glass-card text-ink-muted hover:text-primary hover:bg-primary/10 active:scale-95 transition-colors shadow-xs"
+          data-active={!filterRs}
+          onClick={(e) => handleFilterClick(0, e)}
+          className={`min-h-[44px] cursor-pointer rounded-full px-4 text-xs font-semibold shrink-0 transition-colors whitespace-nowrap ${
+            !filterRs
+              ? 'bg-primary text-white shadow-xs'
+              : 'glass-card text-ink-muted hover:text-ink'
+          }`}
         >
-          <Pencil size={17} />
+          Semua
         </button>
+        {hospitals?.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            data-active={filterRs === h.id}
+            onClick={(e) => handleFilterClick(h.id!, e)}
+            className={`flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+              filterRs === h.id ? 'text-white shadow-xs' : 'glass-card text-ink-muted hover:text-ink'
+            }`}
+            style={filterRs === h.id ? { backgroundColor: h.kode_warna } : undefined}
+          >
+            <RenderFaskesIcon
+              icon={h.icon}
+              color={filterRs === h.id ? '#FFFFFF' : (h.kode_warna || '#2563EB')}
+              size={15}
+            />
+            <span>{h.nama}</span>
+          </button>
+        ))}
       </div>
 
       {/* Board Ruangan & Pasien */}
@@ -1732,25 +1262,24 @@ export default function RawatInap() {
                     <button
                       type="button"
                       onClick={() => toggleRs(h.id!, isRsCollapsed)}
-                      className="w-full min-h-[44px] flex items-center justify-between gap-2 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 px-4 py-2.5 shadow-xs cursor-pointer select-none active:scale-[0.99] transition-colors text-left"
+                      className="w-full min-h-[46px] flex items-center justify-between gap-2.5 rounded-2xl bg-primary hover:bg-primary-deep text-white px-3.5 py-2 shadow-xs cursor-pointer select-none active:scale-[0.99] transition-colors text-left"
                       aria-label={`Sembunyikan atau tampilkan faskes ${h.nama}`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="size-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: h.kode_warna || '#2563EB' }}
-                        />
-                        <h2 className="text-sm font-semibold truncate text-slate-900">
+                        <div className="size-8 rounded-xl bg-white/95 flex items-center justify-center shrink-0 shadow-2xs">
+                          <RenderFaskesIcon icon={h.icon} color={h.kode_warna || '#2563EB'} size={17} />
+                        </div>
+                        <h2 className="text-sm font-semibold truncate text-white">
                           {h.nama}
                         </h2>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-700 min-w-[1.75rem] text-center tabular-nums">
+                        <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white min-w-[1.75rem] text-center tabular-nums">
                           {totalPasienRs}
                         </span>
                         <ChevronDown
                           size={17}
-                          className={`text-slate-500 transition-transform duration-200 ${
+                          className={`text-white/90 transition-transform duration-200 ${
                             isRsCollapsed ? 'rotate-180' : 'rotate-0'
                           }`}
                         />
@@ -1830,7 +1359,6 @@ export default function RawatInap() {
                 patient={activePatient}
                 latestNote={latestNoteMap.get(activePatient.id!)}
                 latestNoteWithS={latestNoteWithSMap.get(activePatient.id!)}
-                unmasked={unmasked}
                 isVisitedToday={latestNoteMap.get(activePatient.id!)?.tanggal === getLocalDateString()}
               />
             </div>

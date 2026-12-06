@@ -116,6 +116,8 @@ const debugEvents = []
 let debugStats = {
   totalRawMessages: 0,
   totalUpserts: 0,
+  statusAckCount: 0,
+  lastStatusAckAt: null,
   recentRaw: [],
   recentUpserts: [],
 }
@@ -147,6 +149,8 @@ let lastVersionCheckAt = 0
 let lastFirestoreStatusSig = ''
 let lastFirestoreStatusAt = 0
 let lastDisconnectedAtMs = 0
+let lastDisconnectInfo = null
+let credsSaveChain = Promise.resolve()
 let needsGapBackfillAfterOpen = false
 let lastHistoryBackfillAtMs = 0
 let ingestQueueChain = Promise.resolve()
@@ -386,7 +390,8 @@ function isValidWaName(candidate) {
 
   const BAD_TERMS = [
     // Struktur & Peran
-    'igd', 'atas nama', 'atas', 'nama', 'pasien', 'konsul', 'konsulan', 'mohon', 'izin', 'dokter', 'perawat',
+    'igd', 'atas nama', 'atas', 'nama', 'pasien', 'konsul', 'konsulan', 'mohon', 'izin', 'ijin', 'dokter', 'dpjp', 'perawat',
+    'jawaban', 'balasan', 'advis', 'advice', 'instruksi', 'laporan', 'melaporkan',
     'bidan', 'jaga', 'ruangan', 'bangsal', 'suhu', 'temp', 'temperature', 'tensi', 'td', 'nadi',
     'hr', 'rr', 'respirasi', 'spo2', 'gcs', 'ku', 'gda', 'gds', 'subjektif', 'objektif',
     'assessment', 'planning', 'terapi', 'ttv', 'bpjs', 'umum', 'asuransi', 'inhealth', 'rujukan',
@@ -1026,6 +1031,11 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
       logger: pino({ level: 'error' }),
       printQRInTerminal: false,
       browser: Browsers.ubuntu('Chrome'),
+      markOnlineOnConnect: false,
+      keepAliveIntervalMs: 25000,
+      connectTimeoutMs: 60000,
+      defaultQueryTimeoutMs: 60000,
+      retryRequestDelayMs: 2000,
       syncFullHistory: false,
       shouldIgnoreJid: (jid) => !jid || jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter'),
       shouldSyncHistoryMessage: (msg) => msg?.syncType === 0 || msg?.syncType === 6,
@@ -1033,7 +1043,11 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
     })
     sock = currentSock
 
-    currentSock.ev.on('creds.update', saveCreds)
+    currentSock.ev.on('creds.update', () => {
+      credsSaveChain = credsSaveChain
+        .then(() => saveCreds())
+        .catch((err) => console.warn('Gagal menyimpan creds WhatsApp:', err?.message || err))
+    })
 
     currentSock.ev.on('connection.update', async (update) => {
       if (sock !== currentSock) return
@@ -1041,7 +1055,9 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
 
       if (qr && botState.active) {
         consecutiveFailures = 0
-        botState.error = null
+        if (lastDisconnectInfo?.statusCode !== DisconnectReason.loggedOut) {
+          botState.error = null
+        }
         console.log('\n📲 QR Code baru diterima dari WhatsApp Web...')
         try {
           const qrDataUrl = await QRCode.toDataURL(qr, { width: 320, margin: 2 })
@@ -1062,22 +1078,38 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
         lastDisconnectedAtMs = Date.now()
         needsGapBackfillAfterOpen = true
         const statusCode = lastDisconnect?.error?.output?.statusCode
+        const disconnectMsg = lastDisconnect?.error?.message || ''
         const isLoggedOut = statusCode === DisconnectReason.loggedOut
+        const isRestartRequired = statusCode === DisconnectReason.restartRequired
+        const isConnectionReplaced = statusCode === DisconnectReason.connectionReplaced
         const shouldReconnect = !isLoggedOut && botState.active
-        console.log(`⚠️ Koneksi terputus (${statusCode || 'Unknown'}). Reconnect: ${shouldReconnect}`)
+        const hasRegistered = hasRegisteredSessionCreds()
+        lastDisconnectInfo = {
+          at: new Date().toISOString(),
+          statusCode: statusCode || null,
+          reason: disconnectMsg || null,
+          isLoggedOut,
+          hasRegistered,
+        }
+        recordDebugEvent(
+          'CONN_CLOSE',
+          `code=${statusCode || 'Unknown'} loggedOut=${isLoggedOut} registered=${hasRegistered} msg=${disconnectMsg || '-'}`
+        )
+        console.log(`⚠️ Koneksi terputus (${statusCode || 'Unknown'}${disconnectMsg ? `: ${disconnectMsg}` : ''}). Reconnect: ${shouldReconnect}`)
 
         botState.connected = false
         botState.qrDataUrl = null
         botState.pairingCode = null
-        const hasRegistered = hasRegisteredSessionCreds()
         botState.error = isLoggedOut
-          ? 'Sesi WhatsApp terputus atau logout dari HP. Silakan tautkan ulang.'
+          ? 'Sesi WhatsApp terputus atau logout dari HP (401). Silakan tautkan ulang.'
+          : isConnectionReplaced
+          ? 'Sesi WhatsApp tergantikan oleh koneksi lain (440). Mencoba sambungkan ulang...'
           : statusCode && hasRegistered
           ? `Koneksi WhatsApp terputus (kode ${statusCode}). Mencoba sambungkan ulang...`
           : null
 
         if (isLoggedOut) {
-          console.log('Sesi logout oleh pengguna.')
+          console.log('Sesi logout oleh pengguna atau dicabut WhatsApp (401).')
           botState.phone = null
           botState.name = null
           consecutiveFailures = 0
@@ -1087,28 +1119,38 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
             reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: true }), 2000)
           }
         } else if (shouldReconnect) {
-          if (!hasRegistered) {
-            // Sesi belum pernah selesai pairing (mis. QR/kode pairing kedaluwarsa 408) -> bersihkan creds setengah jadi
+          if (!hasRegistered && isClearlyUnregisteredSession() && (statusCode === 408 || statusCode === 401 || statusCode === 405)) {
+            // Hanya bersihkan jika sesi memang belum pernah terdaftar (bukan gagal baca creds sesaat)
+            recordDebugEvent('AUTH_WIPED', `unregistered_on_code=${statusCode}`)
             fs.rmSync(AUTH_DIR, { recursive: true, force: true })
             fs.mkdirSync(AUTH_DIR, { recursive: true })
           }
-          consecutiveFailures += 1
-          const delayMs = Math.min(60000, 3000 * Math.pow(2, Math.min(consecutiveFailures - 1, 4)))
-          broadcastState()
-          const needVerRefresh = statusCode === 405 || consecutiveFailures >= 2
-          reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: needVerRefresh }), delayMs)
+          if (isRestartRequired) {
+            broadcastState()
+            reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: false }), 1000)
+          } else {
+            consecutiveFailures += 1
+            const baseDelay = isConnectionReplaced
+              ? 15000
+              : Math.min(60000, 3000 * Math.pow(2, Math.min(consecutiveFailures - 1, 4)))
+            broadcastState()
+            const needVerRefresh = statusCode === 405 || consecutiveFailures >= 2
+            reconnectTimer = setTimeout(() => initBaileys({ forceVersionRefresh: needVerRefresh }), baseDelay)
+          }
         } else {
           broadcastState(true)
         }
       } else if (connection === 'open') {
         isConnecting = false
         consecutiveFailures = 0
+        lastDisconnectInfo = null
         botState.error = null
         botState.connected = true
         botState.qrDataUrl = null
         botState.pairingCode = null
         botState.phone = currentSock.user?.id?.split(':')[0]?.replace(/[^0-9]/g, '') || 'Nomor Terdaftar'
         botState.name = currentSock.user?.name || 'Dokter'
+        recordDebugEvent('CONN_OPEN', `phone=${botState.phone}`)
         broadcastState(true)
         console.log(`\n=====================================================`)
         console.log(`✅ WHATSAPP TERHUBUNG! Pengguna: ${botState.name} (${botState.phone})`)
@@ -1186,6 +1228,14 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
             if (!botConfig.lastGroupMsgKey?.id || !botConfig.lastGroupSeenAtMs || offlineGapMs > 2 * 60 * 1000) {
               needsGapBackfillAfterOpen = true
             }
+            if (needsGapBackfillAfterOpen && botConfig.lastGroupMsgKey?.id) {
+              setTimeout(() => {
+                if (sock === currentSock && botState.connected && needsGapBackfillAfterOpen) {
+                  needsGapBackfillAfterOpen = false
+                  triggerHistoryBackfill({ count: 50, reason: 'conn-open-gap', force: true }).catch(() => {})
+                }
+              }, 3000)
+            }
           }
         } catch (err) {
           console.warn('Gagal membaca/mengatur grup klinis:', err.message)
@@ -1222,6 +1272,32 @@ async function initBaileys({ forceVersionRefresh = false } = {}) {
       }
       await enqueueGroupMessages(messages, { source: type, notifyPush: type === 'notify' })
     })
+
+    // Fix Baileys #2858: WA mengirim <status> stanza top-level yang tidak di-ack oleh Baileys v7 RC,
+    // menyebabkan antrean pesan membeku lalu stream diputus 500 (Stream Errored ack) setiap 50 menit.
+    try {
+      currentSock.ws.on('CB:status', async (node) => {
+        try {
+          const attrs = node?.attrs || {}
+          if (!attrs.id) return
+          await currentSock.sendNode({
+            tag: 'ack',
+            attrs: {
+              to: attrs.from || '@s.whatsapp.net',
+              class: 'status',
+              id: attrs.id,
+              ...(attrs.type ? { type: attrs.type } : {}),
+              ...(attrs.participant ? { participant: attrs.participant } : {}),
+            },
+          })
+          debugStats.statusAckCount += 1
+          debugStats.lastStatusAckAt = new Date().toISOString()
+          recordDebugEvent('STATUS_ACK', `id=${attrs.id} from=${attrs.from || '-'} type=${attrs.type || '-'}`)
+        } catch (err) {
+          recordDebugEvent('STATUS_ACK_ERR', err?.message || String(err))
+        }
+      })
+    } catch {}
 
     // Diagnostik metadata-only: pastikan stanza grup Doctobot benar-benar sampai ke socket (tanpa isi pesan)
     try {
@@ -1296,6 +1372,17 @@ function hasRegisteredSessionCreds() {
     if (!fs.existsSync(credsPath)) return false
     const c = JSON.parse(fs.readFileSync(credsPath, 'utf-8'))
     return Boolean(c?.registered && c?.me?.id)
+  } catch {
+    return false
+  }
+}
+
+function isClearlyUnregisteredSession() {
+  try {
+    const credsPath = path.join(AUTH_DIR, 'creds.json')
+    if (!fs.existsSync(credsPath)) return true
+    const c = JSON.parse(fs.readFileSync(credsPath, 'utf-8'))
+    return !c?.registered && !c?.me?.id
   } catch {
     return false
   }
@@ -2131,6 +2218,7 @@ const server = http.createServer(async (req, res) => {
       active: botState.active,
       connected: botState.connected,
       wsIsOpen: Boolean(sock?.ws?.isOpen),
+      lastDisconnect: lastDisconnectInfo,
       clinicalGroupId: botConfig.clinicalGroupId,
       lastGroupMsgTsMs: botConfig.lastGroupMsgTsMs || 0,
       clearedAtMs: botConfig.clearedAtMs || 0,
@@ -2851,4 +2939,11 @@ server.listen(PORT, '0.0.0.0', () => {
   sanitizeAndMigrateInbox().catch(() => {})
   initBaileys()
   scheduleCommandPoll()
+  setInterval(() => {
+    if (botState.active && botState.connected && !isConnecting && sock?.ws && sock.ws.isOpen === false) {
+      recordDebugEvent('WS_WATCHDOG_RESET', 'ws.isOpen=false while botState.connected=true')
+      botState.connected = false
+      initBaileys({ forceVersionRefresh: true })
+    }
+  }, 45000)
 })

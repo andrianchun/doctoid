@@ -1,9 +1,13 @@
+export type FornasStatus = 'ya' | 'restriksi' | 'non'
+
 export interface StandardDrug {
   name: string
   category: 'Farmakologi' | 'Non-Farmakologi'
   commonDosages: string[]
   aliases?: string[]
   route?: 'oral' | 'iv' | 'sc' | 'topical' | 'inhalasi'
+  fornas?: FornasStatus
+  fornasNote?: string
 }
 
 export interface StandardProcedure {
@@ -100,6 +104,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['2 x 500 mg iv', '2 x 250 mg iv', '2 x 500 mg po', '1 x 1000 mg iv drip'],
     aliases: ['citi', 'citikolin', 'brainact', 'nicholin'],
     route: 'iv',
+    fornas: 'non',
+    fornasNote: 'Non-Fornas BPJS (umumnya pasien Umum / persetujuan khusus)',
   },
   {
     name: 'Piracetam',
@@ -107,6 +113,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['3 x 3 gr iv', '4 x 3 gr iv', '3 x 1200 mg po', '1 x 12 gr iv drip bolus'],
     aliases: ['pira', 'nootropil'],
     route: 'iv',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: restriksi CVA / cedera otak berat / pasca-trepanasi',
   },
 
   // Antiplatelet & Antikoagulan
@@ -123,6 +131,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['1 x 75 mg po', '300 mg po (loading)', '75 mg (0-0-1)'],
     aliases: ['clopi', 'plavix'],
     route: 'oral',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: ACS/PCI, stroke iskemik intoleran aspirin (Sp.S/Sp.JP/Sp.PD)',
   },
   {
     name: 'Cilostazol',
@@ -130,6 +140,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['2 x 100 mg po ac', '2 x 50 mg po ac'],
     aliases: ['pletaal', 'cilo'],
     route: 'oral',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: PAD / klaudikasio intermiten (Sp.JP/Sp.PD)',
   },
   {
     name: 'Warfarin',
@@ -143,14 +155,14 @@ export const STANDARD_DRUGS: StandardDrug[] = [
   {
     name: 'Atorvastatin',
     category: 'Farmakologi',
-    commonDosages: ['1 x 20 mg po malam (0-0-1)', '1 x 40 mg po malam (0-0-1)', '1 x 10 mg po malam'],
+    commonDosages: ['20 mg po (0-0-1)', '40 mg po (0-0-1)', '10 mg po (0-0-1)'],
     aliases: ['ator', 'lipitor', 'statin'],
     route: 'oral',
   },
   {
     name: 'Simvastatin',
     category: 'Farmakologi',
-    commonDosages: ['1 x 20 mg po malam (0-0-1)', '1 x 10 mg po malam', '1 x 40 mg po malam'],
+    commonDosages: ['20 mg po (0-0-1)', '10 mg po (0-0-1)', '40 mg po (0-0-1)'],
     aliases: ['simva'],
     route: 'oral',
   },
@@ -192,6 +204,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['2 x 500 mg iv', '2 x 500 mg po', '2 x 1000 mg po'],
     aliases: ['keppra', 'leveti'],
     route: 'iv',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: epilepsi tambahan/refrakter (resep Sp.S)',
   },
   {
     name: 'Diazepam',
@@ -222,6 +236,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['1 x 75 mg po malam', '2 x 75 mg po', '2 x 150 mg po'],
     aliases: ['lyrica', 'prega'],
     route: 'oral',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: nyeri neuropatik berat / epilepsi fokal (Sp.S)',
   },
   {
     name: 'Mecobalamin',
@@ -229,6 +245,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['3 x 500 mcg po', '1 x 500 mcg iv', '2 x 500 mcg po'],
     aliases: ['meco', 'methycobal', 'vitamin b12'],
     route: 'oral',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: neuropati perifer DM / gagal ginjal HD',
   },
   {
     name: 'Paracetamol',
@@ -273,6 +291,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['2 x 40 mg iv', '1 x 40 mg iv'],
     aliases: ['panto'],
     route: 'iv',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: perdarahan saluran cerna / rawat inap tidak bisa oral',
   },
   {
     name: 'Ranitidine',
@@ -354,6 +374,8 @@ export const STANDARD_DRUGS: StandardDrug[] = [
     commonDosages: ['3 x 1 gr iv drip 3 jam', '3 x 500 mg iv'],
     aliases: ['mero', 'meronem'],
     route: 'iv',
+    fornas: 'restriksi',
+    fornasNote: 'Fornas: sepsis / infeksi berat sesuai kultur & PPRA',
   },
   {
     name: 'Levofloxacin',
@@ -1129,33 +1151,108 @@ export function extractRoutePrefix(query: string): { routePrefix: string; drugQu
   return { routePrefix: '', drugQuery: query.trim() }
 }
 
+type RawDrugTuple = [
+  string,
+  string[],
+  string[]?,
+  StandardDrug['route']?,
+  FornasStatus?,
+  string?,
+]
+
+let fullDrugsCache: StandardDrug[] | null = null
+let fullDrugsPromise: Promise<boolean> | null = null
+
+export function ensureFullDrugsLoaded(): Promise<boolean> {
+  if (fullDrugsCache) return Promise.resolve(false)
+  if (!fullDrugsPromise) {
+    fullDrugsPromise = fetch('/drugs/drugs.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: RawDrugTuple[]) => {
+        if (Array.isArray(data) && data.length > 0) {
+          fullDrugsCache = data.map(([name, commonDosages, aliases, route, fornas, fornasNote]) => ({
+            name,
+            category: 'Farmakologi' as const,
+            commonDosages: commonDosages || [],
+            aliases,
+            route,
+            fornas,
+            fornasNote,
+          }))
+          return true
+        }
+        return false
+      })
+      .catch(() => false)
+  }
+  return fullDrugsPromise
+}
+
+function getAllAvailableDrugs(): StandardDrug[] {
+  if (!fullDrugsCache || fullDrugsCache.length === 0) return STANDARD_DRUGS
+  const seen = new Set(STANDARD_DRUGS.map((d) => d.name.toLowerCase()))
+  const merged = [...STANDARD_DRUGS]
+  for (const d of fullDrugsCache) {
+    if (!seen.has(d.name.toLowerCase())) {
+      seen.add(d.name.toLowerCase())
+      merged.push(d)
+    }
+  }
+  return merged
+}
+
 /**
  * Pencarian prediktif obat standar Fornas & terapi suportif
  */
 export function searchStandardDrugs(query: string, limit = 6): StandardDrug[] {
   const { routePrefix, drugQuery } = extractRoutePrefix(query)
   const q = drugQuery.toLowerCase()
+  const pool = getAllAvailableDrugs()
 
   // Jika query murni hanya awalan rute (misal "Inj. " atau "PO " atau "Drip ")
   if (!q && routePrefix) {
     if (routePrefix === 'Inj.' || routePrefix === 'Drip') {
-      return STANDARD_DRUGS.filter((d) => d.route === 'iv' || d.commonDosages.some((dos) => /iv|drip|amp|vial/i.test(dos))).slice(0, limit)
+      return pool.filter((d) => d.route === 'iv' || d.commonDosages.some((dos) => /iv|drip|amp|vial/i.test(dos))).slice(0, limit)
     }
     if (routePrefix === 'PO' || routePrefix === 'Tab.') {
-      return STANDARD_DRUGS.filter((d) => d.route === 'oral' || d.commonDosages.some((dos) => /po|tab|kapsul/i.test(dos))).slice(0, limit)
+      return pool.filter((d) => d.route === 'oral' || d.commonDosages.some((dos) => /po|tab|kapsul/i.test(dos))).slice(0, limit)
     }
     if (routePrefix === 'Inf.' || routePrefix === 'IVFD') {
-      return STANDARD_DRUGS.filter((d) => d.name.includes('Infus') || d.name.includes('NaCl') || d.name.includes('Asering') || d.name.includes('RL') || d.name.includes('Manitol')).slice(0, limit)
+      return pool.filter((d) => d.name.includes('Infus') || d.name.includes('NaCl') || d.name.includes('Asering') || d.name.includes('RL') || d.name.includes('Manitol')).slice(0, limit)
     }
   }
 
   if (!q) return []
 
-  return STANDARD_DRUGS.filter((d) => {
+  return pool.filter((d) => {
     if (d.name.toLowerCase().includes(q)) return true
-    if (d.aliases?.some((a) => a.toLowerCase().includes(q) || q.includes(a.toLowerCase()))) return true
+    if (d.aliases?.some((a) => {
+      const al = a.toLowerCase()
+      return al.includes(q) || (al.length >= 3 && q.startsWith(al))
+    })) return true
     return false
   }).slice(0, limit)
+}
+
+/**
+ * Cek status Fornas obat dari daftar lokal (untuk peringatan ringan non-strict pada pasien BPJS).
+ */
+export function lookupDrugFornasInfo(rawName: string): { name: string; fornas: FornasStatus; note?: string } | null {
+  const { drugQuery } = extractRoutePrefix(rawName.trim())
+  const norm = drugQuery.toLowerCase().replace(/\s*\([^)]*\)/g, '').trim()
+  if (!norm || norm.length < 3) return null
+  const pool = getAllAvailableDrugs()
+  const match = pool.find((d) => {
+    const dNorm = d.name.toLowerCase().replace(/\s*\([^)]*\)/g, '').trim()
+    if (dNorm === norm || norm.includes(dNorm) || (dNorm.length >= 4 && dNorm.includes(norm))) return true
+    return Boolean(d.aliases?.some((a) => a.length >= 3 && (a.toLowerCase() === norm || norm.includes(a.toLowerCase()))))
+  })
+  if (!match || match.category === 'Non-Farmakologi') return null
+  return {
+    name: match.name,
+    fornas: match.fornas || 'ya',
+    note: match.fornasNote,
+  }
 }
 
 type RawIcd10Tuple = [string, string, string?]

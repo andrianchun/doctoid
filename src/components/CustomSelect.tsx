@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 
 export interface SelectOption {
@@ -33,7 +34,9 @@ export default function CustomSelect({
 }: CustomSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [openUpward, setOpenUpward] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number; bottom: number; width: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   // Normalisasi opsi string atau SelectOption
   const normalizedOptions: SelectOption[] = options.map((opt) =>
@@ -70,13 +73,25 @@ export default function CustomSelect({
       }
 
       setOpenUpward(spaceBelow < 240 && spaceAbove > 180)
+      setMenuPos({
+        left: rect.left,
+        top: rect.bottom + 6,
+        bottom: window.innerHeight - rect.top + 6,
+        width: Math.max(rect.width, 120),
+      })
     }
   }, [isOpen])
 
   // Tutup dropdown saat klik di luar
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent | PointerEvent) => {
-      if (isOpen && containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        isOpen &&
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setIsOpen(false)
       }
     }
@@ -134,11 +149,18 @@ export default function CustomSelect({
         />
       </button>
 
-      {/* Floating Popover Dropdown Menu */}
-      {isOpen && (
+      {/* Floating Popover Dropdown Menu via Portal (bebas overflow clipping) */}
+      {isOpen && menuPos && createPortal(
         <div
+          ref={menuRef}
           role="listbox"
-          className={`absolute left-0 ${openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-50 w-full min-w-[120px] rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 max-h-60 overflow-y-auto overscroll-contain hide-scrollbar ${dropdownClassName}`}
+          style={{
+            position: 'fixed',
+            left: menuPos.left,
+            width: menuPos.width,
+            ...(openUpward ? { bottom: menuPos.bottom } : { top: menuPos.top }),
+          }}
+          className={`z-[9999] rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 max-h-60 overflow-y-auto overscroll-contain hide-scrollbar ${dropdownClassName}`}
         >
           {placeholder && !normalizedOptions.some((o) => o.value === '') && (
             <button
@@ -194,7 +216,8 @@ export default function CustomSelect({
               </button>
             )
           })}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

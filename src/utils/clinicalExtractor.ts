@@ -1173,5 +1173,103 @@ export function extractClinicalMetrics(
     result.gejala = symptomsFound
   }
 
+  // 5. Ekstraksi Skala Nyeri (VAS / NRS) dari Subjektif (utama) atau Pemfis (fallback)
+  const painSource = `${rawS}\n${rawPemfis}`
+  const vasMatch = painSource.match(/\b(VAS|Visual\s*Analog\s*Scale|NRS|Numeric\s*Rating\s*Scale|Skala\s*Nyeri|Skor\s*Nyeri)\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:\/\s*10)?\b/i)
+  if (vasMatch) {
+    const val = parseFloat(vasMatch[2].replace(',', '.'))
+    if (Number.isFinite(val) && val >= 0 && val <= 10) {
+      const tag = vasMatch[1].toUpperCase()
+      const metode: 'VAS' | 'NRS' | 'Skala Nyeri' = tag.includes('NRS') || tag.includes('NUMERIC')
+        ? 'NRS'
+        : tag.includes('VAS') || tag.includes('VISUAL')
+        ? 'VAS'
+        : 'Skala Nyeri'
+      result.nyeri = {
+        skala: val,
+        metode,
+        raw: `${metode} ${val}/10`,
+      }
+    }
+  }
+
   return result
+}
+
+export interface LabTrendEntry {
+  date: string // YYYY-MM-DD
+  key: string
+  label: string
+  value: number
+  unit: string
+  raw: string
+}
+
+function parseFlexibleDateToIso(rawDate: string, fallbackIso: string): string {
+  const m = rawDate.match(/(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/)
+  if (!m) return fallbackIso
+  const day = m[1].padStart(2, '0')
+  const month = m[2].padStart(2, '0')
+  const fallbackYear = (fallbackIso || '').slice(0, 4) || String(new Date().getFullYear())
+  let year = m[3] || fallbackYear
+  if (year.length === 2) year = `20${year}`
+  const dNum = parseInt(day, 10)
+  const mNum = parseInt(month, 10)
+  if (dNum < 1 || dNum > 31 || mNum < 1 || mNum > 12) return fallbackIso
+  return `${year}-${month}-${day}`
+}
+
+const LAB_PATTERNS: { key: string; label: string; unit: string; regex: RegExp }[] = [
+  { key: 'gda', label: 'GDA / GDS', unit: 'mg/dL', regex: /\b(?:GDA|GDS|GDP|GD2PP|GD\s*stick|GD\s*stik|Gula\s*Darah(?:\s*(?:Stick|Stik|Sewaktu|Acak|Puasa))?)\s*[:=\-]?\s*(\d{2,3}(?:[.,]\d+)?)\b/gi },
+  { key: 'hb', label: 'Hb', unit: 'g/dL', regex: /\b(?:Hb|Hemoglobin)\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d+)?)\b/gi },
+  { key: 'leu', label: 'Leukosit', unit: '/µL', regex: /\b(?:Leu(?:kosit)?|WBC)\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\b/gi },
+  { key: 'plt', label: 'Trombosit', unit: '/µL', regex: /\b(?:Plt|Trombosit|Trombo)\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\b/gi },
+  { key: 'ht', label: 'Hematokrit', unit: '%', regex: /\b(?:Hct|Ht|Hematokrit)\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d+)?)\b/gi },
+  { key: 'ur', label: 'Ureum', unit: 'mg/dL', regex: /\b(?:Ur|Ureum)\s*[:=\-]?\s*(\d{1,3}(?:[.,]\d+)?)\b/gi },
+  { key: 'cr', label: 'Kreatinin', unit: 'mg/dL', regex: /\b(?:Cr|Kreatinin|Creatinine)\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d+)?)\b/gi },
+  { key: 'na', label: 'Natrium (Na)', unit: 'mEq/L', regex: /\b(?:Na|Natrium)\s*[:=\-]?\s*(\d{2,3}(?:[.,]\d+)?)\b/gi },
+  { key: 'k', label: 'Kalium (K)', unit: 'mEq/L', regex: /\b(?:K|Kalium)\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d+)?)\b/gi },
+  { key: 'cl', label: 'Klorida (Cl)', unit: 'mEq/L', regex: /\b(?:Cl|Klorida)\s*[:=\-]?\s*(\d{2,3}(?:[.,]\d+)?)\b/gi },
+  { key: 'sgot', label: 'SGOT', unit: 'U/L', regex: /\b(?:SGOT|AST)\s*[:=\-]?\s*(\d{1,4}(?:[.,]\d+)?)\b/gi },
+  { key: 'sgpt', label: 'SGPT', unit: 'U/L', regex: /\b(?:SGPT|ALT)\s*[:=\-]?\s*(\d{1,4}(?:[.,]\d+)?)\b/gi },
+  { key: 'alb', label: 'Albumin', unit: 'g/dL', regex: /\b(?:Alb|Albumin)\s*[:=\-]?\s*(\d(?:[.,]\d+)?)\b/gi },
+  { key: 'hba1c', label: 'HbA1c', unit: '%', regex: /\bHbA1c\s*[:=\-]?\s*(\d{1,2}(?:[.,]\d+)?)\b/gi },
+]
+
+export function extractLabEntriesFromText(rawText: string, fallbackIsoDate: string): LabTrendEntry[] {
+  if (!rawText) return []
+  const entries: LabTrendEntry[] = []
+  let activeDate = fallbackIsoDate
+
+  const lines = rawText.split(/\r?\n/)
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+
+    // Cek apakah baris membawa tanggal eksplisit (mis. "Lab (05/12/26):", "05/12/2026:", "(05-12-26)")
+    const dateMatch = trimmed.match(/\b(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b/)
+    const lineDate = dateMatch ? parseFlexibleDateToIso(dateMatch[1], fallbackIsoDate) : activeDate
+    if (/^(?:Lab|Laboratorium|Radiologi|EKG|Penunjang)\b/i.test(trimmed) && dateMatch) {
+      activeDate = lineDate
+    }
+
+    for (const pat of LAB_PATTERNS) {
+      pat.regex.lastIndex = 0
+      let m: RegExpExecArray | null
+      while ((m = pat.regex.exec(trimmed)) !== null) {
+        const val = parseFloat(m[1].replace(',', '.'))
+        if (!Number.isFinite(val)) continue
+        entries.push({
+          date: lineDate,
+          key: pat.key,
+          label: pat.label,
+          value: val,
+          unit: pat.unit,
+          raw: m[0].trim(),
+        })
+      }
+    }
+  }
+
+  return entries
 }

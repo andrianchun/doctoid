@@ -1508,7 +1508,7 @@ export default function PatientProfile() {
           <div className="flex flex-wrap items-center gap-2">
             {patient.status_rawat === 'aktif' ? (
               <span className="rounded-full px-3 py-0.5 text-base font-semibold bg-emerald-500/25 text-emerald-100 border border-emerald-400/30 tabular-nums">
-                Rawat Inap · P-{hariKe(patient.tgl_mrs)} ({formatDate(patient.tgl_mrs)})
+                Rawat Inap · PH-{hariKe(patient.tgl_mrs)} ({formatDate(patient.tgl_mrs)})
               </span>
             ) : (
               <span
@@ -1969,7 +1969,7 @@ export default function PatientProfile() {
 
       {/* Tren Klinis Pasien (GCS, TTV, Motorik, Gejala) */}
       {(activeProfileTab === 'semua' || activeProfileTab === 'tren') && (
-        <ClinicalTrendingView notes={notes} />
+        <ClinicalTrendingView notes={notes} penunjang={penunjangList} patientTitle={patient.title} />
       )}
 
       {/* Pemeriksaan Penunjang (Lab, Radiologi, Penunjang Lain) */}
@@ -2362,9 +2362,18 @@ export default function PatientProfile() {
                     <b className="text-ink-muted font-bold">O - Penunjang:</b>
                     <FormattedPenunjang text={n[k]} className="mt-0.5" />
                   </div>
+                ) : k === 'O_pemfis' ? (
+                  <PemfisVisualizer
+                    key={k}
+                    value={cleanDuplicateMedicalPrefixes(n[k])}
+                    onChange={() => {}}
+                    readOnly
+                    label="O - Fisik"
+                    gender={/^(?:ny|sdri)\b/i.test((patient.title || '').trim()) ? 'P' : 'L'}
+                  />
                 ) : (
                   <p key={k} className="body-md text-xs leading-relaxed">
-                    <b className="text-ink-muted font-bold">{k === 'S' ? 'S' : 'O - Fisik'}:</b> {k === 'O_pemfis' ? cleanDuplicateMedicalPrefixes(n[k]) : n[k]}
+                    <b className="text-ink-muted font-bold">S:</b> {n[k]}
                   </p>
                 )
               ) : null,
@@ -3445,6 +3454,7 @@ export default function PatientProfile() {
                   label="Objective - Pemeriksaan Fisik (O Pemfis)"
                   placeholder="Tanda vital, kesadaran, status lokalis..."
                   rows={2}
+                  gender={/^(?:ny|sdri)\b/i.test((patient.title || '').trim()) ? 'P' : 'L'}
                 />
               </div>
 

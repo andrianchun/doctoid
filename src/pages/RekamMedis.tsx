@@ -407,7 +407,7 @@ export default function RekamMedis() {
                     </span>
                   ) : (
                     <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-base font-semibold text-ink tabular-nums whitespace-nowrap">
-                      {p.tgl_onset ? `OH-${hariKe(p.tgl_onset)} · ` : ''}P-{hariKe(p.tgl_mrs)}
+                      {p.tgl_onset ? `OH-${hariKe(p.tgl_onset)} · ` : ''}PH-{hariKe(p.tgl_mrs)}
                     </span>
                   )}
                   <ChevronRight size={18} className="text-ink-muted/70 shrink-0" />

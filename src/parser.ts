@@ -476,9 +476,12 @@ export function extractDemografi(
     if (!rawClean.includes('/')) continue
     // Abaikan baris url atau header chat WhatsApp ber-timestamp
     if (/(?:^|\s)\[\d{1,2}[/-]\d{1,2}/.test(line) || /https?:\/\//i.test(line)) continue
-    // Abaikan baris terapi, advis, instruksi, dan baris bertanda bullet/dosis
+    // Abaikan baris terapi, advis, instruksi, jawaban konsul, SOAP header dengan slash (S/, O/, A/, P/ kecuali A/n), pemfis (+/+ atau -/-), dan baris bertanda bullet/dosis
     if (
-      /^\s*(?:[•\-+]|\d+\.|\b(?:a|p|ptx|pdx|tx|dx|s|o|th|terapi|instruksi|advis|rencana|hobe|ivfd|inj|inf|po|drip|bolus|tab|syr|pulv|lab|thorax|cor|pulmo|ct|ekg|gda|gds)\b\s*[:\.\-=])/i.test(rawClean) ||
+      /^\s*(?:[•\-+]|\d+\.|\b(?:a(?!\s*\/\s*n\b)|p|ptx|pdx|tx|dx|s|o|th|terapi|instruksi|advis|advice|jawaban|balasan|rencana|hobe|ivfd|inj|inf|po|drip|bolus|tab|syr|pulv|lab|thorax|cor|pulmo|ct|ekg|gda|gds)\b\s*[:.\-=])/i.test(rawClean) ||
+      /^\s*(?:[*_~#]*\s*)?(?:s|o|a(?!\s*\/\s*n\b)|p|ptx|pdx|pmx|pex|dx|tx|rx)\s*\//i.test(rawClean) ||
+      /^\s*(?:jawaban|balasan|advis|instruksi|laporan)\s*(?:[\/\-]\s*(?:advis|jawaban|konsul|instruksi|dokter)|\s+dokter|\s+dpjp)/i.test(rawClean) ||
+      /[+\-]\s*\/\s*[+\-]/.test(rawClean) ||
       /\b(?:mg|mcg|tpm|gtt|iu|lpm|kolf|amp|vial|kp|prn)\b/i.test(rawClean)
     ) {
       continue
@@ -635,6 +638,23 @@ export function extractDemografi(
           nama_depan = candidateName
           break
         }
+      }
+    }
+  }
+
+  // 3b. Fallback nama mandiri (2-4 kata tanpa gelar/label) di bagian atas sebelum SOAP S/O/A/P
+  if (!nama_depan) {
+    for (const line of lines) {
+      const cleanStandalone = line.replace(/[*_~#]/g, '').trim()
+      if (!cleanStandalone) continue
+      if (/^(?:s|o|a|p|ptx|pdx|dx|tx)\s*[:/]/i.test(cleanStandalone)) break
+      if (/(?:^|\s)\[\d{1,2}[/-]\d{1,2}/.test(cleanStandalone)) continue
+      if (/^(?:selamat|ass?alam|halo|yth|mohon|terima\s*kasih|jawaban|advis|balasan|dokter|dr\.?)/i.test(cleanStandalone)) continue
+      if (/\b(?:datang|mengeluh|keluhan|nyeri|sesak|demam|lemas|pusing|mual|muntah|kejang|batuk|diare|sejak|riwayat|bpjs|umum|\d+\s*(?:th|thn|tahun|mg|tpm))\b/i.test(cleanStandalone)) continue
+      const words = cleanStandalone.split(/\s+/).filter(Boolean)
+      if (words.length >= 2 && words.length <= 4 && isValidPatientName(cleanStandalone) && !isGenderToken(cleanStandalone)) {
+        nama_depan = cleanStandalone
+        break
       }
     }
   }
@@ -807,7 +827,7 @@ const SECTION_HEADER_PATTERNS: { regex: RegExp; section: keyof RawSections }[] =
   },
   // O - Penunjang Khusus (Lab, Radiologi, Ro Thorax, EKG, CT-Scan, dll.)
   {
-    regex: /^\s*(?:[*_~#]*\s*)?(?:(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)?(?:Hasil\s*)?(?:Pemeriksaan\s*|Bacaan\s*)?(?:Penunjang|Pemeriksaan\s*Penunjang|Hasil\s*Penunjang|Hasil\s*Lab|Laboratorium|Lab|Radiologi|CT[\s-]?Scan|MSCT|MRI|USG|Echo(?:cardiografi)?|EKG|ECG|BGA|AGD|Foto\s*Rontgen|Foto\s*(?:Thorax|Thoraks|Toraks|Torax)|Ro\s*(?:Thorax|Thoraks|Toraks|Torax)|Rontgen\s*(?:Thorax|Thoraks|Toraks|Torax)|(?:Thorax|Thoraks|Toraks|Torax)\s*Foto|X[\s-]?Ray(?:\s*(?:Thorax|Thoraks|Toraks|Torax))?|Darah\s*Lengkap|Urinalisis))\b[*_~#:\s\-–—/]*\s*(.*)$/i,
+    regex: /^\s*(?:[*_~#]*\s*)?(?:(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)?(?:Hasil\s*)?(?:Pemeriksaan\s*|Bacaan\s*)?(?:Penunjang|Pemeriksaan\s*Penunjang|Hasil\s*Penunjang|Hasil\s*Lab|Laboratorium|Lab|GDA|GDS|GDP|GD2PP|GD\s*stick|GD\s*stik|Gula\s*Darah(?:\s*(?:Stick|Stik|Sewaktu|Acak|Puasa))?|Radiologi|CT[\s-]?Scan|MSCT|MRI|USG|Echo(?:cardiografi)?|EKG|ECG|BGA|AGD|Foto\s*Rontgen|Foto\s*(?:Thorax|Thoraks|Toraks|Torax)|Ro\s*(?:Thorax|Thoraks|Toraks|Torax)|Rontgen\s*(?:Thorax|Thoraks|Toraks|Torax)|(?:Thorax|Thoraks|Toraks|Torax)\s*Foto|X[\s-]?Ray(?:\s*(?:Thorax|Thoraks|Toraks|Torax))?|Darah\s*Lengkap|Urinalisis))\b[*_~#:\s\-–—/]*\s*(.*)$/i,
     section: 'O_penunjang',
   },
   // O - Pemfis / Objektif Umum - mendukung O/, O:, *O/*, *O:*
@@ -828,7 +848,7 @@ const SECTION_HEADER_PATTERNS: { regex: RegExp; section: keyof RawSections }[] =
 ]
 
 const UNHEADED_TTV_RE =
-  /^\s*(?:[*_~#]*\s*)?(?:TD|Tensi|HR|Nadi|RR|SpO2|GCS|KU|Keadaan\s*Umum|Kesadaran)\s*[:=]/i
+  /^\s*(?:[*_~#]*\s*)?(?:(?:TD|Tensi|HR|Nadi|RR|SpO2|GCS|KU|Keadaan\s*Umum|Kesadaran)\s*[:=]|(?:TD|Tensi)\s+\d{2,3}\/\d{2,3}\b)/i
 
 const UNHEADED_LAB_RE =
   /^\s*(?:[*_~#]*\s*)?(?:Hb|Hemoglobin|Hct|Ht|Leuko(?:sit)?|WBC|Trombosit|Plt|Eritrosit|RBC|GDA|GDS|GDP|HbA1c|Ureum|Ur|Kreatinin|Cr|Ur\/Cr|SGOT|SGPT|OT\/PT|Elektrolit|Na|K|Cl|Na\/K\/Cl|Albumin|CRP|PCT|Troponin|D-?dimer|BGA|AGD|pH|pCO2|pO2|HCO3)\s*[:=]/i
@@ -1007,7 +1027,7 @@ function sectionize(raw: string): RawSections {
       // PENTING: Di dalam seksi P / PDx, baris seperti "CT Scan Kepala", "EKG", "GDA", "Lab:" adalah rencana pemeriksaan,
       // BUKAN hasil penunjang objektif (O_penunjang)! Hanya alihkan ke O_penunjang jika sedang di O atau belum masuk A/P.
       const isPenunjangLine =
-        /^(?:(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)?(?:Hasil\s*)?(?:Pemeriksaan\s*|Bacaan\s*)?(?:Foto\s*(?:Thorax|Thoraks|Toraks|Torax)|Ro\s*(?:Thorax|Thoraks|Toraks|Torax)|Rontgen\s*(?:Thorax|Thoraks|Toraks|Torax)|(?:Thorax|Thoraks|Toraks|Torax)\s*Foto|Radiologi|CT[\s-]?Scan|MSCT|MRI|USG|Echo|EKG|GDA|GDS|GDP|HbA1c|Hasil\s*Lab|Lab:))\b/i.test(
+        /^(?:(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)?(?:Hasil\s*)?(?:Pemeriksaan\s*|Bacaan\s*)?(?:Foto\s*(?:Thorax|Thoraks|Toraks|Torax)|Ro\s*(?:Thorax|Thoraks|Toraks|Torax)|Rontgen\s*(?:Thorax|Thoraks|Toraks|Torax)|(?:Thorax|Thoraks|Toraks|Torax)\s*Foto|Radiologi|CT[\s-]?Scan|MSCT|MRI|USG|Echo|EKG|GDA|GDS|GDP|GD2PP|GD\s*stick|GD\s*stik|Gula\s*Darah|HbA1c|Hasil\s*Lab|Lab:))\b/i.test(
           line
         ) || (current === 'O_pemfis' && UNHEADED_LAB_RE.test(line))
 
@@ -1018,9 +1038,18 @@ function sectionize(raw: string): RawSections {
       } else if (current) {
         sections[current].push(line)
       } else if (!DEMOGRAPHIC_SLASH_LINE_RE.test(line) && !/^(?:no\.?\s*rm|rm|usia|umur|nama|pasien)\s*[:=]/i.test(line) && line.length >= 12) {
-        // Narasi keluhan awal sebelum header S: (mis. langsung menulis keluhan pasien)
-        current = 'S'
-        sections.S.push(line)
+        const hasComplaintSignal = /\b(?:datang|mengeluh|keluhan|nyeri|sesak|demam|lemas|pusing|mual|muntah|kejang|batuk|diare|bab|bak|sejak|riwayat|penurunan|sadar|bengkak|luka)\b/i.test(line)
+        const isStandaloneIdentityLine =
+          !hasComplaintSignal &&
+          (
+            /^(?:Tn|Ny|Sdr|Sdri|An|By)\.?\s+[A-Za-z][A-Za-z'.\s]{1,40}$/i.test(line) ||
+            (line.split(/\s+/).length <= 4 && isValidPatientName(line))
+          )
+        if (!isStandaloneIdentityLine) {
+          // Narasi keluhan awal sebelum header S: (mis. langsung menulis keluhan pasien)
+          current = 'S'
+          sections.S.push(line)
+        }
       }
     }
   }
@@ -1243,7 +1272,7 @@ export function parsePlanningLines(lines: string[], today: string): TerapiItem[]
       for (const p of parts) {
         if (!p || isNonTherapyText(p)) continue
         const parsed = lineToTerapi(p, today)
-        if (!isNonTherapyText(parsed.nama_item)) {
+        if (parsed.nama_item.trim().length >= 2) {
           if (
             parsed.kategori === 'Farmakologi' &&
             effectiveRoute &&
@@ -1347,6 +1376,15 @@ export function localParse(raw: string, learnedRules: RegexRule[] = [], referenc
   )
 
   A = sortDiagnosisItems(A)
+
+  // Pastikan nama pasien yang sudah diekstrak tidak pernah bocor sebagai isi S (Subjektif)
+  if (S && demo.nama_depan) {
+    const sNorm = S.trim().toLowerCase().replace(/^(?:tn|ny|sdr|sdri|an|by)\.?\s+/i, '').trim()
+    const nameNorm = demo.nama_depan.trim().toLowerCase()
+    if (sNorm === nameNorm) {
+      S = ''
+    }
+  }
 
   const data: LocalParseResult = {
     ...demo,

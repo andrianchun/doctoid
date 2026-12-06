@@ -8,20 +8,22 @@ export function cleanPenunjangText(raw?: string): string {
 }
 
 const PENUNJANG_HEADER_RE =
-  /^\s*(Lab(?:oratorium)?|EKG|ECG|Radiologi(?:\s*-\s*[^:\n]+)?|Penunjang|Lainnya)\s*:\s*(.*)$/i
+  /^\s*(Lab(?:oratorium)?(?:\s*\([^)]+\))?|EKG(?:\s*\([^)]+\))?|ECG(?:\s*\([^)]+\))?|Radiologi(?:\s*-\s*[^:\n]+)?(?:\s*\([^)]+\))?|Penunjang(?:\s*\([^)]+\))?|Lainnya(?:\s*\([^)]+\))?)\s*:\s*(.*)$/i
 
 const STANDALONE_CAT_RE =
   /^\s*(Lab(?:oratorium)?|EKG|ECG|Radiologi(?:\s*-\s*[^:\n]+)?)\s*$/i
 
 function normalizeCategoryLabel(rawLabel: string): string {
-  const trimmed = rawLabel.trim().replace(/\bLaboratorium\b/gi, 'Lab')
-  if (/^lab$/i.test(trimmed)) return 'Lab'
-  if (/^ekg$/i.test(trimmed)) return 'EKG'
-  if (/^ecg$/i.test(trimmed)) return 'ECG'
-  if (/^radiologi$/i.test(trimmed)) return 'Radiologi'
-  if (/^penunjang$/i.test(trimmed)) return 'Penunjang'
-  if (/^lainnya$/i.test(trimmed)) return 'Lainnya'
-  return trimmed
+  const dateSuffixMatch = rawLabel.trim().match(/^(.*?)(\s*\([^)]+\))$/)
+  const base = (dateSuffixMatch ? dateSuffixMatch[1] : rawLabel).trim().replace(/\bLaboratorium\b/gi, 'Lab')
+  const suffix = dateSuffixMatch ? dateSuffixMatch[2] : ''
+  if (/^lab$/i.test(base)) return `Lab${suffix}`
+  if (/^ekg$/i.test(base)) return `EKG${suffix}`
+  if (/^ecg$/i.test(base)) return `ECG${suffix}`
+  if (/^radiologi$/i.test(base)) return `Radiologi${suffix}`
+  if (/^penunjang$/i.test(base)) return `Penunjang${suffix}`
+  if (/^lainnya$/i.test(base)) return `Lainnya${suffix}`
+  return `${base}${suffix}`
 }
 
 export function FormattedPenunjang({

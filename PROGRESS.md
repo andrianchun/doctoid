@@ -1,7 +1,12 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.3`
+**Versi Saat Ini:** `1.0.4`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
+
+## Rilis v1.0.4 (2026-12-06)
+- [x] **Peta Anatomi Pemeriksaan Fisik Interaktif (`ClinicalAnatomyMap.tsx`, `pemfisParser.ts`, `anatomyRegions.ts`):** Mode visual default dengan sinkronisasi dua arah teks–visual penuh, kontrol Kepala/Neuro (`Pupil mm`, `RCL`, `RCTL`, `Ptosis`, `N. Cranialis I–XII`), Leher (`Tiroid`, `JVP`, `Brudzinski I–IV`), Paru (`Perkusi`, 6 zona lobus klik-SVG `Rhonki`/`Wheezing`), Jantung (`Gallop S3/S4`), Abdomen (`Asites`, `Buli Penuh`, 9 regio SVG, `Hepar`/`Lien`), Punggung & Saraf (`Gibbus`, `Skoliosis`, `Nyeri Spinosus`, `CVA`, `Ballottement`, `Tes Provokasi` Lasegue–Contra-Patrick, `Otonom & Sakral` Perspirasi/TSA/BCR, `Tes Khusus Neurologi`), serta Ekstremitas (`Motorik 4-/4+`, `Tonus` per-ekstremitas, `Tremor`, `Tinel`, `Phalen`, `Pitting/Non-pitting` edema).
+- [x] **Kamus Obat Fornas & Guardrails Klinis (`drugs.json`, `clinicalDictionary.ts`, `PredictiveInput.tsx`, `clinicalGuardrails.ts`):** Penambahan 168 entri obat *lazy-load* (`Vitamin B1/B6/B12/B Kompleks/C`, Obgyn, Reumatologi, Mata/THT, Topikal, dll.), penanda non-strict status Fornas BPJS + alternatif Fornas, interaksi neuro-kardio (`Valproat+Meropenem`, induksi CYP450, `Metoclopramide+Antipsikotik`, `Digoxin+Furosemide`, `Tramadol+SSRI`), cek keamanan kehamilan, alergi obat (`Beta-Laktam`, `NSAID`, `Sulfa`, `Kontras`), dan auto-mapping `resolveIcd9` pada PDx.
+- [x] **Perbaikan Permanen Doctobot VM (`scripts/wa-bot/server.js`):** Penambahan handler `CB:status` ACK (mengatasi bug `WhiskeySockets/Baileys #2858` *stream error 500* tiap 50 menit & antrean pesan membeku), auto-backfill saat `CONN_OPEN`, dan watchdog WebSocket 45 detik.
 
 ## Rilis v1.0.3 (2026-12-05)
 - [x] **Perapihan Buku Log Pasien (`RekamMedis.tsx`):** Tata letak *search-first*, segmen status 1-tap (`Semua` | `Aktif` | `Keluar`) dan kepadatan (`Ringkas` | `Detail`), penghapusan avatar inisial & *badge soup* menjadi kartu flat 3 baris beraksen garis ruangan, penghapusan duplikasi tanggal serta kotak bersarang, lantai font `16px`, dan pengurutan otomatis pasien aktif/terbaru di atas.

@@ -14,6 +14,7 @@ import Masked from '../components/Masked'
 import PoliEntryModal from '../components/PoliEntryModal'
 import DateInput from '../components/DateInput'
 import { formatDate, getLocalDateString } from '../utils/dateFormat'
+import { RenderFaskesIcon } from './Settings'
 
 export default function RawatJalan() {
   const navigate = useNavigate()
@@ -286,9 +287,10 @@ export default function RawatJalan() {
             }`}
             style={filterHospitalId === h.id ? { backgroundColor: h.kode_warna } : undefined}
           >
-            <span
-              className={`size-2 rounded-full shrink-0 ${filterHospitalId === h.id ? 'bg-white' : ''}`}
-              style={filterHospitalId === h.id ? undefined : { backgroundColor: h.kode_warna }}
+            <RenderFaskesIcon
+              icon={h.icon}
+              color={filterHospitalId === h.id ? '#FFFFFF' : (h.kode_warna || '#2563EB')}
+              size={15}
             />
             <span>{h.nama}</span>
           </button>
@@ -426,19 +428,9 @@ export default function RawatJalan() {
 
         {/* Proyeksi Jasa Medis */}
         <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 block">
-              Jasa Medis
-            </span>
-            <button
-              type="button"
-              onClick={handleToggleMask}
-              className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              title={unmasked ? 'Sensor Identitas & Jasa Medis' : 'Buka Sensor Identitas & Jasa Medis (Biometrik)'}
-            >
-              {unmasked ? <Eye size={14} /> : <EyeOff size={14} />}
-            </button>
-          </div>
+          <span className="text-xs font-medium text-slate-500 block">
+            Jasa Medis
+          </span>
           <div className="text-base sm:text-lg font-semibold text-emerald-700 tabular-nums mt-1 truncate">
             {formatRupiah(stats.totalEstimasiJasa)}
           </div>

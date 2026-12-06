@@ -116,6 +116,11 @@ export interface ClinicalMetrics {
     status: '+' | '-'
     keterangan?: string
   }[]
+  nyeri?: {
+    skala: number
+    metode: 'VAS' | 'NRS' | 'Skala Nyeri'
+    raw?: string
+  }
 }
 
 export type AttachmentTag = 'EKG' | 'Radiologi' | 'Lab' | 'Pemfis' | 'Lainnya'

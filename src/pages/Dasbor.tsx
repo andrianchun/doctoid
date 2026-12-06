@@ -1649,19 +1649,10 @@ export default function Dasbor() {
 
       {/* SECTION: PROYEKSI PENGHASILAN / JASA MEDIS */}
       <section className="rounded-3xl bg-white border border-slate-200/90 shadow-xs p-5 space-y-2">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="pb-3 border-b border-slate-100">
           <h2 className="h2 text-lg font-semibold text-slate-900">
             Proyeksi Jasa Medis
           </h2>
-          <button
-            type="button"
-            onClick={handleToggleMask}
-            aria-label={unmasked ? 'Sensor Jasa Medis' : 'Buka Sensor Jasa Medis'}
-            className="size-10 -mr-1.5 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            title={unmasked ? 'Sensor Identitas & Jasa Medis' : 'Buka Sensor Identitas & Jasa Medis (Biometrik)'}
-          >
-            {unmasked ? <Eye size={18} /> : <EyeOff size={18} />}
-          </button>
         </div>
 
         <div className="divide-y divide-slate-100">

@@ -62,7 +62,7 @@ export function renderTemplate(fmt: string, p: Patient, latest?: ProgressNote): 
     tgl_mrs: formatDate(p.tgl_mrs),
     tgl_onset: p.tgl_onset ? formatDate(p.tgl_onset) : '',
     OH: p.tgl_onset ? `OH-${hariKe(p.tgl_onset)}` : '',
-    P: `P-${hariKe(p.tgl_mrs)}`,
+    P: `PH-${hariKe(p.tgl_mrs)}`,
     hari_rawat: String(hariKe(p.tgl_mrs)),
     hari_stroke: p.tgl_onset ? String(hariKe(p.tgl_onset)) : '',
     onset_hari: p.tgl_onset ? String(hariKe(p.tgl_onset)) : '',

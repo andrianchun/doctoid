@@ -560,6 +560,31 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
             {otaChecking ? <Loader2 size={16} className="animate-spin text-primary" /> : null}
             <span>Cek Pembaruan</span>
           </button>
+
+          <div className="border-t border-slate-200 pt-4 space-y-1.5 text-xs text-ink-muted leading-relaxed">
+            <p className="font-bold text-ink text-sm">Tentang &amp; Atribusi Aset Anatomi</p>
+            <p>
+              Peta anatomi klinis menggunakan aset vektor{' '}
+              <a
+                href="https://github.com/ebi-gene-expression-group/anatomogram"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline"
+              >
+                EMBL-EBI Anatomogram
+              </a>{' '}
+              (CC BY 4.0) dan{' '}
+              <a
+                href="https://github.com/eslamelfateh/react-native-body-parts-anatomy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline"
+              >
+                Body Parts Anatomy
+              </a>{' '}
+              (MIT).
+            </p>
+          </div>
         </div>
       </section>
 

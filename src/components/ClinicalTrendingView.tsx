@@ -2,8 +2,9 @@ import { useState, useMemo } from 'react'
 import {
   type ProgressNote,
   type ClinicalMetrics,
+  type PenunjangItem,
 } from '../db'
-import { extractClinicalMetrics } from '../utils/clinicalExtractor'
+import { extractClinicalMetrics, extractLabEntriesFromText, type LabTrendEntry } from '../utils/clinicalExtractor'
 import { formatDate } from '../utils/dateFormat'
 import {
   Activity,
@@ -12,10 +13,17 @@ import {
   Minus,
   CheckCircle2,
   Info,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
+import { ClinicalAnatomyMap } from './ClinicalAnatomyMap'
+import { parsePemfisFromText } from '../utils/pemfisParser'
+import { ANATOMY_REGIONS, compareRegionWithPrevious } from '../utils/anatomyRegions'
 
 interface ClinicalTrendingViewProps {
   notes: ProgressNote[]
+  penunjang?: PenunjangItem[]
+  patientTitle?: string
 }
 
 interface TrendPoint {
@@ -24,8 +32,42 @@ interface TrendPoint {
   metrics: ClinicalMetrics
 }
 
-export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProps) {
-  const [activeMetricTab, setActiveMetricTab] = useState<'ttv' | 'gcs' | 'motorik' | 'gejala'>('ttv')
+export default function ClinicalTrendingView({ notes, penunjang = [], patientTitle = '' }: ClinicalTrendingViewProps) {
+  const [activeMetricTab, setActiveMetricTab] = useState<'ttv' | 'anatomi' | 'lab' | 'nyeri' | 'gcs' | 'motorik' | 'gejala'>('ttv')
+
+  const sortedNotes = useMemo(
+    () => notes.toSorted((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime()),
+    [notes]
+  )
+  const [anatomyIdx, setAnatomyIdx] = useState<number>(-1)
+  const effectiveAnatomyIdx =
+    sortedNotes.length === 0
+      ? 0
+      : anatomyIdx < 0 || anatomyIdx >= sortedNotes.length
+      ? sortedNotes.length - 1
+      : anatomyIdx
+
+  const inferredGender: 'L' | 'P' = /^(?:ny|sdri)\b/i.test(patientTitle.trim()) ? 'P' : 'L'
+
+  const activeAnatomyNote = sortedNotes[effectiveAnatomyIdx]
+  const prevAnatomyNote = effectiveAnatomyIdx > 0 ? sortedNotes[effectiveAnatomyIdx - 1] : null
+
+  const activePemfisState = useMemo(
+    () => parsePemfisFromText(activeAnatomyNote?.O_pemfis || ''),
+    [activeAnatomyNote?.O_pemfis]
+  )
+  const prevPemfisState = useMemo(
+    () => (prevAnatomyNote ? parsePemfisFromText(prevAnatomyNote.O_pemfis || '') : null),
+    [prevAnatomyNote]
+  )
+  const regionDeltas = useMemo(
+    () => compareRegionWithPrevious(prevPemfisState, activePemfisState),
+    [prevPemfisState, activePemfisState]
+  )
+  const anatomyHistoryEntries = useMemo(
+    () => sortedNotes.map((n) => ({ date: n.tanggal, O_pemfis: n.O_pemfis || '' })),
+    [sortedNotes]
+  )
 
   // Sort notes chronologically (oldest to newest for trend analysis)
   const timelineData: TrendPoint[] = useMemo(() => {
@@ -51,6 +93,51 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
   const motorikPoints = useMemo(() => {
     return timelineData.filter((p) => p.metrics.motorik?.raw)
   }, [timelineData])
+
+  // Valid points for Nyeri (VAS / NRS)
+  const nyeriPoints = useMemo(() => {
+    return timelineData.filter((p) => p.metrics.nyeri !== undefined)
+  }, [timelineData])
+
+  const baselineNyeri = nyeriPoints[0]?.metrics.nyeri
+  const latestNyeri = nyeriPoints[nyeriPoints.length - 1]?.metrics.nyeri
+  const painReductionPct = useMemo(() => {
+    if (!baselineNyeri || !latestNyeri) return null
+    if (baselineNyeri.skala <= 0) return latestNyeri.skala === 0 ? 100 : 0
+    return Math.round(((baselineNyeri.skala - latestNyeri.skala) / baselineNyeri.skala) * 100)
+  }, [baselineNyeri, latestNyeri])
+
+  // Lab & GDA matrix (gabungan O_penunjang dari CPPT & tabel db.penunjang kategori Laboratorium)
+  const labMatrix = useMemo(() => {
+    const map = new Map<string, LabTrendEntry>()
+    const sortedNotes = notes.toSorted((a, b) => new Date(a.tanggal).getTime() - new Date(b.tanggal).getTime())
+    for (const n of sortedNotes) {
+      if (!n.O_penunjang) continue
+      const fallbackDate = (n.tanggal || '').slice(0, 10)
+      for (const entry of extractLabEntriesFromText(n.O_penunjang, fallbackDate)) {
+        map.set(`${entry.date}__${entry.key}`, entry)
+      }
+    }
+    for (const pj of penunjang) {
+      if (pj.kategori !== 'Laboratorium' && !/\b(?:gda|gds|gdp|gd\s*stick|lab|darah)\b/i.test(pj.nama_pemeriksaan || '')) continue
+      const text = [pj.nama_pemeriksaan, pj.hasil, pj.bacaan_doctoid].filter(Boolean).join('\n')
+      const fallbackDate = (pj.tanggal || '').slice(0, 10)
+      for (const entry of extractLabEntriesFromText(text, fallbackDate)) {
+        map.set(`${entry.date}__${entry.key}`, entry)
+      }
+    }
+    const entries = Array.from(map.values())
+    const dates = Array.from(new Set(entries.map((e) => e.date))).sort()
+    const paramsMap = new Map<string, { key: string; label: string; unit: string }>()
+    for (const e of entries) {
+      if (!paramsMap.has(e.key)) paramsMap.set(e.key, { key: e.key, label: e.label, unit: e.unit })
+    }
+    return {
+      dates,
+      params: Array.from(paramsMap.values()),
+      lookup: map,
+    }
+  }, [notes, penunjang])
 
   // Unique symptoms tracked across all notes
   const symptomList = useMemo(() => {
@@ -206,7 +293,7 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
         <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
           <h3 className="text-sm font-semibold text-ink">Visualisasi Progresi Klinis</h3>
 
-          <div className="flex items-center gap-1 bg-surface p-1 rounded-xl text-xs">
+          <div className="flex items-center gap-1 bg-surface p-1 rounded-xl text-xs flex-wrap">
             <button
               type="button"
               onClick={() => setActiveMetricTab('ttv')}
@@ -217,6 +304,39 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
               }`}
             >
               TTV (Tensi/Nadi)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMetricTab('anatomi')}
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
+                activeMetricTab === 'anatomi'
+                  ? 'bg-white text-primary shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              Peta Anatomi
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMetricTab('lab')}
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
+                activeMetricTab === 'lab'
+                  ? 'bg-white text-primary shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              Lab & GDA
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMetricTab('nyeri')}
+              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
+                activeMetricTab === 'nyeri'
+                  ? 'bg-white text-rose-700 shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              Nyeri (VAS/NRS)
             </button>
             <button
               type="button"
@@ -716,6 +836,249 @@ export default function ClinicalTrendingView({ notes }: ClinicalTrendingViewProp
                 <p className="text-xs">
                   Evaluasi keluhan visite (misal: "mual -", "pusing (+)", "lemah tangan kiri membaik") akan otomatis tercatat di sini.
                 </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Content 5: Tabel Tren Lab & GDA */}
+        {activeMetricTab === 'lab' && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-xs flex-wrap gap-1.5">
+              <span className="font-semibold text-ink">Tabel Tren Hasil Lab & GDA / GDS</span>
+              <span className="text-ink-muted">Otomatis dari Penunjang & Lab bertanggal</span>
+            </div>
+
+            {labMatrix.params.length > 0 && labMatrix.dates.length > 0 ? (
+              <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50/80 text-xs font-semibold text-ink-muted border-b border-slate-100">
+                    <tr>
+                      <th className="py-2.5 px-3 whitespace-nowrap">Parameter</th>
+                      {labMatrix.dates.map((d) => (
+                        <th key={d} className="py-2.5 px-2.5 text-center whitespace-nowrap tabular-nums">
+                          {formatDate(d).slice(0, 5)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {labMatrix.params.map((param) => (
+                      <tr key={param.key} className="hover:bg-slate-50/50">
+                        <td className="py-2.5 px-3 font-semibold text-ink whitespace-nowrap">
+                          {param.label} <span className="font-normal text-ink-muted">({param.unit})</span>
+                        </td>
+                        {labMatrix.dates.map((d) => {
+                          const entry = labMatrix.lookup.get(`${d}__${param.key}`)
+                          return (
+                            <td key={d} className="py-2 px-2.5 text-center font-mono font-semibold text-ink whitespace-nowrap tabular-nums">
+                              {entry ? entry.value : '—'}
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 p-4 text-center text-xs text-ink-muted border border-slate-100">
+                Belum ada angka Lab/GDA yang tercatat. Tulis nilai seperti "GDA 180", "GD stick 150", atau "Lab (06/12/26): Hb 11.2, Leu 12400" di Penunjang.
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Content 6: Tren Nyeri (VAS / NRS) & Target Penurunan >= 30% */}
+        {activeMetricTab === 'nyeri' && (
+          <div className="space-y-4">
+            {nyeriPoints.length > 0 && baselineNyeri && latestNyeri ? (
+              <>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded-2xl bg-slate-50 p-3 border border-slate-100">
+                    <p className="text-xs text-ink-muted">Skor Awal</p>
+                    <p className="text-base font-semibold text-ink tabular-nums">
+                      {baselineNyeri.metode} {baselineNyeri.skala}/10
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-slate-50 p-3 border border-slate-100">
+                    <p className="text-xs text-ink-muted">Skor Terbaru</p>
+                    <p className="text-base font-semibold text-ink tabular-nums">
+                      {latestNyeri.metode} {latestNyeri.skala}/10
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-slate-50 p-3 border border-slate-100">
+                    <p className="text-xs text-ink-muted">Penurunan</p>
+                    <p className={`text-base font-semibold tabular-nums ${
+                      painReductionPct !== null && (painReductionPct >= 30 || latestNyeri.skala === 0)
+                        ? 'text-emerald-700'
+                        : 'text-amber-700'
+                    }`}>
+                      {painReductionPct !== null ? `${painReductionPct}%` : '—'}
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      {painReductionPct !== null && (painReductionPct >= 30 || latestNyeri.skala === 0)
+                        ? 'Target ≥30% tercapai'
+                        : 'Target minimal ≥30%'}
+                    </p>
+                  </div>
+                </div>
+
+                {nyeriPoints.length >= 2 && (
+                  <div className="relative w-full h-40 bg-slate-50/70 rounded-2xl p-4 border border-slate-100 overflow-hidden">
+                    <svg className="w-full h-full overflow-visible" viewBox="0 0 500 120" preserveAspectRatio="none">
+                      <line x1="0" y1="15" x2="500" y2="15" stroke="#e2e8f0" strokeDasharray="3 3" />
+                      <line x1="0" y1="60" x2="500" y2="60" stroke="#e2e8f0" strokeDasharray="3 3" />
+                      <line x1="0" y1="105" x2="500" y2="105" stroke="#cbd5e1" strokeWidth="1" />
+                      {(() => {
+                        const targetSkala = Math.max(0, baselineNyeri.skala * 0.7)
+                        const getY = (v: number) => 105 - (Math.max(0, Math.min(10, v)) / 10) * 90
+                        const targetY = getY(targetSkala)
+                        const step = 440 / (nyeriPoints.length - 1)
+                        const coords = nyeriPoints.map((p, i) => ({
+                          x: 40 + i * step,
+                          y: getY(p.metrics.nyeri?.skala ?? 0),
+                          val: p.metrics.nyeri?.skala ?? 0,
+                        }))
+                        const pathD = coords.reduce((acc, pt, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x},${pt.y}`, '')
+                        return (
+                          <>
+                            <line x1="0" y1={targetY} x2="500" y2={targetY} stroke="#10b981" strokeDasharray="4 4" strokeWidth="1.2" />
+                            <text x="5" y={Math.max(10, targetY - 4)} fontSize="9" fill="#059669" fontFamily="monospace">
+                              Target -30% ({targetSkala.toFixed(1)})
+                            </text>
+                            <path d={pathD} fill="none" stroke="#e11d48" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                            {coords.map((pt, idx) => (
+                              <g key={idx}>
+                                <circle cx={pt.x} cy={pt.y} r="4" fill="#e11d48" />
+                                <text x={pt.x} y={Math.max(10, pt.y - 8)} textAnchor="middle" fontSize="10" fontWeight="bold" fill="#881337">
+                                  {pt.val}
+                                </text>
+                              </g>
+                            ))}
+                          </>
+                        )
+                      })()}
+                    </svg>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50/80 text-xs font-semibold text-ink-muted border-b border-slate-100">
+                      <tr>
+                        <th className="py-2 px-3">Tanggal</th>
+                        <th className="py-2 px-3">Metode</th>
+                        <th className="py-2 px-3 text-right">Skor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {nyeriPoints.map((p, idx) => (
+                        <tr key={idx}>
+                          <td className="py-2 px-3 tabular-nums">{formatDate(p.date)}</td>
+                          <td className="py-2 px-3">{p.metrics.nyeri?.metode}</td>
+                          <td className="py-2 px-3 text-right font-mono font-semibold tabular-nums">
+                            {p.metrics.nyeri?.skala}/10
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 p-4 text-center text-xs text-ink-muted border border-slate-100">
+                Belum ada skor nyeri (VAS / NRS) yang tercatat di Subjektif (S). Contoh: "VAS 7/10" atau "NRS 5".
+              </div>
+            )}
+          </div>
+        )}
+        {/* Content 7: Peta Anatomi Kronologis (MRS -> Terbaru/KRS) */}
+        {activeMetricTab === 'anatomi' && (
+          <div className="space-y-3">
+            {sortedNotes.length > 0 && activeAnatomyNote ? (
+              <>
+                {/* Slider Tanggal MRS -> Terbaru/KRS */}
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-ink">Linimasa Pemfis:</span>
+                      <span className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold tabular-nums">
+                        {formatDate(activeAnatomyNote.tanggal)}
+                        {effectiveAnatomyIdx === 0
+                          ? ' (Awal / MRS)'
+                          : effectiveAnatomyIdx === sortedNotes.length - 1
+                          ? ' (Terbaru)'
+                          : ''}
+                      </span>
+                    </div>
+
+                    {sortedNotes.length > 1 && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={effectiveAnatomyIdx <= 0}
+                          onClick={() => setAnatomyIdx(Math.max(0, effectiveAnatomyIdx - 1))}
+                          aria-label="Hari sebelumnya"
+                          className="size-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:text-primary disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronLeft size={15} />
+                        </button>
+                        <span className="text-xs font-semibold text-slate-600 tabular-nums px-1.5">
+                          {effectiveAnatomyIdx + 1} / {sortedNotes.length}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={effectiveAnatomyIdx >= sortedNotes.length - 1}
+                          onClick={() => setAnatomyIdx(Math.min(sortedNotes.length - 1, effectiveAnatomyIdx + 1))}
+                          aria-label="Hari berikutnya"
+                          className="size-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:text-primary disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronRight size={15} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {sortedNotes.length > 1 && (
+                    <input
+                      type="range"
+                      min={0}
+                      max={sortedNotes.length - 1}
+                      value={effectiveAnatomyIdx}
+                      onChange={(e) => setAnatomyIdx(parseInt(e.target.value, 10))}
+                      aria-label="Geser tanggal riwayat pemfis"
+                      className="w-full accent-primary cursor-pointer"
+                    />
+                  )}
+
+                  {prevAnatomyNote && (
+                    <div className="flex flex-wrap gap-1.5 text-xs pt-0.5">
+                      {ANATOMY_REGIONS.filter((r) => regionDeltas[r.id] === 'improved').map((r) => (
+                        <span key={r.id} className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                          Membaik: {r.shortLabel}
+                        </span>
+                      ))}
+                      {ANATOMY_REGIONS.filter((r) => regionDeltas[r.id] === 'worsened').map((r) => (
+                        <span key={r.id} className="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+                          Perburukan: {r.shortLabel}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <ClinicalAnatomyMap
+                  state={activePemfisState}
+                  gender={inferredGender}
+                  historyEntries={anatomyHistoryEntries}
+                  regionDeltas={regionDeltas}
+                  activeDateLabel={formatDate(activeAnatomyNote.tanggal)}
+                />
+              </>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 p-4 text-center text-xs text-ink-muted border border-slate-100">
+                Belum ada catatan pemeriksaan fisik di buku log pasien.
               </div>
             )}
           </div>
