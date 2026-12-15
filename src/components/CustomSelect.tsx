@@ -73,13 +73,25 @@ export default function CustomSelect({
       }
 
       setOpenUpward(spaceBelow < 240 && spaceAbove > 180)
+      const width = Math.max(rect.width, 120)
+      const clampedLeft =
+        typeof window !== 'undefined'
+          ? Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+          : rect.left
       setMenuPos({
-        left: rect.left,
+        left: clampedLeft,
         top: rect.bottom + 6,
         bottom: window.innerHeight - rect.top + 6,
-        width: Math.max(rect.width, 120),
+        width,
       })
     }
+  }, [isOpen])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleResize = () => setIsOpen(false)
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
   }, [isOpen])
 
   // Tutup dropdown saat klik di luar
@@ -153,6 +165,7 @@ export default function CustomSelect({
       {isOpen && menuPos && createPortal(
         <div
           ref={menuRef}
+          data-doctoid-portal="true"
           role="listbox"
           style={{
             position: 'fixed',

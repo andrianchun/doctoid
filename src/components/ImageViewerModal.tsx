@@ -18,6 +18,7 @@ import {
 import { useUi } from '../store'
 import { verifyBiometric } from '../webauthn'
 import { getMediaCandidateUrls, handleMediaImgError } from './ClinicalMediaCard'
+import { useBodyScrollLock } from '../utils/useBodyScrollLock'
 
 export interface ViewerImage {
   url: string
@@ -45,6 +46,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   isScanning = false,
 }) => {
   const { unmasked, setUnmasked } = useUi()
+  useBodyScrollLock(isOpen)
   const [currentIndex, setCurrentIndex] = useState(initialIndex)
   const [scale, setScale] = useState(1)
   const [imgError, setImgError] = useState(false)

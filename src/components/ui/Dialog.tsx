@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Button } from './Button';
+import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 
 export interface DialogProps {
   open: boolean;
@@ -24,6 +25,8 @@ export function Dialog({
   onConfirm,
   danger = false,
 }: DialogProps) {
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -40,11 +43,11 @@ export function Dialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="doctoid-dialog-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm overscroll-none touch-none sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 sm:rounded-3xl"
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain touch-pan-y rounded-t-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="doctoid-dialog-title" className="text-xl font-bold leading-snug">

@@ -21,6 +21,7 @@ import { rapikan, type RapikanResult } from '../ai'
 import { convertToWebP } from '../utils/mediaCompress'
 import { getLocalDateString, hariKe } from '../utils/dateFormat'
 import { useBodyScrollLock } from '../utils/useBodyScrollLock'
+import { centerScrollItem } from '../utils/scrollCenter'
 import {
   parseSubjectiveToComplaints,
   formatComplaintsToSubjective,
@@ -213,6 +214,7 @@ export default function VisiteModal({
   const [ocrMessage, setOcrMessage] = useState('')
   const [pendingOcrResult, setPendingOcrResult] = useState<RapikanResult | null>(null)
   const [previewImage, setPreviewImage] = useState<string | null>(null)
+  const attStripRef = useRef<HTMLDivElement>(null)
   const simrsCameraRef = useRef<HTMLInputElement>(null)
   const simrsGalleryRef = useRef<HTMLInputElement>(null)
 
@@ -962,11 +964,11 @@ export default function VisiteModal({
           </div>
         )}
 
-        {/* Strip Foto Lampiran SIMRS / WA (Minimalis ala LogMeal) */}
+        {/* Strip Foto Lampiran SIMRS / WA */}
         {attachments.length > 0 && (
-          <div className="px-4 sm:px-5 py-2 bg-slate-50/70 border-b border-slate-100 flex items-center gap-2 overflow-x-auto shrink-0">
+          <div ref={attStripRef} className="px-4 sm:px-5 py-2 bg-slate-50/70 border-b border-slate-100 flex items-center gap-2 overflow-x-auto shrink-0">
             <span className="text-xs font-semibold text-slate-500 shrink-0 tabular-nums">
-              Lampiran ({attachments.length}):
+              Lampiran:
             </span>
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {attachments.map((att) => {
@@ -974,6 +976,7 @@ export default function VisiteModal({
                 return (
                   <div
                     key={att.id}
+                    onClick={(e) => centerScrollItem(attStripRef.current, e.currentTarget)}
                     className="flex items-center gap-2 px-2 py-1 rounded-xl bg-white border border-slate-200 shrink-0"
                   >
                     {/* Thumbnail Foto - Klik untuk zoom layar SIMRS */}

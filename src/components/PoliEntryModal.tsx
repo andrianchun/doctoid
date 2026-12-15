@@ -1,14 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  X, Camera, Loader2, Plus, Check,
-  Users, FileSpreadsheet, AlertCircle
+  X, Camera, Loader2, Plus
 } from 'lucide-react'
 import { db, type Hospital, type PoliLog, type PoliLogItem } from '../db'
 import { extractPoliPatientsFromImage } from '../ai'
 import CustomSelect from './CustomSelect'
 import DateInput from './DateInput'
 import { getLocalDateString } from '../utils/dateFormat'
+import { useBodyScrollLock } from '../utils/useBodyScrollLock'
 
 interface PoliEntryModalProps {
   isOpen: boolean
@@ -66,7 +66,19 @@ export default function PoliEntryModal({
 
   const [catatan, setCatatan] = useState<string>(() => initialData?.catatan || '')
   const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useBodyScrollLock(isOpen)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) onClose()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [isOpen, isSaving, onClose])
 
   // Inisialisasi hospitalId jika baru pertama kali load
   useEffect(() => {
@@ -180,13 +192,14 @@ export default function PoliEntryModal({
 
   // Save to DB
   const handleSave = async () => {
+    setSaveError(null)
     if (!hospitalId) {
-      alert('Pilih Rumah Sakit terlebih dahulu')
+      setSaveError('Pilih Rumah Sakit terlebih dahulu')
       return
     }
 
     if (totalCount <= 0) {
-      alert('Jumlah pasien poli belum ada (minimal 1 pasien)')
+      setSaveError('Jumlah pasien poli belum ada (minimal 1 pasien)')
       return
     }
 
@@ -213,42 +226,34 @@ export default function PoliEntryModal({
       onClose()
     } catch (err: any) {
       console.error('Gagal simpan poli log:', err)
-      alert('Gagal menyimpan rekap poli: ' + (err.message || 'Error tidak diketahui'))
+      setSaveError('Gagal menyimpan rekap poli: ' + (err.message || 'Error tidak diketahui'))
     } finally {
       setIsSaving(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200/80 overflow-hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="poli-entry-modal-title"
+      onClick={() => { if (!isSaving) onClose() }}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 overscroll-none touch-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl max-h-[92dvh] sm:max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200/80 overflow-hidden overscroll-contain touch-auto"
+      >
         
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <Users size={20} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-800">
-                {initialData ? 'Edit Rekap Poli' : 'Catat Pasien Poli'}
-              </h2>
-              <p className="text-xs text-slate-500">
-                Rekap kehadiran rawat jalan & proyeksi tindakan
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 transition-colors"
-          >
-            <X size={20} />
-          </button>
+          <h2 id="poli-entry-modal-title" className="text-xl font-bold text-slate-900">
+            {initialData ? 'Edit Rekap Poli' : 'Catat Pasien Poli'}
+          </h2>
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-5 space-y-4">
           
           {/* Metadata Section: RS, Tanggal, Tipe Poli */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-slate-50/60 p-3.5 rounded-2xl border border-slate-100">
@@ -323,13 +328,12 @@ export default function PoliEntryModal({
               <button
                 type="button"
                 onClick={() => setTabMode('tally')}
-                className={`flex-1 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[44px] flex-1 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                   tabMode === 'tally'
                     ? 'border-primary text-primary'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <Users size={15} />
                 <span>Hitung Cepat (Tally)</span>
               </button>
             </div>
@@ -400,8 +404,7 @@ export default function PoliEntryModal({
                   </button>
 
                   {extractError && (
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-                      <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
                       <span>{extractError}</span>
                     </div>
                   )}
@@ -412,9 +415,8 @@ export default function PoliEntryModal({
               {patients.length > 0 && (
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <FileSpreadsheet size={15} className="text-primary" />
-                      Daftar Pasien ({patients.length} Pasien)
+                    <span className="text-xs font-bold text-slate-700">
+                      Daftar Pasien
                     </span>
                     <button
                       type="button"
@@ -653,33 +655,37 @@ export default function PoliEntryModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSaving}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isSaving || totalCount === 0}
-            className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 size={15} className="animate-spin" />
-                <span>Menyimpan...</span>
-              </>
-            ) : (
-              <>
-                <Check size={16} />
+        <div className="p-4 border-t border-slate-100 bg-slate-50 space-y-2.5">
+          {saveError && (
+            <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700" role="alert">
+              {saveError}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSaving}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isSaving || totalCount === 0}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-deep disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Menyimpan...</span>
+                </>
+              ) : (
                 <span>Simpan Rekap Poli</span>
-              </>
-            )}
-          </button>
+              )}
+            </button>
+          </div>
         </div>
 
       </div>

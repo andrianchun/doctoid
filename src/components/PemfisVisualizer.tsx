@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AlignLeft, PersonStanding } from 'lucide-react'
 import {
   type PemfisState,
   generatePemfisText,
@@ -71,26 +70,26 @@ export const PemfisVisualizer: React.FC<PemfisVisualizerProps> = ({
               onClick={handleSwitchToVisual}
               title="Mode Visual Anatomi"
               aria-label="Mode Visual Anatomi"
-              className={`size-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+              className={`min-h-[42px] px-3 flex items-center justify-center rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'visual'
                   ? 'bg-primary text-white shadow-xs'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <PersonStanding size={16} />
+              Visual
             </button>
             <button
               type="button"
               onClick={() => setMode('text')}
               title="Mode Teks Narasi"
               aria-label="Mode Teks Narasi"
-              className={`size-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+              className={`min-h-[42px] px-3 flex items-center justify-center rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'text'
                   ? 'bg-white text-primary shadow-xs'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              <AlignLeft size={15} />
+              Teks
             </button>
           </div>
 

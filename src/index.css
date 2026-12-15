@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Palet & Sistem Desain Doctoid — Modern Clinical Glassmorphism & Futurism */
 @theme {
@@ -36,6 +37,14 @@
   --text-4xl--line-height: 1.2;
   --text-5xl: 2.0625rem;
   --text-5xl--line-height: 1.2;
+}
+
+html.dark {
+  --color-surface: #09090B;
+  --color-card: #111827;
+  --color-ink: #F8FAFC;
+  --color-ink-muted: #94A3B8;
+  --color-primary-soft: #38BDF8;
 }
 
 /* ==========================================================================
@@ -198,6 +207,72 @@ input, textarea, [contenteditable="true"] {
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
 }
 
+/* Dual-Theme Parity: Obsidian Klinis untuk jaga malam */
+html.dark .glass-card {
+  background-color: #111827;
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+html.dark .glass-card-hover:hover {
+  border-color: rgba(56, 189, 248, 0.3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+html.dark .glass-nav {
+  background-color: rgba(15, 23, 42, 0.94);
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+html.dark .glass-blue-hero {
+  background-color: #1E3A8A;
+  border-color: rgba(147, 197, 253, 0.2);
+}
+
+/* Normalisasi kelas permukaan/tinta statis saat Mode Gelap aktif */
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/30 {
+  background-color: #0F172A !important;
+}
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/90,
+html.dark .bg-slate-200\/90 {
+  background-color: #1E293B !important;
+}
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-300 {
+  border-color: rgba(148, 163, 184, 0.2) !important;
+}
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #F8FAFC !important;
+}
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94A3B8 !important;
+}
+html.dark input,
+html.dark textarea {
+  color: #F8FAFC;
+}
+html.dark ::selection {
+  background-color: rgba(56, 189, 248, 0.28);
+  color: #F8FAFC;
+}
+
 /* Dot Notifikasi Putih Bersih */
 .badge-white-dot {
   width: 6px;
@@ -292,7 +367,7 @@ iframe[src^="chrome-extension://"],
 iframe[src*="ngpampappnmepgilojfohadhhmbhlaek"],
 iframe[title*="Download video" i],
 div[style*="download-panel"],
-html > :is(div, span, section, aside, iframe, embed, object),
+html > :is(div, span, section, aside, iframe, embed, object):not(#root):not([data-doctoid-portal="true"]),
 html > *[style*="2147483"],
 body > :is(div, span, section, aside):empty:not(#root):not([data-doctoid-portal="true"]):not([id^="Dnd"]):not([aria-live]):not([role="status"]):not([id*="firebase" i]):not([class*="goog-"]):not([class*="skiptranslate"]):not([class*="grecaptcha"]),
 body > div[style*="2147483"]:not(#root):not([data-doctoid-portal="true"]),

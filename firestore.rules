@@ -6,9 +6,12 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Zero-knowledge encrypted sync: wajib login Google, dilarang list/scraping dan dilarang hapus
+    // Zero-knowledge / sinkronisasi terautentikasi: wajib login Google, cek ownerUid bila ada, dilarang list/scraping dan dilarang hapus
     match /doctoid/{syncId} {
-      allow get, create, update: if request.auth != null;
+      allow create: if request.auth != null
+        && (!('ownerUid' in request.resource.data) || request.resource.data.ownerUid == request.auth.uid);
+      allow get, update: if request.auth != null
+        && (!('ownerUid' in resource.data) || resource.data.ownerUid == request.auth.uid);
       allow list, delete: if false;
     }
 

@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "DoctoBridge — SIMRS RS Ananda",
+  "version": "0.1.0",
+  "description": "Inspector & sinkronisasi struktur pasien ruangan dan poli dari SIMRS RS Ananda ke Docto.id (dengan auto-sensor PII).",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://simrs.rsuananda.com/*",
+    "http://simrs.rsuananda.com/*"
+  ],
+  "icons": {
+    "128": "icon-192.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "DoctoBridge — SIMRS RS Ananda",
+    "default_icon": {
+      "128": "icon-192.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://simrs.rsuananda.com/*",
+        "http://simrs.rsuananda.com/*"
+      ],
+      "js": [
+        "page-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://simrs.rsuananda.com/*",
+        "http://simrs.rsuananda.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": true
+    }
+  ]
+}

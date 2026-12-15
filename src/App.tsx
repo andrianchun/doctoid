@@ -24,6 +24,7 @@ import { useWaInboxSync } from './utils/waInboxSync'
 import { sanitizeExistingPatientNamesInDb } from './utils/patientName'
 import { sanitizeMedicalRecordsInDb } from './utils/sanitizeRecords'
 import { normalizeActiveRecordsOnce } from './utils/activeRecordNormalizer'
+import { getStoredTheme } from './utils/theme'
 
 const IDLE_LOCK_MS = 5 * 60 * 1000 // 5 menit tanpa aktivitas → auto-lock layar (proteksi data pasien)
 
@@ -35,11 +36,12 @@ export default function App() {
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
       CapacitorUpdater.notifyAppReady()
-      // Atur status bar transparan dengan teks/ikon hitam (gelap) untuk tema terang
+      // Atur status bar adaptif mengikuti tema aktif (Light / Dark)
       const applyStatusBar = async () => {
         try {
           await StatusBar.setOverlaysWebView({ overlay: true })
-          await StatusBar.setStyle({ style: Style.Light })
+          const activeTheme = getStoredTheme()
+          await StatusBar.setStyle({ style: activeTheme === 'dark' ? Style.Dark : Style.Light })
         } catch {
           // ignore
         }

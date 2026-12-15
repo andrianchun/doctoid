@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DoctoBridge — SIMRS RS Ananda</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --emerald-bg: #ecfdf5;
+      --emerald-text: #047857;
+      --emerald-border: #a7f3d0;
+      --amber-bg: #fffbeb;
+      --amber-text: #b45309;
+      --amber-border: #fde68a;
+      --red-bg: #fef2f2;
+      --red-text: #b91c1c;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      width: 380px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .app {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .version-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .privacy-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+      border: 1px solid var(--emerald-border);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+    }
+
+    .status-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .dot.ok {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+
+    .dot.warn {
+      background: #f59e0b;
+    }
+
+    .status-meta {
+      font-size: 11px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .status-stats {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f1f5f9;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .stats-chips {
+      display: flex;
+      gap: 6px;
+    }
+
+    .chip {
+      background: #f1f5f9;
+      color: #334155;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .btn-link {
+      background: none;
+      border: none;
+      padding: 2px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--primary);
+      cursor: pointer;
+    }
+
+    .btn-link:hover {
+      text-decoration: underline;
+    }
+
+    .btn-link.danger {
+      color: var(--red-text);
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 7px 0;
+    }
+
+    .capture-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn {
+      width: 100%;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-color: #bfdbfe;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #dbeafe;
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background: #f8fafc;
+    }
+
+    .custom-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 12px;
+      color: var(--text);
+      background: #fff;
+      outline: none;
+    }
+
+    .input:focus {
+      border-color: var(--primary);
+    }
+
+    .btn-compact {
+      width: auto;
+      padding: 7px 10px;
+      white-space: nowrap;
+      font-size: 11px;
+    }
+
+    .toast {
+      display: none;
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .toast.info {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+    }
+
+    .toast.ok {
+      background: var(--emerald-bg);
+      color: var(--emerald-text);
+      border: 1px solid var(--emerald-border);
+    }
+
+    .toast.err {
+      background: var(--red-bg);
+      color: var(--red-text);
+      border: 1px solid #fecaca;
+    }
+
+    .captures-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .capture-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 14px 8px;
+      color: var(--muted);
+      font-size: 11px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      background: #fcfcfd;
+    }
+
+    .capture-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: #fcfdff;
+    }
+
+    .capture-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .capture-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .cat-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    .cat-ranap {
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+
+    .cat-ralan {
+      background: #ecfdf5;
+      color: #047857;
+    }
+
+    .cat-lainnya {
+      background: #f1f5f9;
+      color: #334155;
+    }
+
+    .capture-label {
+      font-weight: 600;
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .capture-sub {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .capture-actions-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .json-preview {
+      margin-top: 7px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      line-height: 1.4;
+      max-height: 140px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: none;
+    }
+
+    .json-preview.open {
+      display: block;
+    }
+
+    .footer-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .footer-actions .btn {
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="brand">
+        <img src="icon-192.png" alt="DoctoBridge" />
+        <div>
+          <h1 class="brand-title">
+            DoctoBridge
+            <span class="version-pill">v0.1.0</span>
+          </h1>
+          <p class="brand-sub">Inspector SIMRS RS Ananda</p>
+        </div>
+      </div>
+      <span class="privacy-badge">Auto-Sensor PII Aktif</span>
+    </div>
+
+    <div class="card">
+      <div class="status-top">
+        <div class="status-indicator">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusTitle">Memeriksa tab aktif...</span>
+        </div>
+        <button id="btnResetLog" class="btn-link" type="button" title="Kosongkan log network yang tertangkap" hidden>
+          Reset Log
+        </button>
+      </div>
+      <div id="statusMeta" class="status-meta">-</div>
+      <div id="statusStats" class="status-stats" hidden>
+        <div class="stats-chips">
+          <span id="statTables" class="chip">0 Tabel</span>
+          <span id="statNetwork" class="chip">0 API/XHR</span>
+        </div>
+        <span id="statusFrameNote">Siap capture</span>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <div class="card">
+      <p class="section-label">Capture Struktur Halaman</p>
+      <div class="capture-actions">
+        <button id="btnCaptureRanap" class="btn btn-primary" type="button" disabled>
+          Capture Pasien Ruangan (Ranap)
+        </button>
+        <button id="btnCaptureRalan" class="btn btn-secondary" type="button" disabled>
+          Capture Pasien Poli (Ralan)
+        </button>
+        <div class="custom-row">
+          <input
+            id="customLabelInput"
+            class="input"
+            type="text"
+            placeholder="Label opsional (mis. Detail Pasien)"
+            maxlength="40"
+          />
+          <button id="btnCaptureOther" class="btn btn-outline btn-compact" type="button" disabled>
+            Capture Halaman Lain
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="captures-header">
+        <p class="section-label" style="margin: 0;">Hasil Tersimpan (<span id="captureCount">0</span>)</p>
+        <button id="btnClearAll" class="btn-link danger" type="button" hidden>Hapus Semua</button>
+      </div>
+      <div id="captureList" class="capture-list">
+        <div class="empty-state">
+          Belum ada capture. Buka halaman Pasien Ruangan atau Poli di simrs.rsuananda.com lalu klik tombol Capture.
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-actions">
+      <button id="btnDownloadJson" class="btn btn-primary" type="button" disabled>
+        Download JSON Struktur
+      </button>
+      <button id="btnCopyJson" class="btn btn-outline" type="button" disabled>
+        Copy JSON
+      </button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

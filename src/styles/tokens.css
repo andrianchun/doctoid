@@ -6,8 +6,8 @@
 :root {
   --text-caption: 1rem;       /* 16px floor */
   --text-body: 1rem;          /* 16px */
-  --text-h3: 1.3125rem;       /* 21px */
-  --text-h2: 1.618rem;        /* ~25.89px */
+  --text-h3: 1rem;            /* 16px bold sub-section */
+  --text-h2: 1.3125rem;       /* 21px */
   --text-h1: 2.0625rem;       /* 33px display */
 
   /* Clinical Medical Blue & Semantic Tokens */

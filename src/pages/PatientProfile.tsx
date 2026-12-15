@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   ArrowLeft, ClipboardCopy, X, Send,
   Loader2, LogOut, RotateCcw, RotateCw, Check, History, Stethoscope,
   Mic, Eye, EyeOff, Pencil, Trash2, Plus, CheckSquare, Square,
-  FlaskConical, Image as ImageIcon, Upload, AlertTriangle, ArrowLeftRight,
+  FlaskConical, Upload, AlertTriangle, ArrowLeftRight,
   FileText, Volume2, Play, MessageSquare
 } from 'lucide-react'
 import {
@@ -47,6 +47,7 @@ import { ImageViewerModal, type ViewerImage } from '../components/ImageViewerMod
 import { isNonTherapyText } from '../parser'
 import { cleanDuplicateMedicalPrefixes } from '../utils/visitePemfis'
 import { FormattedPenunjang } from '../components/FormattedPenunjang'
+import { centerScrollItem } from '../utils/scrollCenter'
 
 // Helper untuk mencocokkan item PDX dengan hasil pemeriksaan penunjang yang sudah tercatat
 function findMatchingPenunjang(pdxName: string, penunjangs: PenunjangItem[]): PenunjangItem | undefined {
@@ -485,9 +486,12 @@ export default function PatientProfile() {
   const [toast, setToast] = useState('')
   const [krsText, setKrsText] = useState('')
   const [visiteModalOpen, setVisiteModalOpen] = useState(false)
+  const profileTabStripRef = useRef<HTMLDivElement>(null)
+  const penunjangFilterStripRef = useRef<HTMLDivElement>(null)
+  const penunjangChipStripRef = useRef<HTMLDivElement>(null)
   const notify = (m: string) => {
     setToast(m)
-    setTimeout(() => setToast(''), 4000)
+    setTimeout(() => setToast(''), 2500)
   }
 
   /* Biometrik */
@@ -606,7 +610,7 @@ export default function PatientProfile() {
       order: newOrder,
     })
     triggerCloudSync(50)
-    notify('Data pasien berhasil diperbarui ✓')
+    notify('Data pasien berhasil diperbarui')
     setShowEditPatientModal(false)
   }
 
@@ -710,7 +714,7 @@ export default function PatientProfile() {
         attachments: penunjangForm.attachments,
         updated_at: new Date().toISOString(),
       })
-      notify('Pemeriksaan penunjang berhasil diperbarui ✓')
+      notify('Pemeriksaan penunjang berhasil diperbarui')
     } else {
       await db.penunjang.add({
         patient_id: pid,
@@ -723,7 +727,7 @@ export default function PatientProfile() {
         attachments: penunjangForm.attachments,
         created_at: new Date().toISOString(),
       })
-      notify('Pemeriksaan penunjang berhasil ditambahkan ✓')
+      notify('Pemeriksaan penunjang berhasil ditambahkan')
     }
     setShowAddPenunjangModal(false)
   }
@@ -749,7 +753,7 @@ export default function PatientProfile() {
       status: 'selesai',
       updated_at: new Date().toISOString(),
     })
-    notify(`Hasil ${quickHasilItem.nama_pemeriksaan} berhasil disimpan ✓`)
+    notify(`Hasil ${quickHasilItem.nama_pemeriksaan} berhasil disimpan`)
     setShowQuickHasilModal(false)
     setQuickHasilItem(null)
     setQuickHasilText('')
@@ -848,7 +852,7 @@ export default function PatientProfile() {
     }
 
     if (imported.length > 0) {
-      notify(`Berhasil mengimpor ${imported.length} pemeriksaan penunjang dari CPPT ✓`)
+      notify(`Berhasil mengimpor ${imported.length} pemeriksaan penunjang dari CPPT`)
     } else {
       notify('Semua pemeriksaan dari CPPT sudah tercatat di penunjang')
     }
@@ -950,7 +954,7 @@ export default function PatientProfile() {
       }
     })
     await db.progressNotes.update(latest.id, { P: newP })
-    notify(`${count} terapi dihentikan (stop) ✓`)
+    notify(`${count} terapi dihentikan (stop)`)
     setSelectedTerapiIndices([])
     setIsSelectionMode(false)
   }
@@ -970,7 +974,7 @@ export default function PatientProfile() {
       }
     })
     await db.progressNotes.update(latest.id, { P: newP })
-    notify(`${count} terapi diaktifkan kembali ✓`)
+    notify(`${count} terapi diaktifkan kembali`)
     setSelectedTerapiIndices([])
     setIsSelectionMode(false)
   }
@@ -980,7 +984,7 @@ export default function PatientProfile() {
     if (!confirm(`Hapus ${selectedTerapiIndices.length} item terapi terpilih?`)) return
     const newP = latest.P.filter((_, idx) => !selectedTerapiIndices.includes(idx))
     await db.progressNotes.update(latest.id, { P: newP })
-    notify(`${selectedTerapiIndices.length} item terapi dihapus ✓`)
+    notify(`${selectedTerapiIndices.length} item terapi dihapus`)
     setSelectedTerapiIndices([])
     setIsSelectionMode(false)
   }
@@ -988,7 +992,7 @@ export default function PatientProfile() {
   const handleBatchSaveFromModal = async (newItems: TerapiItem[]) => {
     if (!latest?.id) return
     await db.progressNotes.update(latest.id, { P: newItems })
-    notify(`Planning & terapi diperbarui (${newItems.length} item) ✓`)
+    notify(`Planning & terapi diperbarui (${newItems.length} item)`)
   }
 
   const [editingTerapi, setEditingTerapi] = useState<{
@@ -1019,7 +1023,7 @@ export default function PatientProfile() {
     const newP = [...targetNote.P]
     newP[editingTerapi.index] = { ...editingTerapi.item }
     await db.progressNotes.update(editingTerapi.noteId, { P: newP })
-    notify('Terapi diperbarui ✓')
+    notify('Terapi diperbarui')
     setEditingTerapi(null)
   }
 
@@ -1028,7 +1032,7 @@ export default function PatientProfile() {
     if (!targetNote) return
     const newP = targetNote.P.filter((_, idx) => idx !== index)
     await db.progressNotes.update(noteId, { P: newP })
-    notify('Item terapi dihapus ✓')
+    notify('Item terapi dihapus')
   }
 
   const handleToggleTerapiStatus = async (index: number, noteId: number) => {
@@ -1043,7 +1047,7 @@ export default function PatientProfile() {
         status: 'stop',
         tgl_stop: getLocalDateString(),
       }
-      notify(isDiag ? `PDx "${item.nama_item}" ditandai sudah dilakukan ✓` : `Terapi "${item.nama_item}" dihentikan (stop)`)
+      notify(isDiag ? `PDx "${item.nama_item}" ditandai sudah dilakukan` : `Terapi "${item.nama_item}" dihentikan (stop)`)
     } else {
       newP[index] = {
         ...item,
@@ -1069,7 +1073,7 @@ export default function PatientProfile() {
       },
     ]
     await db.progressNotes.update(addingTerapiNoteId, { P: newP })
-    notify('Item terapi ditambahkan ✓')
+    notify('Item terapi ditambahkan')
     setAddingTerapiNoteId(null)
     setNewTerapiForm({
       nama_item: '',
@@ -1207,7 +1211,7 @@ export default function PatientProfile() {
           patientName: pDisp,
         })
       }
-      notify(`Data ${pDisp} telah disimpan ke CPPT ✓`)
+      notify(`Data ${pDisp} telah disimpan ke CPPT`)
     } catch (err: any) {
       console.error(err)
       notify('Gagal menganalisis foto: ' + (err?.message || 'Error koneksi'))
@@ -1256,7 +1260,7 @@ export default function PatientProfile() {
     })
     triggerCloudSync(50)
     setShowAlihLeaderModal(false)
-    notify(`DPJP Utama berhasil dialihkan ke ${newLeader} ✓`)
+    notify(`DPJP Utama berhasil dialihkan ke ${newLeader}`)
   }
   const [msgs, setMsgs] = useState<ChatMsg[]>([])
   const [draft, setDraft] = useState('')
@@ -1302,13 +1306,13 @@ export default function PatientProfile() {
         ? ['', '_Perlu konversi ke sediaan oral (mohon konfirmasi DPJP):_', ...parenteral.map((p) => `- ${p.nama_item} ${p.dosis_keterangan}`.trim())]
         : []),
       '',
-      'Mohon disiapkan, terima kasih 🙏',
+      'Mohon disiapkan, terima kasih',
     ]
     const text = lines.join('\n')
     setKrsText(text)
     try {
       await navigator.clipboard.writeText(text)
-      notify('Daftar obat KRS tersalin ✓ — siap kirim WhatsApp')
+      notify('Daftar obat KRS tersalin — siap kirim WhatsApp')
     } catch {
       notify('Clipboard tidak tersedia — salin manual dari kotak')
     }
@@ -1359,7 +1363,7 @@ export default function PatientProfile() {
       : krsForm.keterangan_krs === 'Lepas Rawat'
       ? 'Lepas Rawat'
       : 'KRS'
-    notify(`Pasien ditandai ${statusLabel}${detailLabel} ✓`)
+    notify(`Pasien ditandai ${statusLabel}${detailLabel}`)
   }
 
   const handleKembaliRawat = async () => {
@@ -1376,7 +1380,7 @@ export default function PatientProfile() {
 
     await db.patients.put(updatedPatient)
     triggerCloudSync(50)
-    notify('Pasien kembali rawat aktif ✓')
+    notify('Pasien kembali rawat aktif')
   }
 
   const buildKonteks = () => {
@@ -1410,7 +1414,7 @@ export default function PatientProfile() {
       if (m) setPendingEdit(m[1].trim())
       setMsgs([...next, { role: 'assistant', content: reply.replace(/```doctoid-edit[\s\S]*?```/, '').trim() }])
     } catch (e) {
-      setMsgs([...next, { role: 'assistant', content: `⚠ ${(e as Error).message}` }])
+      setMsgs([...next, { role: 'assistant', content: `Gagal memproses: ${(e as Error).message}` }])
     } finally {
       setBusy(false)
     }
@@ -1419,7 +1423,7 @@ export default function PatientProfile() {
   const terapkanEdit = async () => {
     const { applied, ignored } = await applyMicroUpdate(pid, pendingEdit)
     notify(
-      [applied.length ? `✓ ${applied.join(', ')}` : '', ignored.length ? `? ${ignored.join(', ')}` : '']
+      [applied.length ? `Diterapkan: ${applied.join(', ')}` : '', ignored.length ? `Diabaikan: ${ignored.join(', ')}` : '']
         .filter(Boolean).join(' · ') || 'Tidak ada perubahan',
     )
     setPendingEdit('')
@@ -1583,7 +1587,7 @@ export default function PatientProfile() {
       </div>
 
       {/* Tab Switcher Profil Pasien (Murni Teks Tanpa Ikon/Angka) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-base">
+      <div ref={profileTabStripRef} className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-base">
         {(
           [
             { key: 'semua', label: 'Semua' },
@@ -1596,8 +1600,11 @@ export default function PatientProfile() {
           <button
             key={tab.key}
             type="button"
-            onClick={() => setActiveProfileTab(tab.key)}
-            className={`min-h-[40px] px-3.5 rounded-2xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+            onClick={(e) => {
+              centerScrollItem(profileTabStripRef.current, e.currentTarget)
+              setActiveProfileTab(tab.key)
+            }}
+            className={`min-h-[42px] px-3.5 rounded-2xl font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               activeProfileTab === tab.key
                 ? 'bg-primary text-white shadow-xs'
                 : 'bg-white text-ink-muted hover:text-ink border border-slate-200'
@@ -1995,46 +2002,56 @@ export default function PatientProfile() {
         </div>
 
         {/* Filter Chips Kategori */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs tabular-nums">
+        <div ref={penunjangFilterStripRef} className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs tabular-nums">
           <button
             type="button"
-            onClick={() => setPenunjangFilter('semua')}
-            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+            onClick={(e) => {
+              centerScrollItem(penunjangFilterStripRef.current, e.currentTarget)
+              setPenunjangFilter('semua')
+            }}
+            className={`min-h-[42px] px-3.5 py-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               penunjangFilter === 'semua'
                 ? 'bg-primary text-white shadow-sm'
                 : 'bg-surface text-ink-muted hover:bg-slate-200/60'
             }`}
           >
-            Semua ({penunjangList.length})
+            Semua
           </button>
           <button
             type="button"
-            onClick={() => setPenunjangFilter('Laboratorium')}
-            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
+            onClick={(e) => {
+              centerScrollItem(penunjangFilterStripRef.current, e.currentTarget)
+              setPenunjangFilter('Laboratorium')
+            }}
+            className={`min-h-[42px] px-3.5 py-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors flex items-center gap-1.5 ${
               penunjangFilter === 'Laboratorium'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/50'
             }`}
           >
-            <FlaskConical size={13} />
-            <span>Lab ({penunjangList.filter((p) => p.kategori === 'Laboratorium').length})</span>
+            <span>Lab</span>
           </button>
           <button
             type="button"
-            onClick={() => setPenunjangFilter('Radiologi')}
-            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors flex items-center gap-1.5 ${
+            onClick={(e) => {
+              centerScrollItem(penunjangFilterStripRef.current, e.currentTarget)
+              setPenunjangFilter('Radiologi')
+            }}
+            className={`min-h-[42px] px-3.5 py-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors flex items-center gap-1.5 ${
               penunjangFilter === 'Radiologi'
                 ? 'bg-slate-700 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/60'
             }`}
           >
-            <ImageIcon size={13} />
-            <span>Radiologi ({penunjangList.filter((p) => p.kategori === 'Radiologi').length})</span>
+            <span>Radiologi</span>
           </button>
           <button
             type="button"
-            onClick={() => setPenunjangFilter('Lainnya')}
-            className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+            onClick={(e) => {
+              centerScrollItem(penunjangFilterStripRef.current, e.currentTarget)
+              setPenunjangFilter('Lainnya')
+            }}
+            className={`min-h-[42px] px-3.5 py-1.5 rounded-xl font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
               penunjangFilter === 'Lainnya'
                 ? 'bg-slate-700 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 border border-slate-200/60'
@@ -2490,12 +2507,12 @@ export default function PatientProfile() {
                   className={`max-w-[85%] whitespace-pre-wrap rounded-2xl p-3 text-xs leading-relaxed ${
                     m.role === 'user'
                       ? 'ml-auto bg-primary text-white shadow-xs'
-                      : m.content.startsWith('⛔')
+                      : m.content.startsWith('Gagal memproses:')
                         ? 'border border-rose-300 bg-rose-50 text-rose-800'
                         : 'bg-surface text-ink'
                   }`}
                 >
-                  {m.content.replace(/^⛔\s*/, '')}
+                  {m.content}
                 </div>
               ))}
               {busy && <Loader2 size={18} className="animate-spin text-primary mx-auto my-2" />}
@@ -2663,7 +2680,7 @@ export default function PatientProfile() {
                           ? role === 'Leader'
                             ? 'bg-primary text-white border-primary shadow-xs'
                             : role === 'Raber'
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            ? 'bg-primary-deep text-white border-primary-deep shadow-xs'
                             : 'bg-sky-600 text-white border-sky-600 shadow-xs'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                       }`}
@@ -2702,11 +2719,11 @@ export default function PatientProfile() {
                             }}
                             className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                               isChecked
-                                ? 'bg-indigo-50 text-indigo-700 border-indigo-300'
+                                ? 'bg-primary/10 text-primary-deep border-primary/40'
                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                             }`}
                           >
-                            {isChecked ? `✓ ${dept}` : `+ ${dept}`}
+                            {dept}
                           </button>
                         )
                       })}
@@ -3582,7 +3599,7 @@ export default function PatientProfile() {
                   inputClassName="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs text-ink outline-none focus:border-primary"
                 />
                 {/* Suggestions chips */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pt-1.5 pb-0.5 scrollbar-none">
+                <div ref={penunjangChipStripRef} className="flex items-center gap-1.5 overflow-x-auto pt-1.5 pb-0.5 scrollbar-none">
                   {(penunjangForm.kategori === 'Laboratorium'
                     ? LAB_SUGGESTIONS
                     : penunjangForm.kategori === 'Radiologi'
@@ -3592,7 +3609,10 @@ export default function PatientProfile() {
                     <button
                       key={sug}
                       type="button"
-                      onClick={() => setPenunjangForm({ ...penunjangForm, nama_pemeriksaan: sug })}
+                      onClick={(e) => {
+                        centerScrollItem(penunjangChipStripRef.current, e.currentTarget)
+                        setPenunjangForm({ ...penunjangForm, nama_pemeriksaan: sug })
+                      }}
                       className="px-2 py-0.5 rounded-lg bg-surface hover:bg-slate-200/80 text-xs font-semibold text-ink-muted hover:text-ink whitespace-nowrap cursor-pointer transition-colors shrink-0"
                     >
                       {sug}
@@ -3623,8 +3643,8 @@ export default function PatientProfile() {
                       })
                     }
                     options={[
-                      { value: 'selesai', label: '✓ Selesai (Ada Hasil)' },
-                      { value: 'menunggu', label: '⏳ Menunggu Hasil' },
+                      { value: 'selesai', label: 'Selesai (Ada Hasil)' },
+                      { value: 'menunggu', label: 'Menunggu Hasil' },
                     ]}
                     buttonClassName="h-9 rounded-xl border border-slate-200 px-2.5 text-xs bg-white text-ink font-semibold"
                   />
@@ -4055,8 +4075,8 @@ export default function PatientProfile() {
                     key: 'Alih Rawat' as KeteranganKrs,
                     label: 'Alih Rawat',
                     sub: 'Departemen Lain',
-                    borderSelected: 'border-indigo-500 bg-indigo-50/60 ring-1 ring-indigo-500/25 text-indigo-950',
-                    dotSelected: 'border-indigo-600 bg-indigo-600',
+                    borderSelected: 'border-primary bg-primary/10 ring-1 ring-primary/25 text-slate-900',
+                    dotSelected: 'border-primary bg-primary',
                   },
                   {
                     key: 'Rujuk' as KeteranganKrs,
@@ -4128,7 +4148,7 @@ export default function PatientProfile() {
                               { value: 'lainnya', label: 'Lainnya (Ketik Manual)...' },
                             ]}
                             placeholder="— Pilih Departemen / Spesialis Tujuan —"
-                            buttonClassName="h-10 rounded-xl border border-indigo-200 px-3 text-xs bg-white text-ink font-semibold shadow-2xs"
+                            buttonClassName="h-10 rounded-xl border border-primary/30 px-3 text-xs bg-white text-ink font-semibold shadow-2xs"
                           />
 
                           {isCustomDept && (
@@ -4138,7 +4158,7 @@ export default function PatientProfile() {
                               value={krsForm.detail_krs}
                               onChange={(e) => setKrsForm((f) => ({ ...f, detail_krs: e.target.value }))}
                               placeholder="Ketik nama spesialis / departemen tujuan..."
-                              className="w-full h-9 rounded-xl border border-indigo-200 px-3 text-xs text-ink outline-none focus:border-indigo-500 bg-white"
+                              className="w-full h-9 rounded-xl border border-primary/30 px-3 text-xs text-ink outline-none focus:border-primary bg-white"
                             />
                           )}
                         </div>
@@ -4212,7 +4232,7 @@ export default function PatientProfile() {
                       : krsForm.keterangan_krs === 'APS'
                       ? 'bg-amber-600 hover:bg-amber-700'
                       : krsForm.keterangan_krs === 'Alih Rawat'
-                      ? 'bg-indigo-600 hover:bg-indigo-700'
+                      ? 'bg-primary hover:bg-primary-deep'
                       : krsForm.keterangan_krs === 'Rujuk'
                       ? 'bg-sky-600 hover:bg-sky-700'
                       : krsForm.keterangan_krs === 'Lepas Rawat'
@@ -4241,14 +4261,9 @@ export default function PatientProfile() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="size-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                  <ArrowLeftRight size={16} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-ink">Alih DPJP Utama (Leader)</h3>
-                  <p className="text-xs text-ink-muted">Pasien: {formatPatientDisplayName(patient.title, patient.nama_depan || (patient as any).inisial)}</p>
-                </div>
+              <div>
+                <h3 className="text-lg font-semibold text-ink">Alih DPJP Utama (Leader)</h3>
+                <p className="text-xs text-ink-muted">Pasien: {formatPatientDisplayName(patient.title, patient.nama_depan || (patient as any).inisial)}</p>
               </div>
               <button
                 type="button"

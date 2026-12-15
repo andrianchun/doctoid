@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
@@ -15,6 +15,7 @@ import PoliEntryModal from '../components/PoliEntryModal'
 import DateInput from '../components/DateInput'
 import { formatDate, getLocalDateString } from '../utils/dateFormat'
 import { RenderFaskesIcon } from './Settings'
+import { centerScrollItem } from '../utils/scrollCenter'
 
 export default function RawatJalan() {
   const navigate = useNavigate()
@@ -47,9 +48,10 @@ export default function RawatJalan() {
 
   // Toast
   const [toast, setToast] = useState('')
+  const rsStripRef = useRef<HTMLDivElement>(null)
   const notify = (msg: string) => {
     setToast(msg)
-    setTimeout(() => setToast(''), 3500)
+    setTimeout(() => setToast(''), 2500)
   }
 
   const handleToggleMask = async () => {
@@ -263,10 +265,13 @@ export default function RawatJalan() {
       </PageHeader>
 
       {/* Filter Faskes (Pill Horizontal) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+      <div ref={rsStripRef} className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
         <button
           type="button"
-          onClick={() => setFilterHospitalId(0)}
+          onClick={(e) => {
+            centerScrollItem(rsStripRef.current, e.currentTarget)
+            setFilterHospitalId(0)
+          }}
           className={`min-h-[44px] rounded-full px-4 text-xs font-semibold shrink-0 transition-colors cursor-pointer whitespace-nowrap ${
             !filterHospitalId
               ? 'bg-primary text-white shadow-xs'
@@ -279,7 +284,10 @@ export default function RawatJalan() {
           <button
             key={h.id}
             type="button"
-            onClick={() => setFilterHospitalId(h.id!)}
+            onClick={(e) => {
+              centerScrollItem(rsStripRef.current, e.currentTarget)
+              setFilterHospitalId(h.id!)
+            }}
             className={`flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
               filterHospitalId === h.id
                 ? 'text-white shadow-xs'

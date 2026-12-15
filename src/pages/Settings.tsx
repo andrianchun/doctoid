@@ -21,6 +21,8 @@ import { useBodyScrollLock } from '../utils/useBodyScrollLock'
 import TemplateTab from './TemplateTab'
 import { WhatsAppIntegrationCard } from '../components/WhatsAppIntegrationCard'
 import { Dialog } from '../components/ui/Dialog'
+import { applyTheme, getStoredTheme, type AppTheme } from '../utils/theme'
+import { centerScrollItem } from '../utils/scrollCenter'
 
 export const PRESET_ICONS = [
   { id: 'hospital-building', icon: Building2 },
@@ -984,7 +986,7 @@ export default function Settings() {
   const [toast, setToast] = useState('')
   const notify = (m: string) => {
     setToast(m)
-    setTimeout(() => setToast(''), 4000)
+    setTimeout(() => setToast(''), 2500)
   }
 
   const rawTab = searchParams.get('tab')
@@ -1021,9 +1023,17 @@ export default function Settings() {
   const [newRsIcon, setNewRsIcon] = useState('hospital-building')
   const [showIconPicker, setShowIconPicker] = useState(false)
 
-  // Date & Time State
+  // Date, Time & Theme State
   const [dateFormat, setDateFormat] = useState<DateFormat>(getStoredDateFormat())
   const [timeFormat, setTimeFormat] = useState<TimeFormat>(getStoredTimeFormat())
+  const [themeMode, setThemeMode] = useState<AppTheme>(getStoredTheme())
+  const tabStripRef = useRef<HTMLDivElement>(null)
+
+  const handleSaveTheme = (nextTheme: AppTheme) => {
+    applyTheme(nextTheme)
+    setThemeMode(nextTheme)
+    notify(`Tema diubah ke mode ${nextTheme === 'dark' ? 'Gelap' : 'Terang'}`)
+  }
 
   const handleSaveDateFormat = (f: DateFormat) => {
     saveDateFormat(f)
@@ -1109,7 +1119,7 @@ export default function Settings() {
       </div>
 
       {/* Navigasi 4 Tab Pengaturan */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4">
+      <div ref={tabStripRef} className="flex gap-2 overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4">
         {[
           { id: 'manajemen' as const, label: 'Manajemen' },
           { id: 'preferensi' as const, label: 'Preferensi' },
@@ -1121,7 +1131,10 @@ export default function Settings() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => switchTab(tab.id)}
+              onClick={(e) => {
+                centerScrollItem(tabStripRef.current, e.currentTarget)
+                switchTab(tab.id)
+              }}
               className={`min-h-[44px] shrink-0 whitespace-nowrap flex items-center justify-center rounded-2xl px-4 text-base font-bold transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-primary text-white shadow-xs'
@@ -1274,6 +1287,29 @@ export default function Settings() {
                   >
                     <p className="text-base font-bold">{item.label}</p>
                     <p className="text-base text-ink-muted mt-0.5">{item.contoh}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-5 border-t border-slate-200 space-y-3">
+              <h3 className="text-lg font-bold text-ink">Tema Tampilan</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { id: 'light' as AppTheme, label: 'Terang' },
+                  { id: 'dark' as AppTheme, label: 'Gelap' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSaveTheme(item.id)}
+                    className={`min-h-[48px] p-4 rounded-2xl border text-left transition-colors cursor-pointer ${
+                      themeMode === item.id
+                        ? 'border-primary bg-primary/10 text-primary-deep font-bold'
+                        : 'border-slate-200 bg-surface/60 text-ink hover:bg-surface'
+                    }`}
+                  >
+                    <p className="text-base font-bold">{item.label}</p>
                   </button>
                 ))}
               </div>

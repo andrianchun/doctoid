@@ -2109,11 +2109,52 @@ async function mutateInboxItems({ dismissId = '', clearAll = false } = {}) {
 }
 
 // HTTP API Server (Port 3001)
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://docto-id.web.app',
+  'https://docto-id.firebaseapp.com',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+])
+
+function resolveCorsOrigin(originHeader) {
+  if (!originHeader) return 'https://docto-id.web.app'
+  if (ALLOWED_CORS_ORIGINS.has(originHeader)) return originHeader
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(originHeader)) return originHeader
+  return ''
+}
+
+const apiRateMap = new Map()
+function checkApiRateLimit(req) {
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown'
+  const now = Date.now()
+  const entry = apiRateMap.get(ip)
+  if (!entry || now - entry.start > 60000) {
+    apiRateMap.set(ip, { start: now, count: 1 })
+    if (apiRateMap.size > 500) apiRateMap.clear()
+    return true
+  }
+  entry.count += 1
+  return entry.count <= 120
+}
+
+function isApiAuthorized(req) {
+  const requiredKey = process.env.WA_BOT_API_KEY
+  if (!requiredKey) return true
+  const authHeader = req.headers['authorization'] || ''
+  const keyHeader = req.headers['x-doctoid-key'] || ''
+  return authHeader === `Bearer ${requiredKey}` || keyHeader === requiredKey
+}
+
 const server = http.createServer(async (req, res) => {
-  // CORS Headers
-  res.setHeader('Access-Control-Allow-Origin', '*')
+  // CORS Headers (Allowlist Origin)
+  const corsOrigin = resolveCorsOrigin(req.headers.origin)
+  if (corsOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', corsOrigin)
+    res.setHeader('Vary', 'Origin')
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', '*')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Doctoid-Key')
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204)
@@ -2122,6 +2163,19 @@ const server = http.createServer(async (req, res) => {
   }
 
   const url = new URL(req.url, `http://${req.headers.host}`)
+
+  if (url.pathname.startsWith('/api/')) {
+    if (!checkApiRateLimit(req)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }))
+      return
+    }
+    if (!isApiAuthorized(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Unauthorized' }))
+      return
+    }
+  }
 
   // GET/HEAD /media/:file (Streaming video & berkas foto/media klinis)
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/media/')) {
@@ -2163,7 +2217,7 @@ const server = http.createServer(async (req, res) => {
         '.ogg': 'audio/ogg',
         '.pdf': 'application/pdf',
       }
-      const contentType = mimeTypes[ext] || 'application/octet-stream'
+      const contentType = mimeTypes[ext] || 'text/plain; charset=x-user-defined'
 
       const commonHeaders = {
         'Content-Length': stat.size,
@@ -2171,7 +2225,7 @@ const server = http.createServer(async (req, res) => {
         'Accept-Ranges': 'none',
         'Content-Disposition': 'inline',
         'X-Content-Type-Options': 'nosniff',
-        'Access-Control-Allow-Origin': '*',
+        ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin } : {}),
         'Cache-Control': 'public, max-age=86400',
       }
 
@@ -2185,7 +2239,7 @@ const server = http.createServer(async (req, res) => {
       fs.createReadStream(filePath).pipe(res)
       return
     }
-    res.writeHead(404, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain' })
+    res.writeHead(404, { ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin } : {}), 'Content-Type': 'text/plain' })
     res.end('Media Not Found')
     return
   }

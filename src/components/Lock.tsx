@@ -3,6 +3,7 @@ import { Fingerprint, KeyRound, Loader2, LogOut, X } from 'lucide-react'
 import { useUi } from '../store'
 import { loginWithGoogle, logoutUser } from '../auth'
 import { verifyBiometric } from '../webauthn'
+import { useBodyScrollLock } from '../utils/useBodyScrollLock'
 
 const inputCls =
   'w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20 transition-colors text-center'
@@ -26,20 +27,16 @@ export default function Lock() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
 
-  // Tutup modal S&K dengan tombol Escape & kunci scroll latar (Zero Scroll-Bleed)
+  useBodyScrollLock(showTermsModal)
+
+  // Tutup modal S&K dengan tombol Escape
   useEffect(() => {
     if (!showTermsModal) return
-    const prevHtmlOverflow = document.documentElement.style.overflow
-    const prevBodyOverflow = document.body.style.overflow
-    document.documentElement.style.overflow = 'hidden'
-    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setShowTermsModal(false)
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow
-      document.body.style.overflow = prevBodyOverflow
       window.removeEventListener('keydown', onKey)
     }
   }, [showTermsModal])
@@ -304,7 +301,7 @@ export default function Lock() {
           )}
         </div>
 
-        <p className="text-xs text-slate-600 pt-6 w-full max-w-sm mx-auto text-left">
+        <p className="text-base text-slate-600 pt-6 w-full max-w-sm mx-auto text-left">
           Doctoid · Buku Log Klinis Pribadi
         </p>
       </section>
@@ -314,21 +311,22 @@ export default function Lock() {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overscroll-none touch-none"
           onClick={() => setShowTermsModal(false)}
+          onWheel={(e) => e.stopPropagation()}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="terms-modal-title"
-            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl bg-white shadow-2xl p-5 sm:p-6 space-y-4 select-auto"
+            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl bg-white shadow-2xl p-5 sm:p-6 space-y-4 select-auto overscroll-contain"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 shrink-0">
               <h3 id="terms-modal-title" className="text-xl font-semibold text-slate-900">Syarat, Ketentuan &amp; Privasi</h3>
               <button
                 type="button"
                 aria-label="Tutup Syarat dan Ketentuan"
                 onClick={() => setShowTermsModal(false)}
-                className="flex size-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>

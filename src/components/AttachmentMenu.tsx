@@ -148,7 +148,7 @@ export default function AttachmentMenu({
         )}
       </button>
 
-      {/* Floating Radial Menu (MOBA Style Fan ala Lomeal) */}
+      {/* Floating Radial Menu */}
       <div className={`absolute pointer-events-none inset-0 flex items-end ${align === 'right' ? 'justify-end' : 'justify-start'} z-30`}>
         <div
           className={`absolute bottom-0 ${

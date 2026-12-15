@@ -371,7 +371,7 @@ export default function SecuritySection({ notify }: { notify: (m: string) => voi
         <div className="space-y-1">
           <h3 className="text-lg font-bold text-ink">Kunci Layar</h3>
           <p className="text-base text-ink-muted leading-relaxed">
-            Lindungi rekam medis saat perangkat tidak digunakan.
+            Lindungi riwayat pasien saat perangkat tidak digunakan.
           </p>
         </div>
 

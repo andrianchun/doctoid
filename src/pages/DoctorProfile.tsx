@@ -114,7 +114,7 @@ export default function DoctorProfile() {
 
   const notify = (m: string) => {
     setToast(m)
-    setTimeout(() => setToast(''), 3000)
+    setTimeout(() => setToast(''), 2500)
   }
 
   const handleSaveProfile = async () => {
@@ -136,7 +136,7 @@ export default function DoctorProfile() {
     await saveUserProfileCloud(updated)
 
     setSaved(true)
-    notify('Profil tersimpan ✓')
+    notify('Profil tersimpan')
     setTimeout(() => setSaved(false), 2500)
   }
 
@@ -165,7 +165,7 @@ export default function DoctorProfile() {
       setUser(updated)
       await saveUserProfileCloud(updated)
 
-      notify('Foto profil diperbarui ✓')
+      notify('Foto profil diperbarui')
     } catch {
       notify('Gagal memproses foto profil.')
     }

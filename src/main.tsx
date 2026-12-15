@@ -7,6 +7,9 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { Capacitor } from '@capacitor/core'
 import { CapacitorUpdater } from '@capgo/capacitor-updater'
 import { initAntiIdmGuard } from './utils/antiIdm.ts'
+import { initTheme } from './utils/theme.ts'
+
+initTheme()
 
 // Aktifkan penjaga DOM pasif terhadap ekstensi downloader pihak ketiga (IDM)
 initAntiIdmGuard()

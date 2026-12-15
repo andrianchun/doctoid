@@ -41,10 +41,14 @@ android/keystore.properties
 .env
 .env.*
 !.env.example
-
+*-firebase-adminsdk-*.json
+service-account*.json
+users.json
 
 # WhatsApp Gateway Local Session & Transient Files
 scripts/wa-bot/.auth_session
 scripts/wa-bot/node_modules
 public/wa-inbox.json
 public/wa-status.json
+public/wa-fcm-tokens.json
+public/media/**

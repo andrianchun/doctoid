@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { AlertCircle, X, DownloadCloud } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { CapacitorUpdater } from '@capgo/capacitor-updater'
 import { useBodyScrollLock } from '../utils/useBodyScrollLock'
@@ -66,11 +66,12 @@ function DoctoidBrandIcon({ className = 'size-14' }: { className?: string }) {
 
 export default function UpdaterAlert() {
   const [updateAvailable, setUpdateAvailable] = useState(false)
+  const [isDismissedPill, setIsDismissedPill] = useState(false)
   const [manifest, setManifest] = useState<OtaManifest | null>(null)
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
 
-  useBodyScrollLock(Boolean(updateAvailable))
+  useBodyScrollLock(Boolean(updateAvailable && manifest))
 
   // Versi bundle JS yang sedang aktif berjalan di aplikasi
   const currentVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0'
@@ -117,13 +118,17 @@ export default function UpdaterAlert() {
       if (data.ota_version && data.ota_version !== currentVersion) {
         const storedDismiss = localStorage.getItem('doctoid_dismissed_ota')
         if (storedDismiss === data.ota_version && !data.is_forced) {
+          setManifest(data)
           setUpdateAvailable(false)
+          setIsDismissedPill(true)
           return
         }
         setManifest(data)
+        setIsDismissedPill(false)
         setUpdateAvailable(true)
       } else {
         setUpdateAvailable(false)
+        setIsDismissedPill(false)
       }
     } catch {
       // Abaikan jika offline
@@ -257,15 +262,41 @@ export default function UpdaterAlert() {
     }
   }
 
-  const handleDismiss = () => {
+  const handleDismiss = useCallback(() => {
     if (manifest?.ota_version) {
       localStorage.setItem('doctoid_dismissed_ota', manifest.ota_version)
     }
     setUpdateAvailable(false)
+    setIsDismissedPill(true)
+  }, [manifest?.ota_version])
+
+  useEffect(() => {
+    if (!updateAvailable || !manifest || manifest.is_forced || downloadProgress !== null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleDismiss()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [updateAvailable, manifest, downloadProgress, handleDismiss])
+
+  if (!manifest) {
+    return null
   }
 
-  if (!updateAvailable || !manifest) {
-    return null
+  if (!updateAvailable) {
+    if (!isDismissedPill) return null
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setIsDismissedPill(false)
+          setUpdateAvailable(true)
+        }}
+        className="fixed top-[max(0.75rem,env(safe-area-inset-top,0px))] right-4 z-[9990] min-h-[42px] rounded-full border border-primary/30 bg-card/95 px-4 py-2 text-xs font-bold text-primary shadow-md backdrop-blur-md hover:bg-primary hover:text-white transition-colors cursor-pointer"
+      >
+        Update v{manifest.ota_version}
+      </button>
+    )
   }
 
   const isDownloading = downloadProgress !== null
@@ -277,11 +308,15 @@ export default function UpdaterAlert() {
   // Mode 1: FORCED UPDATE (Modal memblokir jika is_forced == true, tidak bisa ditutup)
   if (manifest.is_forced) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md animate-in fade-in duration-300 overscroll-contain touch-none select-none">
-        <div className="w-full max-w-sm rounded-3xl border border-white/20 bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-300 text-center overscroll-contain touch-auto select-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md animate-in fade-in duration-300 overscroll-none touch-none select-none"
+      >
+        <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-card p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-300 text-center overscroll-contain touch-auto select-auto">
           <div className="flex flex-col items-center gap-2 pt-2">
             <DoctoidBrandIcon className="size-20" />
-            <h2 className="text-xl font-semibold text-ink tracking-tight mt-1">Pembaruan Wajib!</h2>
+            <h2 className="text-xl font-semibold text-ink tracking-tight mt-1">Pembaruan Wajib</h2>
             <p className="caption text-xs text-ink-muted px-2">
               Versi terbaru Doctoid telah tersedia. Dokter perlu memperbarui aplikasi untuk melanjutkan akses buku log pasien.
             </p>
@@ -290,9 +325,8 @@ export default function UpdaterAlert() {
 
           {manifest.release_notes && (
             <div className="rounded-2xl bg-surface/80 p-3.5 text-left border border-primary-soft/20 space-y-1">
-              <p className="text-xs font-semibold text-primary flex items-center gap-1.5">
-                <AlertCircle size={14} />
-                Yang Baru:
+              <p className="text-xs font-semibold text-primary">
+                Yang Baru
               </p>
               <p className="text-xs text-ink whitespace-pre-wrap leading-relaxed">
                 {manifest.release_notes}
@@ -312,11 +346,11 @@ export default function UpdaterAlert() {
             ) : (
               <div className="space-y-2">
                 <button
+                  type="button"
                   onClick={handleUpdate}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-primary-deep py-3.5 text-sm font-semibold text-white active:scale-95 transition-colors"
+                  className="min-h-[48px] flex w-full cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep py-3.5 text-base font-semibold text-white active:scale-[0.98] transition-colors"
                 >
-                  <DownloadCloud size={18} />
-                  <span>Update Sekarang</span>
+                  Update Sekarang
                 </button>
                 {isApkRelease && (
                   <a
@@ -336,21 +370,24 @@ export default function UpdaterAlert() {
     )
   }
 
-  // Mode 2: NON-FORCED UPDATE (Floating Bottom Card di atas navigasi bawah — tidak memblokir layar)
+  // Mode 2: NON-FORCED UPDATE (Solid Bottom Sheet Adaptif standar logym.app)
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       aria-label="Notifikasi Pembaruan"
-      className="fixed bottom-24 inset-x-4 z-[9999] flex justify-center pointer-events-none animate-in slide-in-from-bottom-8 fade-in duration-300 select-none"
+      onClick={() => { if (!isDownloading) handleDismiss() }}
+      className="fixed inset-0 z-[99999] flex items-end justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200 overscroll-none touch-none select-none sm:p-4"
     >
       <div
-        className="pointer-events-auto w-full max-w-sm rounded-2xl border border-white/20 bg-card p-4 shadow-2xl shadow-black/40 flex flex-col gap-3.5 relative overflow-hidden select-auto touch-auto"
+        className="w-full rounded-t-3xl rounded-b-none border-t border-slate-200 bg-card p-5 pb-[max(env(safe-area-inset-bottom,0px),1.25rem)] shadow-2xl flex flex-col gap-3.5 relative overflow-hidden select-auto touch-auto overscroll-contain sm:max-w-sm sm:mb-6 sm:rounded-2xl sm:border"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <DoctoidBrandIcon className="size-12" />
             <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-bold text-ink leading-tight truncate">Update Tersedia</h3>
+              <h3 className="text-base font-bold text-ink leading-tight truncate">Update Tersedia</h3>
               <p className="caption text-xs text-ink-muted mt-0.5 tabular-nums truncate">
                 {versionLine}
               </p>
@@ -359,9 +396,10 @@ export default function UpdaterAlert() {
 
           {!isDownloading && (
             <button
+              type="button"
               onClick={handleDismiss}
               aria-label="Tutup notifikasi update"
-              className="flex size-9 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink transition-colors"
+              className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink transition-colors"
             >
               <X size={18} />
             </button>
@@ -369,7 +407,7 @@ export default function UpdaterAlert() {
         </div>
 
         {manifest.release_notes && !isDownloading && (
-          <p className="text-xs text-ink-muted leading-relaxed whitespace-pre-wrap bg-surface/70 p-3 rounded-2xl border border-surface">
+          <p className="text-xs text-ink-muted leading-relaxed whitespace-pre-wrap bg-surface/70 p-3 rounded-2xl border border-slate-200/70">
             {manifest.release_notes}
           </p>
         )}
@@ -382,11 +420,11 @@ export default function UpdaterAlert() {
           <DownloadProgress progress={downloadProgress ?? 0} isApk={isApkRelease} />
         ) : (
           <button
+            type="button"
             onClick={handleUpdate}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-primary-deep py-3 text-xs font-semibold text-white active:scale-95 transition-colors"
+            className="min-h-[44px] flex w-full cursor-pointer items-center justify-center rounded-2xl bg-primary hover:bg-primary-deep py-3 text-base font-semibold text-white active:scale-[0.98] transition-colors"
           >
-            <DownloadCloud size={16} />
-            <span>Update Sekarang</span>
+            Update Sekarang
           </button>
         )}
       </div>

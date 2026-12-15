@@ -87,7 +87,7 @@ export default function TemplateTab({ isEmbedded = false }: { isEmbedded?: boole
   const [toast, setToast] = useState('')
   const notify = (m: string) => {
     setToast(m)
-    setTimeout(() => setToast(''), 3500)
+    setTimeout(() => setToast(''), 2500)
   }
 
   const templates = useLiveQuery(() => db.templates.toArray(), [], [])

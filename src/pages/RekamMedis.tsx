@@ -205,7 +205,7 @@ export default function RekamMedis() {
 
   return (
     <main className="space-y-4 sm:space-y-5 p-4 sm:p-5 pb-8">
-      <PageHeader title="Buku Log Pasien" />
+      <PageHeader title="Riwayat Pasien" />
 
       {/* Kontrol Search-First & Filter Terstruktur */}
       <section className="space-y-2.5" aria-label="Pencarian dan filter pasien">

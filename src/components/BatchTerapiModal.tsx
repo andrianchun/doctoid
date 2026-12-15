@@ -1,11 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
-  X,
-  FileText,
-  List,
   Plus,
   Trash2,
-  Check,
 } from 'lucide-react'
 import { type TerapiItem, type KategoriTerapi } from '../db'
 import { lineToTerapi } from '../parser'
@@ -281,12 +277,26 @@ export default function BatchTerapiModal({
     }
   }
 
+  useBodyScrollLock(isOpen)
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) onClose()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [isOpen, isSubmitting, onClose])
+
   if (!isOpen) return null
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in select-none"
-      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="batch-terapi-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in select-none overscroll-none touch-none"
+      onClick={() => { if (!isSubmitting) onClose() }}
     >
       <div
         className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-3xl bg-white shadow-2xl overscroll-contain touch-auto select-auto"
@@ -294,20 +304,9 @@ export default function BatchTerapiModal({
       >
         {/* Header Modal */}
         <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:px-5 shrink-0">
-          <div>
-            <h3 className="text-sm font-semibold text-ink">Batch Edit Planning & Terapi</h3>
-            <p className="text-xs text-ink-muted">
-              Ubah daftar obat (PTX), pemeriksaan (PDX), & rencana monitoring sekaligus
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup modal"
-            className="rounded-full p-1.5 text-ink-muted hover:bg-slate-100 hover:text-ink transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
+          <h3 id="batch-terapi-modal-title" className="text-xl font-semibold text-ink">
+            Batch Edit Planning & Terapi
+          </h3>
         </div>
 
         {/* Tab Switcher: Mode Teks vs Mode Baris */}
@@ -315,29 +314,29 @@ export default function BatchTerapiModal({
           <button
             type="button"
             onClick={() => handleSwitchTab('text')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+            className={`min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'text'
                 ? 'bg-primary text-white shadow-xs'
                 : 'text-ink-muted hover:text-ink hover:bg-slate-200/50'
             }`}
           >
-            <FileText size={13} /> Editor Teks Bebas
+            Editor Teks Bebas
           </button>
           <button
             type="button"
             onClick={() => handleSwitchTab('rows')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+            className={`min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'rows'
                 ? 'bg-primary text-white shadow-xs'
                 : 'text-ink-muted hover:text-ink hover:bg-slate-200/50'
             }`}
           >
-            <List size={13} /> Editor Baris Cepat ({rowItems.length})
+            Editor Baris Cepat
           </button>
         </div>
 
         {/* Isi Modal Tab */}
-        <div className="flex-1 overflow-y-auto p-4 sm:px-5 space-y-3 min-h-0">
+        <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:px-5 space-y-3 min-h-0">
           {activeTab === 'text' ? (
             <div className="space-y-2.5">
               {/* Tombol Cepat Sisipkan Kategori */}
@@ -394,8 +393,8 @@ export default function BatchTerapiModal({
 
               {/* Status Bar Parser */}
               <div className="flex items-center justify-between text-xs text-ink-muted px-1">
-                <span className="flex items-center gap-1.5 font-semibold text-primary tabular-nums">
-                  <Check size={13} /> {textParsedCount} item terdeteksi
+                <span className="font-semibold text-primary tabular-nums">
+                  {textParsedCount} item terdeteksi
                 </span>
                 <span className="text-slate-400">
                   Tambahkan <code className="bg-slate-100 px-1 py-0.5 rounded text-xs">[stop]</code> untuk terapi selesai
@@ -527,7 +526,7 @@ export default function BatchTerapiModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-ink-muted hover:bg-slate-100 transition-colors cursor-pointer"
           >
             Batal
           </button>
@@ -535,9 +534,9 @@ export default function BatchTerapiModal({
             type="button"
             onClick={handleSave}
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 transition-colors cursor-pointer"
+            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-deep text-xs font-semibold text-white disabled:opacity-40 transition-colors cursor-pointer"
           >
-            <Check size={14} /> Simpan Perubahan Batch
+            Simpan Perubahan Batch
           </button>
         </div>
       </div>

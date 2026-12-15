@@ -7,7 +7,7 @@ const TABS = [
   { to: '/brainstorm', label: 'Catat Pasien', Icon: PenLine },
   { to: '/rawatinap', label: 'Rawat Inap', Icon: BedDouble },
   { to: '/rawatjalan', label: 'Rawat Jalan', Icon: Stethoscope },
-  { to: '/rekammedis', label: 'Buku Log', Icon: FolderOpen },
+  { to: '/rekammedis', label: 'Riwayat Pasien', Icon: FolderOpen },
 ]
 
 export default function Layout() {
@@ -210,7 +210,7 @@ export default function Layout() {
 
   return (
     <div
-      className="mx-auto flex min-h-dvh max-w-lg flex-col touch-pan-y pt-safe"
+      className="mx-auto flex min-h-dvh max-w-lg md:max-w-3xl lg:max-w-5xl flex-col touch-pan-y pt-safe"
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
     >
@@ -235,7 +235,7 @@ export default function Layout() {
       {/* Floating Unified Dock Container */}
       <div
         id="bottom-dock-container"
-        className={`fixed inset-x-2 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-sm pointer-events-none flex flex-col items-center transition-all duration-150 ${
+        className={`fixed inset-x-2 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-sm sm:max-w-md pointer-events-none flex flex-col items-center transition-[opacity,transform] duration-150 ${
           keyboardOffset > 0 && !isDockInputFocused ? 'opacity-0 translate-y-6' : 'opacity-100 translate-y-0'
         }`}
         style={keyboardOffset > 0 && isDockInputFocused ? { bottom: `${keyboardOffset + 12}px` } : undefined}

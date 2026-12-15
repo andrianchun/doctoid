@@ -5,7 +5,7 @@ import { PushNotifications } from '@capacitor/push-notifications'
 import { db } from '../db'
 import { triggerCloudSync, autoRepairMissingAttachmentMedia } from '../sync'
 import { extractDemografi } from '../parser'
-import { getFirebaseAuth, ensureFirebaseAuthSession } from '../auth'
+import { getFirebaseAuth, ensureFirebaseAuthSession, getSavedUserProfile } from '../auth'
 import { clearParserNotifications, PARSER_CHANNEL_ID } from './nativeNotify'
 import { isValidImageDataUrl, normalizeMediaUrl } from '../components/ClinicalMediaCard'
 
@@ -27,7 +27,14 @@ function sanitizeInboxAttachments(incomingAtts: any[] = [], existingAtts: any[] 
   })
 }
 
-const USER_UID = 'fOGcJmF0vGR5EKzlN2l9ZR7WPZu1'
+function getActiveUserUid(): string | null {
+  try {
+    const authUid = getFirebaseAuth().currentUser?.uid
+    if (authUid && authUid !== 'local') return authUid
+  } catch {}
+  const savedUid = getSavedUserProfile()?.uid
+  return savedUid && savedUid !== 'local' ? savedUid : null
+}
 const DEFAULT_GATEWAY_URL = 'http://35.255.95.161:3001'
 
 function getGatewayUrl(): string {
@@ -238,9 +245,11 @@ export async function requestBotHistorySync(force = false): Promise<{
 }
 
 async function removeInboxItemFromFirestore(idOrCreatedAt: number | string): Promise<void> {
+  const uid = getActiveUserUid()
+  if (!uid) return
   const headers = await getFirestoreAuthHeaders()
   if (!headers.Authorization) return
-  const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
+  const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${uid}`
   const fRes = await fetch(`${firestoreUrl}?t=${Date.now()}`, { headers })
   if (!fRes.ok) return
   const fData = await fRes.json()
@@ -607,9 +616,11 @@ export async function dismissAllInboxItems() {
   triggerCloudSync(100)
 
   const firestoreClear = (async () => {
+    const uid = getActiveUserUid()
+    if (!uid) return
     const authHeaders = await getFirestoreAuthHeaders()
     if (!authHeaders.Authorization) return
-    const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}`
+    const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${uid}`
     await fetch(firestoreUrl, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...authHeaders },
@@ -811,10 +822,14 @@ export async function syncWaInboxToDexie() {
     let serverResponded = false
     let usedSource: 'gateway' | 'firestore' = 'firestore'
 
-    const firestoreUrl = `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${USER_UID}?t=${Date.now()}`
+    const uid = getActiveUserUid()
+    const firestoreUrl = uid
+      ? `https://firestore.googleapis.com/v1/projects/docto-id/databases/(default)/documents/doctoid/inbox_${uid}?t=${Date.now()}`
+      : ''
     const gatewayUrl = getGatewayUrl()
 
     const fetchFirestore = async (): Promise<any[]> => {
+      if (!firestoreUrl) throw new Error('User UID not ready')
       const headers = await getFirestoreAuthHeaders()
       if (!headers.Authorization) throw new Error('No Firebase auth token')
       const fData = await fetchHttpJson(firestoreUrl, 8000, headers)

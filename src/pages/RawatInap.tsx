@@ -720,7 +720,7 @@ export default function RawatInap() {
   }
   const notify = (m: string) => {
     setToast(m)
-    setTimeout(() => setToast(''), 4000)
+    setTimeout(() => setToast(''), 2500)
   }
 
   const handleToggleMask = async () => {

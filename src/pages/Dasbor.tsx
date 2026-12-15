@@ -147,7 +147,7 @@ export default function Dasbor() {
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-            <span className="size-2.5 rounded-full bg-teal-600 shrink-0" />
+            <span className="size-2.5 rounded-full bg-emerald-600 shrink-0" />
             Rawat Jalan
           </span>
           <span className="font-semibold text-slate-900 tabular-nums">{data.poli} px</span>
@@ -1406,7 +1406,7 @@ export default function Dasbor() {
             <span>Rawat Inap</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="size-2.5 rounded-full bg-teal-600" />
+            <span className="size-2.5 rounded-full bg-emerald-600" />
             <span>Rawat Jalan</span>
           </div>
         </div>

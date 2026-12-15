@@ -41,6 +41,8 @@ import { buatKonteks, catatTerapi } from '../styleLearning'
 import { formatDate, hariKe, getLocalDateString } from '../utils/dateFormat'
 import DateInput from '../components/DateInput'
 import { useBodyScrollLock } from '../utils/useBodyScrollLock'
+
+const EMPTY_INBOX: InboxItem[] = []
 import { extractClinicalMetrics } from '../utils/clinicalExtractor'
 import { analyzeAndClassifyAttachments } from '../utils/clinicalVision'
 import { clearParserNotifications, notifyParserFinished } from '../utils/nativeNotify'
@@ -250,7 +252,7 @@ export default function Brainstorm() {
   const [wardId, setWardId] = useState<number>(0)
   const regexRules = useLiveQuery(() => db.regexRules.toArray(), [], [])
   const allPatients = useLiveQuery(() => db.patients.toArray(), [], [])
-  const pendingInboxItems = useLiveQuery(() => db.inboxQueue?.where('status').equals('pending').toArray(), [], []) || []
+  const pendingInboxItems = useLiveQuery(() => db.inboxQueue?.where('status').equals('pending').toArray(), [], EMPTY_INBOX) || EMPTY_INBOX
   const sortedPendingInboxItems = useMemo(() => {
     return pendingInboxItems.toSorted((a, b) => {
       const timeA = new Date(a.created_at || a.id || 0).getTime()
@@ -301,7 +303,10 @@ export default function Brainstorm() {
   const [isSyncingInbox, setIsSyncingInbox] = useState(false)
   const importingInboxIdRef = useRef<string | number | null>(null)
 
-  const handleManualSyncInbox = async (triggerBackfill = false, isExplicitClick = false) => {
+  const pendingInboxCountRef = useRef(0)
+  pendingInboxCountRef.current = pendingInboxItems.length
+
+  const handleManualSyncInbox = useCallback(async (triggerBackfill = false, isExplicitClick = false) => {
     if (isSyncingInbox || importingInboxId) return
     setIsSyncingInbox(true)
     try {
@@ -318,14 +323,14 @@ export default function Brainstorm() {
     } finally {
       setTimeout(() => setIsSyncingInbox(false), 500)
     }
-  }
+  }, [isSyncingInbox, importingInboxId])
 
   // Segarkan antrean dari cloud saat modal inbox dibuka
   useEffect(() => {
     if (showInboxModal) {
-      handleManualSyncInbox(pendingInboxItems.length === 0, false)
+      void handleManualSyncInbox(pendingInboxCountRef.current === 0, false)
     }
-  }, [showInboxModal])
+  }, [showInboxModal, handleManualSyncInbox])
   const showInboxModalRef = useRef(showInboxModal)
   const showSearchModalRef = useRef(showSearchModal)
   const showClearConfirmModalRef = useRef(showClearConfirmModal)
@@ -786,7 +791,7 @@ export default function Brainstorm() {
 
   const notify = (msg: string) => {
     setToast(msg)
-    setTimeout(() => setToast(''), 4000)
+    setTimeout(() => setToast(''), 2500)
   }
   const set = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }))
 
@@ -1501,7 +1506,7 @@ export default function Brainstorm() {
         route: '/brainstorm',
         patientName: pName,
       })
-      notify(`Data ${pName} siap diterapkan ke form ✓`)
+      notify(`Data ${pName} siap diterapkan ke form`)
     } catch (e: any) {
       console.warn('Gagal memproses gambar SIMRS via AI multimodal:', e)
       notify('AI Vision terkendala. Foto SIMRS aman tersimpan di Lampiran Penunjang; Anda bisa klik "Pindai Lampiran" untuk mengulangi.')

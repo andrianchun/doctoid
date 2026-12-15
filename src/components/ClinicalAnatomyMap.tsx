@@ -301,7 +301,7 @@ export const ClinicalAnatomyMap: React.FC<ClinicalAnatomyMapProps> = ({
                     transform: `translate(-50%, -50%) scale(${isZoomed && selectedMeta ? 1 / selectedMeta.zoomScale : 1})`,
                   }}
                   title={`#${pinNum} ${m.jenis}: ${m.catatan || m.region}`}
-                  className={`absolute size-6 rounded-full bg-rose-600 text-white text-xs font-bold leading-none flex items-center justify-center cursor-pointer z-20 shadow-xs transition-all ${
+                  className={`absolute size-6 rounded-full bg-rose-600 text-white text-xs font-bold leading-none flex items-center justify-center cursor-pointer z-20 shadow-xs transition-[background-color,transform,opacity] ${
                     isActivePin ? 'ring-3 ring-amber-400 scale-115' : 'ring-2 ring-white/90'
                   }`}
                 >

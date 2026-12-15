@@ -35,14 +35,14 @@ Pengguna sangat menentang dekorasi visual yang tidak perlu. Antarmuka Doctoid ha
 ### ✅ Standar Baku Dropdown: Komponen `CustomSelect`
 Seluruh pilihan daftar (Gelar, Jaminan, Faskes, Ruangan, Template, GCS, dsb.) **WAJIB** menggunakan custom dropdown popover:
 - **Trigger Input**:
-  - Bentuk: `rounded-2xl border border-slate-300 bg-slate-100/90 px-3 py-3 text-xs font-bold text-slate-900`.
+  - Bentuk: `rounded-2xl border border-slate-300 bg-slate-100/90 px-3 py-3 text-base font-bold text-slate-900` (lantai minimum `1rem` / `16px`).
   - Fokus / Terbuka: `bg-white border-primary ring-2 ring-primary/20 shadow-xs`.
   - Indikator: Chevron kecil minimalis (`ChevronDown size={16}`) yang berputar halus 180° saat terbuka.
 - **Floating Popover Panel**:
   - Kontainer: `bg-white rounded-2xl border border-slate-200/90 shadow-xl backdrop-blur-xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100`.
   - Scroll: `max-h-60 overflow-y-auto hide-scrollbar`.
 - **Item Opsi (List Item)**:
-  - Gaya Normal: `rounded-xl px-3 py-2 text-xs font-bold text-slate-800 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer`.
+  - Gaya Normal: `rounded-xl px-3 py-2 text-base font-bold text-slate-800 hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer`.
   - Gaya Terpilih (*Active*): `bg-primary text-white shadow-xs font-bold`.
   - **MURNI TEKS BERSIH** tanpa ikon di samping teks pilihan!
 
@@ -95,7 +95,7 @@ Menggunakan **1 jenis font seragam untuk seluruh aplikasi: `Inter`** (`font-sans
 | :--- | :--- | :--- | :--- | :--- |
 | **Tier 1: Display & Header Utama** | `.h1` (`text-2xl`) | **2.0625rem** (~33px) | `font-black tracking-tight leading-tight` | • Judul Halaman Utama (Dasbor, Rekap, Brainstorm) |
 | **Tier 2: Judul Kartu & Nama Pasien** | `.h2` (`text-xl` / `text-md`) | **1.3125rem** (~21px) | `font-bold leading-snug` | • Nama Pasien, Judul Modal Dialog, Diagnosis Utama |
-| **Tier 3: Teks Isi, Form & Label** | `.body-md` / `text-xs` | **1.0000rem** (~16px) / **0.75rem** (~12px) | `font-bold` / `font-semibold leading-relaxed` | • Isi SOAP, No. RM, Dosis Terapi, Label Input, Isi Dropdown |
+| **Tier 3: Teks Isi, Form & Label** | `.body-md` / `.caption` (`text-base` / `text-xs` = `1rem`) | **1.0000rem** (16px floor) | `font-bold` / `font-semibold leading-relaxed` | • Isi SOAP, No. RM, Dosis Terapi, Label Input, Isi Dropdown |
 
 ### ⛔ DILARANG KERAS:
 - Menggunakan ukuran font arbitrer seperti `text-[9px]`, `text-[10px]`, `text-[11px]`. Ukuran arbitrer merusak penskalaan aksesibilitas sistem operasi.
