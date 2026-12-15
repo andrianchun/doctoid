@@ -5,22 +5,27 @@
 
 export const GEMINI_MODEL_CHAINS = {
   fast: [
+    { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+    { model: 'gemini-3-flash-preview', thinkingLevel: 'minimal' },
+    { model: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal' },
     { model: 'gemini-3.5-flash', thinkingLevel: 'low' },
     { model: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
-    { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
-    { model: 'gemini-3.1-flash-lite', thinkingLevel: 'minimal' },
   ],
   chat: [
+    { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+    { model: 'gemini-3-flash-preview', thinkingLevel: 'minimal' },
     { model: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
     { model: 'gemini-3.5-flash', thinkingLevel: 'low' },
-    { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
   ],
 };
 
 const keyCooldownUntil = new Map();
+const modelCooldownUntil = new Map();
+const MODEL_COOLDOWN_MS = 3 * 60 * 1000;
 
 export function clearKeyCooldowns() {
   keyCooldownUntil.clear();
+  modelCooldownUntil.clear();
 }
 
 export function classifyAiError(status, message = '') {
@@ -229,8 +234,15 @@ export async function callGeminiSmart({
   }
 
   const normalizedChain = (chain && chain.length > 0 ? chain : GEMINI_MODEL_CHAINS.fast).map(normalizeModelEntry);
+  const chainNow = Date.now();
+  const readyModels = normalizedChain.filter((e) => (modelCooldownUntil.get(e.model) || 0) <= chainNow);
+  const coolingModels = normalizedChain
+    .filter((e) => (modelCooldownUntil.get(e.model) || 0) > chainNow)
+    .sort((a, b) => (modelCooldownUntil.get(a.model) || 0) - (modelCooldownUntil.get(b.model) || 0));
+  const orderedChain = [...readyModels, ...coolingModels];
   const startedAt = Date.now();
   const skipModel = new Set();
+  let toolsDisabledForCall = false;
 
   let quotaCount = 0;
   let busyCount = 0;
@@ -241,7 +253,7 @@ export async function callGeminiSmart({
   let lastErrorMsg = '';
   let budgetExhausted = false;
 
-  for (const entry of normalizedChain) {
+  for (const entry of orderedChain) {
     if (skipModel.has(entry.model)) continue;
 
     const now = Date.now();
@@ -277,14 +289,15 @@ export async function callGeminiSmart({
         ...(isOAuth ? { Authorization: `Bearer ${key}` } : { 'x-goog-api-key': key }),
       };
 
+      const useTools = !!(tools && !toolsDisabledForCall);
       const genCfg = { ...generationConfig };
       if (entry.thinkingLevel && !genCfg.thinkingConfig) {
         genCfg.thinkingConfig = { thinkingLevel: entry.thinkingLevel };
       }
-      if (responseMimeType && !tools) {
+      if (responseMimeType && !useTools) {
         genCfg.responseMimeType = responseMimeType;
       }
-      if (responseSchema && !tools) {
+      if (responseSchema && !useTools) {
         genCfg.responseSchema = responseSchema;
       }
 
@@ -295,7 +308,7 @@ export async function callGeminiSmart({
       if (systemInstruction) {
         payload.system_instruction = { parts: [{ text: systemInstruction }] };
       }
-      if (tools) {
+      if (useTools) {
         payload.tools = tools;
       }
 
@@ -325,6 +338,19 @@ export async function callGeminiSmart({
       try {
         let { res } = await runFetchOnce(payload);
 
+        if (res.status === 429 && useTools) {
+          await res.text().catch(() => '');
+          toolsDisabledForCall = true;
+          const retryPayload = {
+            ...payload,
+            generationConfig: { ...payload.generationConfig },
+          };
+          delete retryPayload.tools;
+          if (responseMimeType) retryPayload.generationConfig.responseMimeType = responseMimeType;
+          if (responseSchema) retryPayload.generationConfig.responseSchema = responseSchema;
+          ({ res } = await runFetchOnce(retryPayload));
+        }
+
         if (res.status === 400) {
           const err400Text = await res.text().catch(() => '');
           let retried400 = false;
@@ -335,6 +361,7 @@ export async function callGeminiSmart({
 
           if (retryPayload.tools) {
             delete retryPayload.tools;
+            toolsDisabledForCall = true;
             if (responseMimeType) retryPayload.generationConfig.responseMimeType = responseMimeType;
             if (responseSchema) retryPayload.generationConfig.responseSchema = responseSchema;
             retried400 = true;
@@ -369,6 +396,7 @@ export async function callGeminiSmart({
           else if (cls.code === 'TIMEOUT') timeoutCount++;
 
           if (cls.skipModel) {
+            modelCooldownUntil.set(entry.model, Date.now() + MODEL_COOLDOWN_MS);
             skipModel.add(entry.model);
             break;
           }
@@ -410,6 +438,7 @@ export async function callGeminiSmart({
         else busyCount++;
 
         if (cls.skipModel) {
+          modelCooldownUntil.set(entry.model, Date.now() + MODEL_COOLDOWN_MS);
           skipModel.add(entry.model);
           break;
         }

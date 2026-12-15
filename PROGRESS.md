@@ -1,10 +1,13 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.7`
+**Versi Saat Ini:** `1.0.8`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
 
 ## Active Context
-- **Status:** Rilis v1.0.7 live (Web/PWA + OTA). Seluruh jalur pemrosesan teks dan multimodal diselaraskan ke `_shared/aiCore`.
+- **Status:** Rilis v1.0.8 live (Web/PWA + OTA). Mesin pemindaian `_shared/aiCore` diperbarui dengan prioritas model cepat stabil, cooldown otomatis, dan fallback batas kuota.
+
+## Rilis v1.0.8 (2026-12-15)
+- [x] **Stabilitas `_shared/aiCore` (`src/lib/aiCore.js`):** Prioritas model cepat stabil (`gemini-3.5-flash-lite` → `gemini-3-flash-preview`), cooldown model 3 menit pada error `503`/timeout, dan fallback otomatis saat grounding `tools` terkena batas `429`.
 
 ## Rilis v1.0.7 (2026-12-15)
 - [x] **Penyelarasan ke `_shared/aiCore` (`src/ai.ts`, `src/utils/clinicalVision.ts`, `src/lib/aiCore.js`/`.d.ts`):** Rolling model-first di seluruh pool kunci Google sehat (`GEMINI_MODEL_CHAINS.fast` / `.chat`), hapus `gemini-3.8-flash` & `gemini-4-hydrogen`, tambah `thinkingConfig`, cooldown `429`, filter `!p.thought`, batas waktu `15–16` detik per percobaan (`42` detik total), serta pesan galat tanpa istilah teknis penyedia, sambil mempertahankan de-identifikasi PII UU PDP, fallback OpenAI, dan Perplexity `deepSearch`.
