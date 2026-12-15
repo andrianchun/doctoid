@@ -1,5 +1,6 @@
 import type { AttachmentTag } from '../db'
 import { normalizePenunjangText } from './penunjangNormalizer'
+import { GEMINI_MODEL_CHAINS, callGeminiSmart } from '../lib/aiCore'
 
 export interface VisionAttachmentItem {
   id?: string
@@ -36,26 +37,20 @@ export interface ClinicalVisionResult {
   examDate?: string
 }
 
-function getGeminiApiKeys(): string[] {
-  const geminiLocal = localStorage.getItem('doctoid_gemini_key')
-  const aiLocal = localStorage.getItem('doctoid_ai_key')
-  const viteGemini = (import.meta.env as any)?.VITE_GEMINI_API_KEY
-  const envKeys = (import.meta.env as any)?.AI_SHARED_KEYS?.split(',') || []
-
-  const candidates = [geminiLocal, aiLocal, viteGemini, ...envKeys]
-    .filter(Boolean)
-    .map((k: string) => k.trim())
-
-  // Cari key Google (diawali AIza atau AQ.)
-  const googleKeys = candidates.filter((k) => k.startsWith('AIza') || k.startsWith('AQ.'))
-  return Array.from(new Set(googleKeys.length > 0 ? googleKeys : candidates))
+function isGoogleKey(key: string): boolean {
+  return key.startsWith('AIza') || key.startsWith('AQ.')
 }
 
-const VISION_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-flash-lite-latest',
-  'gemini-4-hydrogen',
-]
+function getGeminiApiKeyPools(): { priorityKeys: string[]; sharedKeys: string[] } {
+  const geminiLocal = (localStorage.getItem('doctoid_gemini_key') || '').trim()
+  const aiLocal = (localStorage.getItem('doctoid_ai_key') || '').trim()
+  const viteGemini = String((import.meta.env as any)?.VITE_GEMINI_API_KEY || '').trim()
+  const envKeys = ((import.meta.env as any)?.AI_SHARED_KEYS?.split(',') || []).map((k: string) => k.trim())
+
+  const priorityKeys = Array.from(new Set([geminiLocal, aiLocal].filter((k) => k && isGoogleKey(k))))
+  const sharedKeys = Array.from(new Set([viteGemini, ...envKeys].filter((k) => k && isGoogleKey(k))))
+  return { priorityKeys, sharedKeys }
+}
 
 /**
  * Kompresi & downscale foto sebelum dikirim ke AI Vision.
@@ -143,9 +138,9 @@ export async function analyzeAndClassifyAttachments(
   )
   const imageItems = hydratedAttachments.filter((a) => (a.type?.startsWith('image/') || a.dataUrl?.startsWith('data:image/')) && a.dataUrl)
 
-  // 1. Coba pemrosesan AI Vision Multimodal via Gemini Flash (Prioritas #1: 1-2 detik, Gratis)
-  const keys = getGeminiApiKeys()
-  if (keys.length > 0 && imageItems.length > 0) {
+  // 1. Pemrosesan multimodal cepat (Prioritas #1: 1-2 detik)
+  const { priorityKeys, sharedKeys } = getGeminiApiKeyPools()
+  if (priorityKeys.length + sharedKeys.length > 0 && imageItems.length > 0) {
     try {
       onProgress?.(15, 'Mempersiapkan & mengoptimalkan lampiran...')
       const targetImages = imageItems.slice(0, 10)
@@ -157,7 +152,7 @@ export async function analyzeAndClassifyAttachments(
       )
 
       onProgress?.(45, 'Menganalisis Hasil Lab, EKG, dan Radiologi...')
-      const result = await callGeminiVision(compressedImages, rawText, keys)
+      const result = await callGeminiVision(compressedImages, rawText, priorityKeys, sharedKeys)
       if (result) {
         onProgress?.(85, 'Mengekstrak temuan abnormal...')
         const merged = mergeVisionResult(attachments, result)
@@ -165,7 +160,7 @@ export async function analyzeAndClassifyAttachments(
         return merged
       }
     } catch (err) {
-      console.warn('Gemini Vision gagal, beralih ke heuristik lokal:', err)
+      console.warn('Pemrosesan multimodal gagal, beralih ke heuristik lokal:', err)
     }
   }
 
@@ -194,7 +189,8 @@ interface GeminiVisionParsedOutput {
 async function callGeminiVision(
   images: VisionAttachmentItem[],
   rawText: string,
-  keys: string[]
+  priorityKeys: string[],
+  sharedKeys: string[]
 ): Promise<GeminiVisionParsedOutput | null> {
   const parts: any[] = []
 
@@ -278,47 +274,29 @@ OUTPUT HARUS BERUPA JSON VALID dengan struktur persis seperti ini:
 
   parts.push({ text: prompt })
 
-  // Coba model dan kunci yang tersedia dengan batas waktu (timeout) 20 detik agar screenshot SIMRS beresolusi tinggi selesai dibaca
-  for (const key of keys.slice(0, 3)) {
-    for (const model of VISION_MODELS) {
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts }],
-              generationConfig: {
-                responseMimeType: 'application/json',
-                temperature: 0.1,
-              },
-            }),
-            signal: AbortSignal.timeout(20000),
-          }
-        )
+  try {
+    const smartRes = await callGeminiSmart({
+      priorityKeys,
+      keys: sharedKeys,
+      contents: [{ parts }],
+      chain: GEMINI_MODEL_CHAINS.fast,
+      responseMimeType: 'application/json',
+      generationConfig: { temperature: 0.1 },
+      perAttemptTimeoutMs: 16000,
+      totalBudgetMs: 42000,
+    })
 
-        if (res.ok) {
-          const data = await res.json()
-          const text = data.candidates?.[0]?.content?.parts?.[0]?.text
-          if (text) {
-            return JSON.parse(text)
-          }
-        } else if (res.status === 429 || res.status === 503) {
-          // Kuota penuh atau beban tinggi, coba model / kunci berikutnya
-          continue
-        } else if (res.status === 404 || res.status === 400) {
-          // Model tidak cocok / parameter invalid
-          continue
-        }
-      } catch {
-        // Timeout atau koneksi terputus, coba alternatif model/kunci
-        continue
-      }
-    }
+    const rawTextOut = (smartRes.text || '').trim()
+    if (!rawTextOut) return null
+    const cleaned = rawTextOut
+      .replace(/```json\n?/gi, '')
+      .replace(/```\n?/g, '')
+      .trim()
+    const match = cleaned.match(/\{[\s\S]*\}/)
+    return JSON.parse(match ? match[0] : cleaned) as GeminiVisionParsedOutput
+  } catch {
+    return null
   }
-
-  return null
 }
 
 function mergeVisionResult(

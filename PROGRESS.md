@@ -1,10 +1,13 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.6`
+**Versi Saat Ini:** `1.0.7`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
 
 ## Active Context
-- **Status:** Rilis v1.0.6 live (Web/PWA + OTA). Semua perbaikan parser AI-First, Gemini 4, GCS/TTV, lab GDA, 29 skor klinis/neurologi, dan guardrails sudah terverifikasi & ter-deploy.
+- **Status:** Rilis v1.0.7 live (Web/PWA + OTA). Seluruh jalur pemrosesan teks dan multimodal diselaraskan ke `_shared/aiCore`.
+
+## Rilis v1.0.7 (2026-12-15)
+- [x] **Penyelarasan ke `_shared/aiCore` (`src/ai.ts`, `src/utils/clinicalVision.ts`, `src/lib/aiCore.js`/`.d.ts`):** Rolling model-first di seluruh pool kunci Google sehat (`GEMINI_MODEL_CHAINS.fast` / `.chat`), hapus `gemini-3.8-flash` & `gemini-4-hydrogen`, tambah `thinkingConfig`, cooldown `429`, filter `!p.thought`, batas waktu `15–16` detik per percobaan (`42` detik total), serta pesan galat tanpa istilah teknis penyedia, sambil mempertahankan de-identifikasi PII UU PDP, fallback OpenAI, dan Perplexity `deepSearch`.
 
 ## Checklist Aktif
 - [x] Seluruh perbaikan v1.0.6 terverifikasi di localhost dan dirilis ke produksi (Web/PWA + OTA).
