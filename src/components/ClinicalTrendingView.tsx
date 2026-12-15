@@ -680,7 +680,7 @@ export default function ClinicalTrendingView({ notes, penunjang = [], patientTit
                       <div>
                         <p className="text-xs font-bold text-ink">{formatDate(p.date)}</p>
                         <p className="text-xs text-ink-muted tabular-nums">
-                          {g?.e ? `E${g.e} V${g.v} M${g.m}` : g?.raw || 'Kesadaran compos mentis'}
+                          {g?.e ? `GCS ${g.e}${g.v}${g.m}` : g?.raw || 'Kesadaran compos mentis'}
                         </p>
                       </div>
                       <div className="text-right">

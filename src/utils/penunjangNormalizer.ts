@@ -1,3 +1,5 @@
+import { extractClinicalScoresFromText, isStandaloneClinicalScoreLine } from './pemfisParser'
+
 /**
  * Normalizer tunggal untuk menyeragamkan format penunjang (Lab, EKG, Radiologi)
  * baik untuk data baru (parser, AI, Vision) maupun data lama yang sudah tersimpan.
@@ -153,13 +155,183 @@ function normalizeSinglePenunjangLine(rawLine: string): string {
   return `${bullet}${modalityLabel}: ${finding}`
 }
 
+const SECTION_HEADER_RE = /^(Lab(?:oratorium)?|EKG|ECG|Radiologi)((?:\s*\([^)]+\))?)\s*:\s*(.*)$/i
+
+const LOOSE_LAB_LINE_RE =
+  /^(?:GDA|GDS|GDP|GD2PP|GD\s*stick|GD\s*stik|Gula\s*Darah(?:\s*(?:Stick|Stik|Sewaktu|Acak|Puasa))?|HbA1c|Hb|Hemoglobin|Hct|Ht|Hematokrit|Leuko(?:sit)?|WBC|Trombosit|Trombo|Plt|Eritrosit|RBC|MCV|MCH|MCHC|RDW|LED|Diff|Hitung\s*Jenis|Eosinofil|Basofil|Neutrofil|Limfosit|Monosit|Ureum|Ur\/Cr|Ur|BUN|Kreatinin|Creatinine|Cr|eGFR|Asam\s*Urat|AU|SGOT|SGPT|AST|ALT|OT\/PT|Bilirubin|Albumin|Alb|Globulin|Elektrolit|SE|Na\/K\/Cl|Natrium|Na|Kalium|K|Klorida|Cl|Kalsium|Ca|Magnesium|Mg|Profil\s*Lipid|Kolesterol|Cholesterol|LDL|HDL|Trigliserida|TG|PT\/APTT|PT|APTT|INR|D-?dimer|Fibrinogen|CRP|hs-?CRP|Procalcitonin|PCT|Laktat|Troponin(?:\s*[IT])?|CK-?MB|BNP|NT-?proBNP|TSH|FT4|FT3|BGA|AGD|pH|pCO2|pO2|HCO3|BE|Urinalisis|Urin\s*Lengkap|UL|Keton|Protein\s*Urin)\s*(?:[:=-]\s*\S|\d)/i
+
+const RAD_MODALITY_RE = /^(?:CT\s*Scan|Xray\s*Thorax|MRI)/i
+
+function toBulletLine(body: string): string {
+  const clean = body.replace(/^[-•]\s+/, '').trim()
+  return clean ? `- ${clean}` : ''
+}
+
+function dedupSectionItems(items: string[]): string[] {
+  const out: string[] = []
+  const keyToIdx = new Map<string, number>()
+
+  for (const item of items) {
+    const clean = item.trim()
+    if (!clean) continue
+    const normKey = clean
+      .replace(/^[-•]\s*/, '')
+      .replace(/[↑↓]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase()
+    const existingIdx = keyToIdx.get(normKey)
+    if (existingIdx !== undefined) {
+      if (/[↑↓]/.test(clean) && !/[↑↓]/.test(out[existingIdx])) {
+        out[existingIdx] = clean
+      }
+      continue
+    }
+    keyToIdx.set(normKey, out.length)
+    out.push(clean)
+  }
+
+  return out
+}
+
+/**
+ * Memisahkan baris skor klinis/neurologi (mis. EWS 1, NIHSS 12, Siriraj +2.5)
+ * yang terlanjur masuk ke O_penunjang agar dipindahkan ke O_pemfis tanpa duplikasi.
+ */
+export function splitStrayScoresFromPenunjang(
+  pemfisText?: string,
+  penunjangText?: string
+): { O_pemfis: string; O_penunjang: string } {
+  const curPemfis = (pemfisText || '').trim()
+  const curPenunjang = (penunjangText || '').trim()
+  if (!curPenunjang) {
+    return { O_pemfis: curPemfis, O_penunjang: curPenunjang }
+  }
+
+  const existingScoreKeys = new Set(extractClinicalScoresFromText(curPemfis).map((s) => s.key))
+  const movedLines: string[] = []
+  const keptPenunjangLines: string[] = []
+
+  for (const rawLine of curPenunjang.split('\n')) {
+    const trimmed = rawLine.trim()
+    if (trimmed && isStandaloneClinicalScoreLine(trimmed)) {
+      const extracted = extractClinicalScoresFromText(trimmed)
+      const freshScores = extracted.filter((sc) => !existingScoreKeys.has(sc.key))
+      if (freshScores.length > 0) {
+        freshScores.forEach((sc) => existingScoreKeys.add(sc.key))
+        movedLines.push(freshScores.map((sc) => `${sc.key} ${sc.value}`).join(' | '))
+      }
+      continue
+    }
+    keptPenunjangLines.push(rawLine)
+  }
+
+  const nextPemfis = movedLines.length > 0
+    ? (curPemfis ? `${curPemfis}\n${movedLines.join('\n')}` : movedLines.join('\n'))
+    : curPemfis
+
+  return {
+    O_pemfis: nextPemfis,
+    O_penunjang: keptPenunjangLines.join('\n').trim(),
+  }
+}
+
 export function normalizePenunjangText(raw?: string): string {
   if (!raw || !raw.trim()) return ''
-  return raw
+
+  const normalizedLines = raw
     .split('\n')
-    .map((line) => normalizeSinglePenunjangLine(line))
-    .join('\n')
-    .trim()
+    .flatMap((line) => normalizeSinglePenunjangLine(line).split('\n'))
+    .map((line) => line.trim())
+    .filter(Boolean)
+
+  const sections = new Map<string, { header: string; kind: 'lab' | 'ekg' | 'radiologi'; items: string[] }>()
+  const unassignedLabItems: string[] = []
+  const otherLines: string[] = []
+  let currentSectionKey: string | null = null
+
+  for (const line of normalizedLines) {
+    const headerMatch = line.match(SECTION_HEADER_RE)
+    if (headerMatch) {
+      const rawKind = headerMatch[1].toLowerCase()
+      const kind: 'lab' | 'ekg' | 'radiologi' = rawKind.startsWith('lab')
+        ? 'lab'
+        : rawKind === 'radiologi'
+        ? 'radiologi'
+        : 'ekg'
+      const baseLabel = kind === 'lab' ? 'Lab' : kind === 'radiologi' ? 'Radiologi' : 'EKG'
+      const suffix = headerMatch[2] ? ` ${headerMatch[2].trim()}` : ''
+      const header = `${baseLabel}${suffix}:`
+      const key = `${kind}${suffix.toLowerCase()}`
+      currentSectionKey = key
+      if (!sections.has(key)) {
+        sections.set(key, { header, kind, items: [] })
+      }
+      const inlineRest = headerMatch[3]?.trim()
+      if (inlineRest) {
+        const b = toBulletLine(inlineRest)
+        if (b) sections.get(key)!.items.push(b)
+      }
+      continue
+    }
+
+    const body = line.replace(/^[-•]\s+/, '').trim()
+    if (!body) continue
+
+    if (LOOSE_LAB_LINE_RE.test(body)) {
+      const bullet = toBulletLine(body)
+      if (!bullet) continue
+      const currentSec = currentSectionKey ? sections.get(currentSectionKey) : undefined
+      if (currentSec && currentSec.kind === 'lab') {
+        currentSec.items.push(bullet)
+      } else {
+        unassignedLabItems.push(bullet)
+      }
+      continue
+    }
+
+    if (RAD_MODALITY_RE.test(body)) {
+      const currentSec = currentSectionKey ? sections.get(currentSectionKey) : undefined
+      if (currentSec && currentSec.kind === 'radiologi') {
+        currentSec.items.push(toBulletLine(body))
+      } else {
+        currentSectionKey = null
+        otherLines.push(line)
+      }
+      continue
+    }
+
+    if (currentSectionKey && sections.has(currentSectionKey)) {
+      const bullet = toBulletLine(body)
+      if (bullet) sections.get(currentSectionKey)!.items.push(bullet)
+    } else {
+      otherLines.push(line)
+    }
+  }
+
+  if (unassignedLabItems.length > 0) {
+    const firstLabEntry = Array.from(sections.entries()).find(([, sec]) => sec.kind === 'lab')
+    if (firstLabEntry) {
+      firstLabEntry[1].items = [...unassignedLabItems, ...firstLabEntry[1].items]
+    } else {
+      const rebuilt = new Map<string, { header: string; kind: 'lab' | 'ekg' | 'radiologi'; items: string[] }>()
+      rebuilt.set('lab', { header: 'Lab:', kind: 'lab', items: unassignedLabItems })
+      for (const [k, v] of sections.entries()) rebuilt.set(k, v)
+      sections.clear()
+      for (const [k, v] of rebuilt.entries()) sections.set(k, v)
+    }
+  }
+
+  const blocks: string[] = []
+  for (const sec of sections.values()) {
+    const deduped = dedupSectionItems(sec.items)
+    blocks.push(deduped.length > 0 ? `${sec.header}\n${deduped.join('\n')}` : sec.header)
+  }
+  if (otherLines.length > 0) {
+    blocks.push(...otherLines)
+  }
+
+  return blocks.join('\n\n').trim()
 }
 
 /**

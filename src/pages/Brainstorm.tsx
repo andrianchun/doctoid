@@ -36,7 +36,7 @@ import { ClinicalMediaCard, getMediaCandidateUrls, handleMediaImgError, normaliz
 import { ImageViewerModal, type ViewerImage } from '../components/ImageViewerModal'
 import PredictiveInput from '../components/PredictiveInput'
 import { lineToTerapi, localParse, splitConsultAndAdvis, classifyFragment, synthesizeRegexRule, isGenderToken, isNonTherapyText, extractDemografi, type LocalParseResult } from '../parser'
-import { rapikan, analisisKasus } from '../ai'
+import { rapikan, analisisKasus, hasAvailableAiKey } from '../ai'
 import { buatKonteks, catatTerapi } from '../styleLearning'
 import { formatDate, hariKe, getLocalDateString } from '../utils/dateFormat'
 import DateInput from '../components/DateInput'
@@ -55,9 +55,9 @@ import {
   syncWaInboxToDexie,
   requestBotHistorySync,
 } from '../utils/waInboxSync'
-import { splitTitleAndName, cleanNamaDepan, isValidPatientName } from '../utils/patientName'
+import { splitTitleAndName, cleanNamaDepan, isValidPatientName, isLikelyDoctorMentionInRaw } from '../utils/patientName'
 import { convertToWebP } from '../utils/mediaCompress'
-import { normalizePenunjangText, resolvePenunjangModalityName } from '../utils/penunjangNormalizer'
+import { normalizePenunjangText, resolvePenunjangModalityName, splitStrayScoresFromPenunjang } from '../utils/penunjangNormalizer'
 import {
   evaluateClinicalGuardrails,
   formatClinicalDoseCase,
@@ -453,9 +453,8 @@ export default function Brainstorm() {
         }
       }
 
-      // 2. Analisis AI Vision untuk lampiran (Klasifikasi 4 Badge, PDx, & Temuan Abnormal Lab ↑ / ↓)
+      // 2. Analisis AI Vision untuk lampiran (Klasifikasi 4 Badge & Temuan Abnormal Lab ↑ / ↓)
       let processedAttachments: { id: string; name: string; type: string; dataUrl: string; url?: string; kategori: Kategori; tag?: AttachmentTag }[] = []
-      let visionPdx: TerapiItem[] = []
       let visionPenunjangText = ''
 
       if (item.attachments && item.attachments.length > 0) {
@@ -488,14 +487,6 @@ export default function Brainstorm() {
                 tag: ca.tag,
               }
             })
-          }
-          if (visionRes.pdxSuggestions?.length > 0) {
-            visionPdx = visionRes.pdxSuggestions
-              .filter((p) => !/\b(?:Foto_\d+|image_\d+|\d{12,}\.(?:webp|jpg|jpeg|png))\b/i.test(p.nama_item) && !/\.(?:webp|jpg|jpeg|png)$/i.test(p.nama_item))
-              .map((p) => ({
-                ...lineToTerapi(p.nama_item, today()),
-                kategori: 'Diagnostik',
-              }))
           }
           if (visionRes.penunjangTextSummary) {
             visionPenunjangText = visionRes.penunjangTextSummary
@@ -585,9 +576,13 @@ export default function Brainstorm() {
 
       // Gabungkan teks penunjang dengan ringkasan temuan abnormal lab/EKG/radiologi
       const currentO_penunjang = parsedSoapData.O_penunjang || item.parsed_data?.O_penunjang || form.O_penunjang
-      const finalO_penunjang = visionPenunjangText
+      const rawPenunjangCombined = visionPenunjangText
         ? (currentO_penunjang.trim() ? `${currentO_penunjang.trim()}\n\n${visionPenunjangText}` : visionPenunjangText)
         : currentO_penunjang
+      const rawPemfis = parsedSoapData.O_pemfis || item.parsed_data?.O_pemfis || form.O_pemfis
+      const splitO = splitStrayScoresFromPenunjang(rawPemfis, rawPenunjangCombined)
+      const finalO_pemfis = splitO.O_pemfis
+      const finalO_penunjang = normalizePenunjangText(splitO.O_penunjang)
 
       // JANGAN masukkan ke PDx jika pemeriksaan tersebut sudah ada fotonya / sudah ada hasilnya di O_penunjang
       const hasAttachmentTag = (tag: string) => processedAttachments.some((a) => a.tag?.toLowerCase() === tag.toLowerCase())
@@ -600,15 +595,9 @@ export default function Brainstorm() {
         return false
       }
 
-      // Tambahkan usulan PDx dari vision jika belum ada dan BELUM ada di penunjang
-      const existingPNames = new Set(currentP.map((p) => p.nama_item.trim().toLowerCase()))
-      const newPdx = visionPdx
-        .filter((vp) => !existingPNames.has(vp.nama_item.trim().toLowerCase()))
-        .filter((vp) => !isAlreadyInPenunjang(vp.nama_item))
-
       // Filter seluruh finalP dari item non-terapi & urutkan sesuai tier PDx/PTx
       const finalP = sortTherapyItems(
-        [...currentP, ...newPdx]
+        currentP
           .filter((p) => !isNonTherapyText(p.nama_item))
           .filter((p) => !(p.kategori === 'Diagnostik' && isAlreadyInPenunjang(p.nama_item)))
       )
@@ -627,7 +616,7 @@ export default function Brainstorm() {
         no_rm: parsedSoapData.no_rm || item.parsed_data?.no_rm || form.no_rm,
         jaminan: (parsedSoapData.jaminan as any) || (item.parsed_data?.jaminan as any) || form.jaminan,
         S: parsedSoapData.S || item.parsed_data?.S || form.S,
-        O_pemfis: parsedSoapData.O_pemfis || item.parsed_data?.O_pemfis || form.O_pemfis,
+        O_pemfis: finalO_pemfis,
         O_penunjang: finalO_penunjang,
         A: (parsedSoapData.A && parsedSoapData.A.length > 0 ? parsedSoapData.A : item.parsed_data?.A) || form.A,
         P: finalP,
@@ -813,7 +802,13 @@ export default function Brainstorm() {
     db.brainstormDraft.get(1).then((d) => {
       if (d) {
         setRaw(d.raw)
-        setForm(d.form as FormState)
+        const loadedForm = d.form as FormState
+        const splitDraft = splitStrayScoresFromPenunjang(loadedForm.O_pemfis, loadedForm.O_penunjang)
+        setForm({
+          ...loadedForm,
+          O_pemfis: splitDraft.O_pemfis,
+          O_penunjang: normalizePenunjangText(splitDraft.O_penunjang),
+        })
         setAttachments(d.attachments)
         setHospitalId(d.hospitalId)
         setWardId(d.wardId)
@@ -1471,28 +1466,33 @@ export default function Brainstorm() {
         },
       }
 
-      setForm((prev) => ({
-        ...prev,
-        title: resolvedTitle,
-        nama_depan: resolvedNama,
-        usia: r.usia || prev.usia,
-        no_rm: r.no_rm || prev.no_rm,
-        jaminan: (r.jaminan as any) || prev.jaminan || 'BPJS',
-        tgl_mrs: tglMrs,
-        tgl_onset: tglOnset,
-        S: r.S ? (prev.S && prev.S.trim() !== '-' && prev.S.trim() !== '' ? prev.S + '\n\n' + r.S : r.S) : prev.S,
-        O_pemfis: r.O_pemfis ? (prev.O_pemfis ? prev.O_pemfis + '\n\n' + r.O_pemfis : r.O_pemfis) : prev.O_pemfis,
-        O_penunjang: r.O_penunjang ? (prev.O_penunjang ? prev.O_penunjang + '\n\n' + r.O_penunjang : r.O_penunjang) : prev.O_penunjang,
-        A: r.A && r.A.length > 0 ? r.A : prev.A,
-        P: r.P && r.P.length > 0
-          ? r.P.map((it) => ({
-              ...it,
-              tgl_mulai: tglMrs,
-              tgl_stop: null,
-              status: 'aktif' as const,
-            }))
-          : prev.P,
-      }))
+      setForm((prev) => {
+        const mergedPemfis = r.O_pemfis ? (prev.O_pemfis ? prev.O_pemfis + '\n\n' + r.O_pemfis : r.O_pemfis) : prev.O_pemfis
+        const mergedPenunjang = r.O_penunjang ? (prev.O_penunjang ? prev.O_penunjang + '\n\n' + r.O_penunjang : r.O_penunjang) : prev.O_penunjang
+        const splitO = splitStrayScoresFromPenunjang(mergedPemfis, mergedPenunjang)
+        return {
+          ...prev,
+          title: resolvedTitle,
+          nama_depan: resolvedNama,
+          usia: r.usia || prev.usia,
+          no_rm: r.no_rm || prev.no_rm,
+          jaminan: (r.jaminan as any) || prev.jaminan || 'BPJS',
+          tgl_mrs: tglMrs,
+          tgl_onset: tglOnset,
+          S: r.S ? (prev.S && prev.S.trim() !== '-' && prev.S.trim() !== '' ? prev.S + '\n\n' + r.S : r.S) : prev.S,
+          O_pemfis: splitO.O_pemfis,
+          O_penunjang: normalizePenunjangText(splitO.O_penunjang),
+          A: r.A && r.A.length > 0 ? r.A : prev.A,
+          P: r.P && r.P.length > 0
+            ? r.P.map((it) => ({
+                ...it,
+                tgl_mulai: tglMrs,
+                tgl_stop: null,
+                status: 'aktif' as const,
+              }))
+            : prev.P,
+        }
+      })
 
       // Simpan regex baru jika AI menemukan pola pengenalan baru
       if (r.regex_baru) {
@@ -1617,6 +1617,11 @@ export default function Brainstorm() {
       if (!existing) { patch[k] = incoming; changed.push(k) }
       else if (!existing.includes(incoming)) { patch[k] = existing + '\n' + incoming; changed.push(k) }
     })
+    if (patch.O_pemfis !== undefined || patch.O_penunjang !== undefined) {
+      const splitO = splitStrayScoresFromPenunjang(patch.O_pemfis ?? form.O_pemfis, patch.O_penunjang ?? form.O_penunjang)
+      patch.O_pemfis = splitO.O_pemfis
+      patch.O_penunjang = normalizePenunjangText(splitO.O_penunjang)
+    }
 
     if (data.A.length) {
       const existingNames = new Set(form.A.map((d) => d.nama_diagnosis.toLowerCase().trim()))
@@ -1641,7 +1646,8 @@ export default function Brainstorm() {
       set({ P: [...form.P, lineToTerapi(text, today())] })
       flashHighlight(['P'])
     } else if (cls === 'penunjang') {
-      set({ O_penunjang: form.O_penunjang.trim() ? form.O_penunjang + '\n' + text.trim() : text.trim() })
+      const combined = form.O_penunjang.trim() ? form.O_penunjang + '\n' + text.trim() : text.trim()
+      set({ O_penunjang: normalizePenunjangText(combined) })
       flashHighlight(['O_penunjang'])
     } else {
       set({ S: form.S.trim() ? form.S + '\n' + text.trim() : text.trim() })
@@ -1649,51 +1655,72 @@ export default function Brainstorm() {
     }
   }
 
+  const applyLocalParsedResult = (data: LocalParseResult, isDraftAktif: boolean) => {
+    const isNamaBeda = !!data.nama_depan && (!form.nama_depan || data.nama_depan.toLowerCase() !== form.nama_depan.toLowerCase())
+    const isKasusPenuh = !!data.nama_depan && (!!data.S || !!data.O_pemfis) && (data.A.length > 0 || data.P.length > 0)
+
+    lastParsedRef.current = {
+      raw,
+      hospitalId: hospitalId || undefined,
+      fields: {
+        nama_depan: data.nama_depan || '',
+        no_rm: data.no_rm || '',
+        usia: data.usia || '',
+      },
+    }
+
+    if (isDraftAktif && !isNamaBeda && !isKasusPenuh) {
+      applyMerge(data)
+      notify('Data ditambahkan ke form\nSilakan dicek sebelum disimpan')
+    } else {
+      set({
+        title: data.title || (isNamaBeda ? '' : form.title),
+        nama_depan: data.nama_depan || form.nama_depan,
+        usia: data.usia || (isNamaBeda ? '' : form.usia),
+        no_rm: data.no_rm || (isNamaBeda ? '' : form.no_rm),
+        jaminan: data.jaminan || form.jaminan || 'BPJS',
+        tgl_mrs: data.tgl_mrs || today(),
+        tgl_onset: data.tgl_onset || data.tgl_mrs || today(),
+        S: data.S,
+        O_pemfis: data.O_pemfis,
+        O_penunjang: data.O_penunjang,
+        A: data.A,
+        P: data.P.map((it) => ({ ...it, tgl_mulai: data.tgl_mrs || today(), tgl_stop: null, status: 'aktif' as const })),
+      })
+      notify('Data dimasukkan ke form\nSilakan dicek sebelum disimpan')
+    }
+    setRaw('')
+  }
+
   const parseAi = async () => {
     const isDraftAktif = !!form.nama_depan.trim()
-    // Fase Hemat Token: coba regex lokal dulu, baru panggil AI jika gagal atau ada lampiran gambar (butuh OCR/vision AI)
     const hasImageAttachment = attachments.some((a) => a.type.startsWith('image/'))
-    if (!hasImageAttachment) {
+    const trimmedRaw = raw.trim()
+    const isSmallFragment =
+      isDraftAktif && !hasImageAttachment && trimmedRaw.length > 0 && !trimmedRaw.includes('\n') && trimmedRaw.length < 60
+
+    // Fragmen singkat 1 baris pada draf aktif tetap diproses lokal seketika tanpa boros panggilan AI
+    if (isSmallFragment) {
       const { data, success } = localParse(raw, regexRules)
       if (success) {
-        const isNamaBeda = !!data.nama_depan && (!form.nama_depan || data.nama_depan.toLowerCase() !== form.nama_depan.toLowerCase())
-        const isKasusPenuh = !!data.nama_depan && (!!data.S || !!data.O_pemfis) && (data.A.length > 0 || data.P.length > 0)
-
-        lastParsedRef.current = {
-          raw,
-          hospitalId: hospitalId || undefined,
-          fields: {
-            nama_depan: data.nama_depan || '',
-            no_rm: data.no_rm || '',
-            usia: data.usia || '',
-          },
-        }
-
-        if (isDraftAktif && !isNamaBeda && !isKasusPenuh) {
-          applyMerge(data)
-          notify('Data ditambahkan ke form\nSilakan dicek sebelum disimpan')
-        } else {
-          set({
-            title: data.title || (isNamaBeda ? '' : form.title),
-            nama_depan: data.nama_depan || form.nama_depan,
-            usia: data.usia || (isNamaBeda ? '' : form.usia),
-            no_rm: data.no_rm || (isNamaBeda ? '' : form.no_rm),
-            jaminan: data.jaminan || form.jaminan || 'BPJS',
-            tgl_mrs: data.tgl_mrs || today(),
-            tgl_onset: data.tgl_onset || data.tgl_mrs || today(),
-            S: data.S,
-            O_pemfis: data.O_pemfis,
-            O_penunjang: data.O_penunjang,
-            A: data.A,
-            P: data.P.map((it) => ({ ...it, tgl_mulai: data.tgl_mrs || today(), tgl_stop: null, status: 'aktif' as const })),
-          })
-          notify('Data dimasukkan ke form\nSilakan dicek sebelum disimpan')
-        }
-        setRaw('')
+        applyLocalParsedResult(data, true)
         return
       }
-      // Draft sudah aktif & teks gak berbentuk SOAP penuh → tetap lokal, jangan panggil AI buat fragmen kecil
-      if (isDraftAktif && raw.trim()) {
+      applyFragment(raw)
+      notify('Data ditambahkan ke form\nSilakan dicek sebelum disimpan')
+      setRaw('')
+      return
+    }
+
+    // Jika offline atau belum ada API key, gunakan parser lokal (localParse)
+    const canUseAi = (typeof navigator === 'undefined' || navigator.onLine !== false) && hasAvailableAiKey()
+    if (!canUseAi && !hasImageAttachment) {
+      const { data, success } = localParse(raw, regexRules)
+      if (success) {
+        applyLocalParsedResult(data, isDraftAktif)
+        return
+      }
+      if (isDraftAktif && trimmedRaw) {
         applyFragment(raw)
         notify('Data ditambahkan ke form\nSilakan dicek sebelum disimpan')
         setRaw('')
@@ -1701,22 +1728,33 @@ export default function Brainstorm() {
       }
     }
 
+    // AI-First saat online (Gemini 3.5 Flash-Lite): tangguh untuk format chat IGD yang berubah-ubah
     setBusy('ai')
     try {
       const r = await rapikan(raw, attachments, false)
       const tglMrs = r.tgl_mrs || today()
       const tglOnset = r.tgl_onset || tglMrs
+      const safeName = r.nama_depan && isLikelyDoctorMentionInRaw(raw, r.nama_depan) ? '' : (r.nama_depan || '')
+      const { title: resolvedTitle, nama_depan: resolvedNama } = splitTitleAndName(
+        safeName,
+        safeName ? (r.title || '') : ''
+      )
       lastParsedRef.current = {
         raw,
         hospitalId: hospitalId || undefined,
         fields: {
-          nama_depan: r.nama_depan || '',
+          nama_depan: resolvedNama,
           no_rm: r.no_rm || '',
           usia: r.usia || '',
         },
       }
+      const splitAiO = splitStrayScoresFromPenunjang(r.O_pemfis, r.O_penunjang)
       set({
         ...r,
+        title: resolvedTitle,
+        nama_depan: resolvedNama,
+        O_pemfis: splitAiO.O_pemfis,
+        O_penunjang: normalizePenunjangText(splitAiO.O_penunjang),
         A: sortDiagnosisItems(r.A),
         jaminan: r.jaminan || 'BPJS',
         tgl_mrs: tglMrs,
@@ -1734,7 +1772,7 @@ export default function Brainstorm() {
       })
       await simpanRegexBaru(r.regex_baru)
       setRaw('')
-      const pName = r.nama_depan ? `${r.title ? r.title + ' ' : ''}${r.nama_depan}` : 'Pasien'
+      const pName = resolvedNama ? `${resolvedTitle ? resolvedTitle + ' ' : ''}${resolvedNama}` : 'Pasien'
       notifyParserFinished(pName, 'Catatan medis berhasil dimasukkan ke form', {
         type: 'brainstorm',
         route: '/brainstorm',
@@ -1742,6 +1780,19 @@ export default function Brainstorm() {
       })
       notify(`Catatan medis ${pName} berhasil dimasukkan ke form`)
     } catch (e) {
+      if (!hasImageAttachment && trimmedRaw) {
+        const { data, success } = localParse(raw, regexRules)
+        if (success) {
+          applyLocalParsedResult(data, isDraftAktif)
+          return
+        }
+        if (isDraftAktif) {
+          applyFragment(raw)
+          notify('Data ditambahkan ke form\nSilakan dicek sebelum disimpan')
+          setRaw('')
+          return
+        }
+      }
       notify((e as Error).message)
     } finally {
       setBusy('')
@@ -1754,10 +1805,18 @@ export default function Brainstorm() {
     const existing = regexRules ?? []
     for (const r of rules) {
       if (!r.field || !r.pattern) continue
+      let reg: RegExp
       try {
-        new RegExp(r.pattern, r.flags) // validasi sintaks
+        reg = new RegExp(r.pattern, r.flags) // validasi sintaks
       } catch {
         continue
+      }
+      if (r.field === 'nama_depan') {
+        const m = raw.match(reg)
+        const matchedVal = m?.[1]?.trim() || ''
+        if (!matchedVal || !isValidPatientName(matchedVal) || isLikelyDoctorMentionInRaw(raw, matchedVal)) {
+          continue
+        }
       }
       const dup = existing.some((e) => e.field === r.field && e.pattern === r.pattern)
       if (dup) continue

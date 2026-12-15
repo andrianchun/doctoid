@@ -49,6 +49,81 @@ export interface SpecialNeuroTestEntry {
   side?: 'D' | 'S' | 'Bilat'
 }
 
+export type ClinicalScoreKey =
+  | 'NIHSS'
+  | 'EWS'
+  | 'Siriraj'
+  | 'ICH Score'
+  | 'Graeb'
+  | 'mRS'
+  | 'ASPECTS'
+  | 'ABCD2'
+  | 'Hunt & Hess'
+  | 'Fisher'
+  | 'mFisher'
+  | 'WFNS'
+  | 'FOUR'
+  | 'Gajah Mada'
+  | 'CHA2DS2-VASc'
+  | 'HAS-BLED'
+  | 'Barthel'
+  | 'MMSE'
+  | 'MoCA-Ina'
+  | 'Hughes'
+  | 'EGRIS'
+  | 'mEGOS'
+  | 'MGFA'
+  | 'MG-ADL'
+  | 'EDSS'
+  | 'Hoehn & Yahr'
+  | 'ASIA'
+  | 'qSOFA'
+  | 'SOFA'
+
+export interface ClinicalScoreEntry {
+  key: ClinicalScoreKey
+  value: string
+}
+
+export const CLINICAL_SCORE_CATALOG: {
+  key: ClinicalScoreKey
+  label: string
+  group: 'Stroke & Neurovaskular' | 'Triase & ICU' | 'Neuromuskular, Gerak & Kognitif'
+  placeholder: string
+}[] = [
+  { key: 'NIHSS', label: 'NIHSS (Stroke)', group: 'Stroke & Neurovaskular', placeholder: '0-42' },
+  { key: 'Siriraj', label: 'Siriraj / SSS', group: 'Stroke & Neurovaskular', placeholder: 'mis. +2.5' },
+  { key: 'ICH Score', label: 'ICH Score', group: 'Stroke & Neurovaskular', placeholder: '0-6' },
+  { key: 'Graeb', label: 'Graeb / mGraeb (IVH)', group: 'Stroke & Neurovaskular', placeholder: '0-12' },
+  { key: 'mRS', label: 'mRS (Modified Rankin)', group: 'Stroke & Neurovaskular', placeholder: '0-6' },
+  { key: 'ASPECTS', label: 'ASPECTS (CT)', group: 'Stroke & Neurovaskular', placeholder: '0-10' },
+  { key: 'ABCD2', label: 'ABCD2 (TIA)', group: 'Stroke & Neurovaskular', placeholder: '0-7' },
+  { key: 'Hunt & Hess', label: 'Hunt & Hess (SAH)', group: 'Stroke & Neurovaskular', placeholder: 'I-V / 1-5' },
+  { key: 'Fisher', label: 'Fisher Grade (SAH)', group: 'Stroke & Neurovaskular', placeholder: 'I-IV / 1-4' },
+  { key: 'mFisher', label: 'Modified Fisher (SAH)', group: 'Stroke & Neurovaskular', placeholder: '0-4 / I-IV' },
+  { key: 'WFNS', label: 'WFNS Grade (SAH)', group: 'Stroke & Neurovaskular', placeholder: 'I-V / 1-5' },
+  { key: 'Gajah Mada', label: 'Algoritma Gajah Mada', group: 'Stroke & Neurovaskular', placeholder: 'Perdarahan/Infark' },
+  { key: 'CHA2DS2-VASc', label: 'CHA2DS2-VASc', group: 'Stroke & Neurovaskular', placeholder: '0-9' },
+  { key: 'HAS-BLED', label: 'HAS-BLED', group: 'Stroke & Neurovaskular', placeholder: '0-9' },
+
+  { key: 'EWS', label: 'EWS / NEWS / MEWS', group: 'Triase & ICU', placeholder: '0-20' },
+  { key: 'FOUR', label: 'FOUR Score (Koma)', group: 'Triase & ICU', placeholder: '0-16' },
+  { key: 'qSOFA', label: 'qSOFA', group: 'Triase & ICU', placeholder: '0-3' },
+  { key: 'SOFA', label: 'SOFA Score', group: 'Triase & ICU', placeholder: '0-24' },
+
+  { key: 'Barthel', label: 'Barthel Index', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-100' },
+  { key: 'MMSE', label: 'MMSE', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-30' },
+  { key: 'MoCA-Ina', label: 'MoCA-Ina', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-30' },
+  { key: 'Hughes', label: 'Hughes Scale (GBS)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-6' },
+  { key: 'EGRIS', label: 'EGRIS (GBS)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-7' },
+  { key: 'mEGOS', label: 'mEGOS (GBS)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-12' },
+  { key: 'MGFA', label: 'MGFA Class (MG)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: 'I-V / IIb' },
+  { key: 'MG-ADL', label: 'MG-ADL (MG)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-24' },
+  { key: 'EDSS', label: 'EDSS (MS)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '0-10' },
+  { key: 'Hoehn & Yahr', label: 'Hoehn & Yahr (PD)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: '1-5' },
+  { key: 'ASIA', label: 'ASIA Grade (SCI)', group: 'Neuromuskular, Gerak & Kognitif', placeholder: 'A-E' },
+]
+
 export interface PemfisState {
   // 1. TTV & GCS
   gcs_e: number
@@ -60,6 +135,7 @@ export interface PemfisState {
   rr: string
   suhu: string
   spo2: string
+  clinical_scores?: ClinicalScoreEntry[]
 
   // 2. Status Interna
   ca: boolean // Conjungtiva Anemis
@@ -271,6 +347,222 @@ export const DEFAULT_PEMFIS_STATE: PemfisState = {
   sensorik_tipe: 'normal',
 }
 
+const TOTAL_TO_EVM: Record<number, [number, number, number]> = {
+  15: [4, 5, 6],
+  14: [4, 4, 6],
+  13: [3, 4, 6],
+  12: [3, 4, 5],
+  11: [3, 3, 5],
+  10: [3, 3, 4],
+  9: [2, 3, 4],
+  8: [2, 2, 4],
+  7: [2, 2, 3],
+  6: [1, 2, 3],
+  5: [1, 1, 3],
+  4: [1, 1, 2],
+  3: [1, 1, 1],
+}
+
+export function totalGcsToEvm(tot: number): [number, number, number] {
+  const clamped = Math.max(3, Math.min(15, Math.round(tot)))
+  return TOTAL_TO_EVM[clamped] || [4, 5, 6]
+}
+
+function normalizeGcsVerbal(raw?: string): number | string {
+  const s = (raw || '').trim()
+  if (!s) return 'x'
+  const n = parseInt(s, 10)
+  return Number.isNaN(n) ? s.toLowerCase() : n
+}
+
+export function parseGcsTokens(
+  rawText: string,
+  allowQualitative = true
+): { e: number; v: number | string; m: number; total: number } | null {
+  if (!rawText || !rawText.trim()) return null
+
+  const build = (e: number, vRaw: string | number, m: number) => {
+    const v = typeof vRaw === 'number' ? vRaw : normalizeGcsVerbal(vRaw)
+    const total = e + (typeof v === 'number' ? v : 1) + m
+    return { e, v, m, total }
+  }
+
+  // 1. Format EVM fleksibel: GCS E4V5M6, E 4 V 5 M 6, E2VettM4, E4, V5, M6
+  const evmMatch = rawText.match(
+    /\b(?:GCS\s*[:=-]?\s*)?E\s*[:=-]?\s*([1-4])\s*[,/-]?\s*V\s*[:=-]?\s*([1-5xX]|ett|afasia)?\s*[,/-]?\s*M\s*[:=-]?\s*([1-6])\b/i
+  )
+  if (evmMatch) {
+    return build(parseInt(evmMatch[1], 10), evmMatch[2] || 'x', parseInt(evmMatch[3], 10))
+  }
+
+  // 2. Format total dengan rincian 3 digit dalam kurung: GCS 12 (345), GCS: 15 (4-5-6)
+  const totalWithDigitsMatch = rawText.match(
+    /\bGCS\s*[:=-]?\s*(?:1[0-5]|[3-9])\s*\(\s*([1-4])\s*[-/.\s]?\s*([1-5xX]|ett|afasia)\s*[-/.\s]?\s*([1-6])\s*\)/i
+  )
+  if (totalWithDigitsMatch) {
+    return build(
+      parseInt(totalWithDigitsMatch[1], 10),
+      totalWithDigitsMatch[2],
+      parseInt(totalWithDigitsMatch[3], 10)
+    )
+  }
+
+  // 3. Format 3 digit berlabel GCS: GCS 345, GCS: 3-4-5, GCS 2x4, GCS: Somnolen (345)
+  const labeledThreeDigitMatch = rawText.match(
+    /\bGCS\s*[:=-]?\s*(?:(?:cm|compos\s*mentis|apatis|somnolen|letargi|stupor|sopor|soporokoma|delirium|koma)\s*[,/(:-]?\s*)?([1-4])(?:\s*[-/.]\s*([1-5xX]|ett|afasia)\s*[-/.]\s*([1-6])|([1-5xX])([1-6])|\s+([1-5xX]|ett|afasia)\s+([1-6]))(?![0-9a-zA-Z]|[.,/]\d)/i
+  )
+  if (labeledThreeDigitMatch) {
+    const e = parseInt(labeledThreeDigitMatch[1], 10)
+    const vRaw = labeledThreeDigitMatch[2] || labeledThreeDigitMatch[4] || labeledThreeDigitMatch[6]
+    const mRaw = labeledThreeDigitMatch[3] || labeledThreeDigitMatch[5] || labeledThreeDigitMatch[7]
+    return build(e, vRaw, parseInt(mRaw, 10))
+  }
+
+  // 4. Format 3 digit setelah label Kesadaran/Sensorium atau kata kesadaran: Kesadaran: Somnolen (345), CM 456
+  const kesadaranThreeDigitMatch = rawText.match(
+    /\b(?:(?:kesadaran|sensorium)\s*[:=-]?\s*(?:(?:cm|compos\s*mentis|apatis|somnolen|letargi|stupor|sopor|soporokoma|delirium|koma)\s*[,/(:-]?\s*)?|(?:cm|compos\s*mentis|apatis|somnolen|stupor|sopor|soporokoma|delirium|koma)\s+)\(?\s*([1-4])(?:\s*[-/]\s*([1-5xX]|ett|afasia)\s*[-/]\s*([1-6])|([1-5xX])([1-6]))\s*\)?(?![0-9a-zA-Z]|[.,/]\d)/i
+  )
+  if (kesadaranThreeDigitMatch) {
+    const e = parseInt(kesadaranThreeDigitMatch[1], 10)
+    const vRaw = kesadaranThreeDigitMatch[2] || kesadaranThreeDigitMatch[4]
+    const mRaw = kesadaranThreeDigitMatch[3] || kesadaranThreeDigitMatch[5]
+    return build(e, vRaw, parseInt(mRaw, 10))
+  }
+
+  // 5. Format skor total saja: GCS 12, GCS: 8, GCS 15
+  const totalMatch = rawText.match(/\bGCS\s*[:=-]?\s*(1[0-5]|[3-9])(?![0-9]|[.,]\d)\b/i)
+  if (totalMatch) {
+    const tot = parseInt(totalMatch[1], 10)
+    const [e, v, m] = totalGcsToEvm(tot)
+    return build(e, v, m)
+  }
+
+  // 6. Fallback kesadaran kualitatif bila tidak ada angka GCS sama sekali
+  if (allowQualitative) {
+    const scrubbed = rawText
+      .replace(/\b(?:tidak\s+(?:ada\s+)?|tanpa\s+|bukan\s+|disangkal\s+|riwayat\s+)(?:soporokoma|semi\s*koma|koma|sopor|stupor|somnolen|letargi|delirium|apatis)\b/gi, '')
+      .replace(/\b(?:soporokoma|semi\s*koma|koma|sopor|stupor|somnolen|letargi|delirium|apatis)\s*(?::\s*)?(?:\(\s*-\s*\)|-(?!\w)|negatif|disangkal)/gi, '')
+    if (/\b(?:soporokoma|semi\s*koma|koma)\b/i.test(scrubbed)) return build(1, 1, 1)
+    if (/\b(?:sopor|stupor)\b/i.test(scrubbed)) return build(2, 2, 3)
+    if (/\b(?:somnolen|letargi|delirium)\b/i.test(scrubbed)) return build(3, 4, 5)
+    if (/\bapatis\b/i.test(scrubbed)) return build(3, 4, 6)
+  }
+
+  return null
+}
+
+interface ClinicalScorePattern {
+  key: ClinicalScoreKey
+  regex: RegExp
+  normalize?: (val: string) => string
+  validate?: (rawText: string, match: RegExpExecArray) => boolean
+}
+
+const CLINICAL_SCORE_PATTERNS: ClinicalScorePattern[] = [
+  { key: 'NIHSS', regex: /\b(?:skor\s+)?NIHSS(?:\s*score)?\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*42)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'EWS', regex: /\b(?:skor\s+)?(?:EWS|NEWS2?|MEWS|PEWS|Early\s*Warning\s*Score)\s*[:=-]?\s*(\d{1,2})\b/gi },
+  { key: 'Siriraj', regex: /\b(?:(?:skor\s+)?siriraj(?:\s*stroke\s*score)?|(?:skor\s+)?SSS)\s*[:=]?\s*([+-]?\d{1,2}(?:[.,]\d+)?)\b/gi, normalize: (v) => v.replace(',', '.') },
+  { key: 'ICH Score', regex: /\b(?:(?:skor\s+ICH|ICH\s+score)\s*[:=-]?\s*([0-6](?:\s*\/\s*6)?)|ICH\s*[:=]\s*([0-6](?:\s*\/\s*6)?))\b(?!\s*(?:cc|ml|mm|cm))/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'Graeb', regex: /\b(?:skor\s+)?m?Graeb(?:\s*score)?\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*12)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'mRS', regex: /\b(?:skor\s+mRS|modified\s*rankin(?:\s*scale)?)\s*[:=-]?\s*([0-6])\b/gi },
+  {
+    key: 'mRS',
+    regex: /\bmRS\s*[:=-]?\s*([0-6])\b(?![/.-]\d)/g,
+    validate: (text, match) => {
+      const before = text.slice(Math.max(0, match.index - 24), match.index)
+      return !/\b(?:tgl|tanggal|sebelum|saat|hari|awal|jam|via|indikasi|layak|rencana)\s*$/i.test(before)
+    },
+  },
+  { key: 'ASPECTS', regex: /\b(?:skor\s+)?ASPECTS?(?:\s*score)?\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*10)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'ABCD2', regex: /\b(?:skor\s+)?ABCD2(?:\s*score)?\s*[:=-]?\s*([0-7](?:\s*\/\s*7)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'Hunt & Hess', regex: /\b(?:skor\s+)?(?:Hunt\s*(?:&|and|-|\s)\s*Hess|H\s*&\s*H)(?:\s*(?:grade|score))?\s*[:=-]?\s*(IV|V|III|II|I|[1-5])\b/gi, normalize: (v) => v.toUpperCase() },
+  { key: 'mFisher', regex: /\b(?:skor\s+)?(?:mFisher|modified\s*Fisher)(?:\s*(?:grade|scale|score))?\s*[:=-]?\s*(IV|III|II|I|[0-4])\b/gi, normalize: (v) => v.toUpperCase() },
+  {
+    key: 'Fisher',
+    regex: /\b(?:skor\s+)?Fisher(?:\s*(?:grade|scale|score))?\s*[:=-]?\s*(IV|III|II|I|[1-4])\b/gi,
+    normalize: (v) => v.toUpperCase(),
+    validate: (text, match) => {
+      const before = text.slice(Math.max(0, match.index - 12), match.index)
+      return !/\bmodified\s*$/i.test(before)
+    },
+  },
+  { key: 'WFNS', regex: /\b(?:skor\s+)?WFNS(?:\s*(?:grade|score))?\s*[:=-]?\s*(IV|V|III|II|I|[1-5])\b/gi, normalize: (v) => v.toUpperCase() },
+  { key: 'FOUR', regex: /\b(?:skor\s+FOUR|FOUR\s+score)\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*16)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'FOUR', regex: /\bFOUR\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*16)?)\b/g, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'Gajah Mada', regex: /\b(?:skor|algoritma)\s+Gajah\s*Mada\s*[:=-]?\s*(perdarahan|hemoragik|infark|iskemik|positif|negatif|\+|-)/gi },
+  { key: 'CHA2DS2-VASc', regex: /\b(?:skor\s+)?CHA2?DS2?[\s-]*VASc\s*[:=-]?\s*([0-9])\b/gi },
+  { key: 'HAS-BLED', regex: /\b(?:skor\s+)?HAS[\s-]*BLED\s*[:=-]?\s*([0-9])\b/gi },
+  { key: 'Barthel', regex: /\b(?:skor\s+|indeks\s+)?Barthel(?:\s*index)?\s*[:=-]?\s*(\d{1,3}(?:\s*\/\s*(?:100|20))?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'MMSE', regex: /\b(?:skor\s+)?MMSE\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*30)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'MoCA-Ina', regex: /\b(?:skor\s+)?MoCA(?:[\s-]*Ina)?\s*[:=-]?\s*(\d{1,2}(?:\s*\/\s*30)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  { key: 'Hughes', regex: /\b(?:(?:skor\s+)?Hughes(?:\s*scale|\s*score)?|GBS\s*disability\s*score)\s*[:=-]?\s*([0-6])\b/gi },
+  { key: 'EGRIS', regex: /\b(?:skor\s+)?EGRIS\s*[:=-]?\s*([0-7])\b/gi },
+  { key: 'mEGOS', regex: /\b(?:skor\s+)?mEGOS\s*[:=-]?\s*(\d{1,2})\b/gi },
+  { key: 'MGFA', regex: /\b(?:kelas\s+|skor\s+)?MGFA\s*[:=-]?\s*(V|IV[ab]?|III[ab]?|II[ab]?|I)\b/gi },
+  { key: 'MG-ADL', regex: /\b(?:skor\s+)?MG[\s-]*ADL\s*[:=-]?\s*(\d{1,2})\b/gi },
+  { key: 'EDSS', regex: /\b(?:skor\s+)?EDSS\s*[:=-]?\s*(\d{1,2}(?:[.,]\d)?)\b/gi, normalize: (v) => v.replace(',', '.') },
+  { key: 'Hoehn & Yahr', regex: /\b(?:skor\s+|stadium\s+)?(?:Hoehn\s*(?:&|and|-|\s)\s*Yahr|H\s*&\s*Y)\s*[:=-]?\s*([1-5](?:[.,]5)?)\b/gi, normalize: (v) => v.replace(',', '.') },
+  { key: 'ASIA', regex: /\b(?:(?:skor|grade)\s+ASIA|ASIA\s*(?:impairment\s*scale|grade|score)|AIS\s*grade)\s*[:=-]?\s*([A-E])\b/gi, normalize: (v) => v.toUpperCase() },
+  { key: 'qSOFA', regex: /\b(?:skor\s+)?qSOFA\s*[:=-]?\s*([0-3](?:\s*\/\s*3)?)\b/gi, normalize: (v) => v.replace(/\s+/g, '') },
+  {
+    key: 'SOFA',
+    regex: /\b(?:skor\s+)?SOFA(?:\s*score)?\s*[:=-]?\s*(\d{1,2})\b/gi,
+    validate: (text, match) => {
+      const charBefore = match.index > 0 ? text[match.index - 1] : ''
+      return charBefore.toLowerCase() !== 'q'
+    },
+  },
+]
+
+export function extractClinicalScoresFromText(rawText: string): ClinicalScoreEntry[] {
+  if (!rawText || !rawText.trim()) return []
+  const found: { key: ClinicalScoreKey; value: string; index: number }[] = []
+  const seenKeys = new Set<ClinicalScoreKey>()
+
+  for (const pat of CLINICAL_SCORE_PATTERNS) {
+    pat.regex.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = pat.regex.exec(rawText)) !== null) {
+      if (pat.validate && !pat.validate(rawText, m)) continue
+      const rawVal = (m[1] || m[2] || '').trim()
+      if (!rawVal) continue
+      const value = pat.normalize ? pat.normalize(rawVal) : rawVal
+      if (!seenKeys.has(pat.key)) {
+        seenKeys.add(pat.key)
+        found.push({ key: pat.key, value, index: m.index })
+      }
+    }
+  }
+
+  found.sort((a, b) => a.index - b.index)
+  return found.map(({ key, value }) => ({ key, value }))
+}
+
+export function isStandaloneClinicalScoreLine(line: string): boolean {
+  const cleaned = line
+    .replace(/^[-•*_~#\s]+/, '')
+    .replace(/^Skor(?:\s*(?:Klinis|Neurologis|Neuro))?\s*[:-]?\s*/i, '')
+    .trim()
+  if (!cleaned) return false
+
+  const segments = cleaned
+    .split(/\s*(?:\||;|,(?!\d))\s*/)
+    .map((s) => s.replace(/^Skor(?:\s*(?:Klinis|Neurologis|Neuro))?\s*[:-]?\s*/i, '').trim())
+    .filter(Boolean)
+
+  if (segments.length === 0) return false
+
+  return segments.every((seg) =>
+    CLINICAL_SCORE_PATTERNS.some((pat) => {
+      pat.regex.lastIndex = 0
+      const m = pat.regex.exec(seg)
+      if (!m) return false
+      if (pat.validate && !pat.validate(seg, m)) return false
+      return m[0].trim().length === seg.length
+    })
+  )
+}
+
 /**
  * Format string klinis rapi dari objek PemfisState
  * Terstruktur berurutan: TTV -> Status Interna -> Status Lokalis -> Status Neurologis
@@ -280,8 +572,7 @@ export function generatePemfisText(s: PemfisState): string {
 
   // 1. TTV & GCS
   lines.push('[Tanda-Tanda Vital & GCS]')
-  const totalGcs = (typeof s.gcs_v === 'number') ? s.gcs_e + s.gcs_v + s.gcs_m : s.gcs_e + 1 + s.gcs_m
-  lines.push(`- GCS: E${s.gcs_e}V${s.gcs_v}M${s.gcs_m} (Total: ${totalGcs})`)
+  lines.push(`- GCS: ${s.gcs_e}${s.gcs_v}${s.gcs_m}`)
   
   const ttvParts: string[] = []
   if (s.td_systolic && s.td_diastolic) ttvParts.push(`TD: ${s.td_systolic}/${s.td_diastolic} mmHg`)
@@ -291,6 +582,10 @@ export function generatePemfisText(s: PemfisState): string {
   if (s.spo2) ttvParts.push(`SpO2: ${s.spo2}%`)
   if (ttvParts.length > 0) {
     lines.push(`- ${ttvParts.join(' | ')}`)
+  }
+  const validScores = (s.clinical_scores || []).filter((sc) => sc.value.trim())
+  if (validScores.length > 0) {
+    lines.push(`- Skor: ${validScores.map((sc) => `${sc.key} ${sc.value.trim()}`).join(' | ')}`)
   }
 
   // 2. Status Interna
@@ -558,14 +853,16 @@ export function parsePemfisFromText(rawText: string): PemfisState {
 
   const text = rawText
 
-  // 1. Ekstraksi GCS
-  const evmMatch = text.match(/\b(?:GCS\s*[:-]?\s*)?E([1-4])\s*V([1-5X]|ett|afasia)?\s*M([1-6])\b/i)
-  if (evmMatch) {
-    s.gcs_e = parseInt(evmMatch[1], 10)
-    const vRaw = evmMatch[2] || '5'
-    const vNum = parseInt(vRaw, 10)
-    s.gcs_v = isNaN(vNum) ? vRaw.toLowerCase() : vNum
-    s.gcs_m = parseInt(evmMatch[3], 10)
+  // 1. Ekstraksi GCS & Skor Klinis
+  const gcsParsed = parseGcsTokens(text)
+  if (gcsParsed) {
+    s.gcs_e = gcsParsed.e
+    s.gcs_v = gcsParsed.v
+    s.gcs_m = gcsParsed.m
+  }
+  const parsedScores = extractClinicalScoresFromText(text)
+  if (parsedScores.length > 0) {
+    s.clinical_scores = parsedScores
   }
 
   // TTV

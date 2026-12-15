@@ -11,6 +11,9 @@ import {
   type ProvokasiPunggungId,
   type SpecialNeuroTestEntry,
   type SpecialNeuroTestName,
+  type ClinicalScoreEntry,
+  type ClinicalScoreKey,
+  CLINICAL_SCORE_CATALOG,
   parsePemfisFromText,
 } from '../utils/pemfisParser'
 import {
@@ -22,7 +25,7 @@ import {
   mapMarkerToRegion,
 } from '../utils/anatomyRegions'
 import { formatDate } from '../utils/dateFormat'
-import CustomSelect from './CustomSelect'
+import CustomSelect, { type SelectOption } from './CustomSelect'
 
 export interface AnatomyHistoryEntry {
   date: string
@@ -55,6 +58,8 @@ export const ClinicalAnatomyMap: React.FC<ClinicalAnatomyMapProps> = ({
   const gcsSnapshotRef = useRef<{ gcs_e: number; gcs_v: number | string; gcs_m: number } | null>(null)
   const [editingTtv, setEditingTtv] = useState(false)
   const ttvSnapshotRef = useRef<Partial<PemfisState> | null>(null)
+  const [editingScores, setEditingScores] = useState(false)
+  const scoresSnapshotRef = useRef<ClinicalScoreEntry[] | null>(null)
 
   const evals = useMemo(() => evaluateAnatomyRegions(state), [state])
   const overview = useMemo(() => extractOverviewSummary(state), [state])
@@ -441,7 +446,7 @@ export const ClinicalAnatomyMap: React.FC<ClinicalAnatomyMapProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0 space-y-2 text-xs">
                       <p className="font-medium text-slate-700 tabular-nums">
-                        <span className={overview.gcsLabel.includes('(15)') ? 'font-bold text-slate-900' : 'font-bold text-rose-600'}>
+                        <span className={overview.gcsNormal ? 'font-bold text-slate-900' : 'font-bold text-rose-600'}>
                           GCS {overview.gcsLabel}
                         </span>
                         {' · '}
@@ -533,7 +538,7 @@ export const ClinicalAnatomyMap: React.FC<ClinicalAnatomyMapProps> = ({
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-medium text-slate-700 tabular-nums">
-                      <span className={overview.gcsLabel.includes('(15)') ? 'font-bold text-slate-900' : 'font-bold text-rose-600'}>
+                      <span className={overview.gcsNormal ? 'font-bold text-slate-900' : 'font-bold text-rose-600'}>
                         GCS {overview.gcsLabel}
                       </span>
                       {' · '}
@@ -661,17 +666,20 @@ export const ClinicalAnatomyMap: React.FC<ClinicalAnatomyMapProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs tabular-nums">
-                      {overview.ttv.map((t) => (
-                        <div key={t.label} className="flex items-baseline gap-1.5">
-                          <span className="text-slate-500 font-medium">{t.label}</span>
-                          <span className={`font-bold ${t.abnormal ? 'text-rose-600' : 'text-slate-900'}`}>
-                            {t.value}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs leading-snug text-slate-700 tabular-nums">
+                      {overview.ttv.map((t, idx) => (
+                        <React.Fragment key={t.label}>
+                          {idx > 0 && <span className="text-slate-400">{' · '}</span>}
+                          <span className="whitespace-nowrap">
+                            <span className="text-slate-500 font-medium">{t.label} </span>
+                            <span className={`font-bold ${t.abnormal ? 'text-rose-600' : 'text-slate-900'}`}>
+                              {t.value}
+                            </span>
                           </span>
-                        </div>
+                        </React.Fragment>
                       ))}
-                    </div>
+                    </p>
                     {editable && onUpdateState && (
                       <button
                         type="button"
@@ -702,7 +710,204 @@ export const ClinicalAnatomyMap: React.FC<ClinicalAnatomyMapProps> = ({
                 )}
               </div>
 
-              {/* Baris 3: Temuan positif langsung (hanya tampil bila ada temuan abnormal) */}
+              {/* Baris 3: Skor Klinis & Neurologi (NIHSS, EWS, Siriraj/SSS, ICH Score, Graeb, dll.) */}
+              {(overview.scores.length > 0 || (editable && onUpdateState)) && (
+                <div className="py-2.5 space-y-2">
+                  {editingScores && editable && onUpdateState ? (
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0 space-y-2 text-xs">
+                        {(state.clinical_scores || []).length > 0 && (
+                          <div className="space-y-1.5">
+                            {(state.clinical_scores || []).map((sc) => {
+                              const meta = CLINICAL_SCORE_CATALOG.find((c) => c.key === sc.key)
+                              return (
+                                <div key={sc.key} className="flex items-center justify-between gap-2">
+                                  <span className="text-slate-700 font-semibold truncate">{sc.key}</span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <input
+                                      type="text"
+                                      value={sc.value}
+                                      onChange={(e) =>
+                                        onUpdateState((p) => ({
+                                          ...p,
+                                          clinical_scores: (p.clinical_scores || []).map((item) =>
+                                            item.key === sc.key ? { ...item, value: e.target.value } : item
+                                          ),
+                                        }))
+                                      }
+                                      placeholder={meta?.placeholder || 'Skor'}
+                                      className="w-24 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-center font-bold tabular-nums outline-none focus:bg-white focus:border-primary"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateState((p) => ({
+                                          ...p,
+                                          clinical_scores: (p.clinical_scores || []).filter((item) => item.key !== sc.key),
+                                        }))
+                                      }
+                                      aria-label={`Hapus skor ${sc.key}`}
+                                      title={`Hapus ${sc.key}`}
+                                      className="size-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+
+                        {(() => {
+                          const activeKeys = new Set((state.clinical_scores || []).map((s) => s.key))
+                          const quickKeys: ClinicalScoreKey[] = [
+                            'NIHSS',
+                            'EWS',
+                            'Siriraj',
+                            'ICH Score',
+                            'Graeb',
+                            'mRS',
+                            'ASPECTS',
+                            'ABCD2',
+                          ]
+                          const availableQuick = quickKeys.filter((k) => !activeKeys.has(k))
+                          const scoreOptions: SelectOption[] = []
+                          const groups = ['Stroke & Neurovaskular', 'Triase & ICU', 'Neuromuskular, Gerak & Kognitif'] as const
+                          for (const grp of groups) {
+                            const itemsInGrp = CLINICAL_SCORE_CATALOG.filter((c) => c.group === grp && !activeKeys.has(c.key))
+                            if (itemsInGrp.length > 0) {
+                              scoreOptions.push({ value: `__hdr_${grp}`, label: grp, isHeader: true })
+                              for (const it of itemsInGrp) {
+                                scoreOptions.push({ value: it.key, label: it.label })
+                              }
+                            }
+                          }
+                          return (
+                            <>
+                              {availableQuick.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {availableQuick.map((k) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateState((p) => ({
+                                          ...p,
+                                          clinical_scores: [...(p.clinical_scores || []), { key: k, value: '' }],
+                                        }))
+                                      }
+                                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                                    >
+                                      + {k}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              {scoreOptions.length > 0 && (
+                                <CustomSelect
+                                  value=""
+                                  onChange={(val) => {
+                                    const k = val as ClinicalScoreKey
+                                    if (!k || activeKeys.has(k)) return
+                                    onUpdateState((p) => ({
+                                      ...p,
+                                      clinical_scores: [...(p.clinical_scores || []), { key: k, value: '' }],
+                                    }))
+                                  }}
+                                  options={scoreOptions}
+                                  placeholder="+ Pilih skor neuro lainnya..."
+                                  ariaLabel="Pilih skor klinis atau neurologi"
+                                  buttonClassName="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+                                />
+                              )}
+                            </>
+                          )
+                        })()}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateState((p) => ({
+                              ...p,
+                              clinical_scores: (p.clinical_scores || []).filter((sc) => sc.value.trim().length > 0),
+                            }))
+                            scoresSnapshotRef.current = null
+                            setEditingScores(false)
+                          }}
+                          aria-label="Simpan Skor Klinis"
+                          title="Simpan"
+                          className="size-7 rounded-lg text-emerald-600 hover:bg-emerald-50 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Check size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (scoresSnapshotRef.current) {
+                              const snap = scoresSnapshotRef.current
+                              onUpdateState((p) => ({ ...p, clinical_scores: snap }))
+                            }
+                            scoresSnapshotRef.current = null
+                            setEditingScores(false)
+                          }}
+                          aria-label="Batal ubah Skor Klinis"
+                          title="Batal"
+                          className="size-7 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : overview.scores.length > 0 ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs leading-snug text-slate-700 tabular-nums">
+                        {overview.scores.map((sc, idx) => (
+                          <React.Fragment key={sc.key}>
+                            {idx > 0 && <span className="text-slate-400">{' · '}</span>}
+                            <span className="whitespace-nowrap">
+                              <span className="text-slate-500 font-medium">{sc.key} </span>
+                              <span className={`font-bold ${sc.abnormal ? 'text-rose-600' : 'text-slate-900'}`}>
+                                {sc.value}
+                              </span>
+                            </span>
+                          </React.Fragment>
+                        ))}
+                      </p>
+                      {editable && onUpdateState && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            scoresSnapshotRef.current = (state.clinical_scores || []).map((s) => ({ ...s }))
+                            setEditingScores(true)
+                          }}
+                          aria-label="Ubah Skor Klinis"
+                          title="Ubah Skor Klinis"
+                          className="size-7 rounded-lg text-slate-500 hover:text-primary hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        >
+                          <Pencil size={13} />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          scoresSnapshotRef.current = (state.clinical_scores || []).map((s) => ({ ...s }))
+                          setEditingScores(true)
+                        }}
+                        className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                      >
+                        + Skor Neuro / EWS
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Baris 4: Temuan positif langsung (hanya tampil bila ada temuan abnormal) */}
               {overview.positiveRegions.length > 0 && (
                 <div className="pt-2.5">
                   <div className="divide-y divide-slate-100">

@@ -1,4 +1,4 @@
-import type { PemfisState, LokalisMarker, ProvokasiPunggungId } from './pemfisParser'
+import type { PemfisState, LokalisMarker, ProvokasiPunggungId, ClinicalScoreKey } from './pemfisParser'
 
 export type AnatomyRegionId =
   | 'kepala_neuro'
@@ -644,12 +644,50 @@ export function evaluateAnatomyRegions(state: PemfisState): Record<AnatomyRegion
 export interface OverviewSummary {
   kuLabel: string
   gcsLabel: string
+  gcsNormal: boolean
   ttv: { label: string; value: string; abnormal: boolean }[]
+  scores: { key: ClinicalScoreKey; value: string; abnormal: boolean }[]
   positiveRegions: { id: AnatomyRegionId; shortLabel: string; summary: string }[]
+}
+
+function isClinicalScoreAbnormal(key: ClinicalScoreKey, rawValue: string): boolean {
+  const v = rawValue.trim()
+  if (!v) return false
+  const numMatch = v.match(/^([+-]?\d+(?:[.,]\d+)?)/)
+  const num = numMatch ? parseFloat(numMatch[1].replace(',', '.')) : NaN
+  const upper = v.toUpperCase()
+
+  switch (key) {
+    case 'EWS':
+    case 'NIHSS':
+    case 'Graeb':
+      return Number.isFinite(num) && num >= 5
+    case 'ICH Score':
+      return Number.isFinite(num) && num >= 2
+    case 'mRS':
+      return Number.isFinite(num) && num >= 3
+    case 'ASPECTS':
+      return Number.isFinite(num) && num > 0 && num <= 7
+    case 'ABCD2':
+      return Number.isFinite(num) && num >= 4
+    case 'Hunt & Hess':
+    case 'Fisher':
+    case 'mFisher':
+    case 'WFNS':
+      return (Number.isFinite(num) && num >= 3) || /^(?:III|IV|V)$/.test(upper)
+    case 'FOUR':
+      return Number.isFinite(num) && num <= 12
+    case 'qSOFA':
+    case 'SOFA':
+      return Number.isFinite(num) && num >= 2
+    default:
+      return false
+  }
 }
 
 export function extractOverviewSummary(state: PemfisState): OverviewSummary {
   const gcsTotal = (typeof state.gcs_v === 'number' ? state.gcs_v : 1) + state.gcs_e + state.gcs_m
+  const gcsNormal = gcsTotal >= 15 && typeof state.gcs_v === 'number'
   const kuLabel =
     gcsTotal >= 15
       ? 'Compos Mentis'
@@ -661,7 +699,7 @@ export function extractOverviewSummary(state: PemfisState): OverviewSummary {
       ? 'Sopor'
       : 'Koma'
 
-  const gcsLabel = `E${state.gcs_e}V${state.gcs_v}M${state.gcs_m} (${gcsTotal})`
+  const gcsLabel = `${state.gcs_e}${state.gcs_v}${state.gcs_m}`
 
   const tdSys = parseInt(state.td_systolic || '0', 10)
   const tdDia = parseInt(state.td_diastolic || '0', 10)
@@ -698,6 +736,14 @@ export function extractOverviewSummary(state: PemfisState): OverviewSummary {
     },
   ]
 
+  const scores = (state.clinical_scores || [])
+    .filter((sc) => sc.value.trim().length > 0)
+    .map((sc) => ({
+      key: sc.key,
+      value: sc.value.trim(),
+      abnormal: isClinicalScoreAbnormal(sc.key, sc.value),
+    }))
+
   const evals = evaluateAnatomyRegions(state)
   const positiveRegions = ANATOMY_REGIONS.map((m) => evals[m.id])
     .filter((ev) => ev.abnormal && ev.positiveFindings.length > 0)
@@ -707,7 +753,7 @@ export function extractOverviewSummary(state: PemfisState): OverviewSummary {
       summary: ev.positiveFindings.slice(0, 2).join(' · '),
     }))
 
-  return { kuLabel, gcsLabel, ttv, positiveRegions }
+  return { kuLabel, gcsLabel, gcsNormal, ttv, scores, positiveRegions }
 }
 
 export type RegionTrendDelta = 'improved' | 'worsened' | 'same'

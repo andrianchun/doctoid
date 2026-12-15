@@ -42,7 +42,13 @@ function cheapestFirst(keys: string[]): string[] {
   return keys.toSorted((a, b) => (PROVIDER_COST_TIER[getProvider(a)] ?? 99) - (PROVIDER_COST_TIER[getProvider(b)] ?? 99))
 }
 
-const GOOGLE_MODELS = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3.8-flash']
+export function hasAvailableAiKey(): boolean {
+  return getAllKeys().length > 0
+}
+
+/* Jalur Model Terpisah: Lite untuk parsing/OCR cepat & rendah halusinasi; Gemini 4 Hydrogen untuk analisis/konsultasi klinis */
+const LITE_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-4-hydrogen']
+const ANALYSIS_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-flash-latest']
 
 function getPplxKeys(): string[] {
   const local = localStorage.getItem('doctoid_pplx_key')
@@ -137,8 +143,8 @@ export async function rapikan(text: string, attachments: { type: string; dataUrl
           }),
         })
       } else {
-        // Google Gemini model fallback chain - Multimodal (Teks, Foto, Audio VN, Video Kejang, PDF Lab)
-        const googleModels = GOOGLE_MODELS
+        // Google Gemini Lite fallback chain - Cepat & rendah halusinasi untuk parsing SOAP, OCR, VN, PDF
+        const googleModels = LITE_MODELS
         const parts: any[] = [{ text: systemPrompt + '\n\n[INPUT KASUS]\n' + (sanitizedText || 'Tolong rapikan media/data klinis ini sesuai schema JSON.') }]
         for (const att of attachments) {
           if (
@@ -248,16 +254,19 @@ export async function analisisKasus(formStateStr: string): Promise<AnalisisResul
           }),
         })
       } else if (provider === 'google') {
-        const googleModels = GOOGLE_MODELS
+        const googleModels = ANALYSIS_MODELS
         for (let mIdx = 0; mIdx < googleModels.length; mIdx++) {
           const model = googleModels[mIdx]
+          const generationConfig = model.startsWith('gemini-4-')
+            ? { responseMimeType: 'application/json' }
+            : { responseMimeType: 'application/json', temperature: 0.1 }
           res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: [{ parts: [{ text: `Data Buku Log Pasien saat ini:\n\n${formStateStr}\n\nLakukan analisis klinis, tambahkan terapi/diagnosis yang tertinggal atau koreksi bila ada kontraindikasi.` }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+              generationConfig,
             }),
           })
           const isLastModel = mIdx === googleModels.length - 1
@@ -335,7 +344,7 @@ export async function chatPasien(messages: ChatMsg[], konteksPasien: string): Pr
           role: m.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: m.content }]
         }))
-        const googleModels = GOOGLE_MODELS
+        const googleModels = ANALYSIS_MODELS
         for (let mIdx = 0; mIdx < googleModels.length; mIdx++) {
           const model = googleModels[mIdx]
           res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
@@ -490,7 +499,7 @@ Aturan ekstraksi:
           }),
         })
       } else {
-        const googleModels = GOOGLE_MODELS
+        const googleModels = LITE_MODELS
         const b64 = attachment.dataUrl.split(',')[1]
         const parts: any[] = [
           { text: promptText },

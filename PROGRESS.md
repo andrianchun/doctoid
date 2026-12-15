@@ -1,19 +1,24 @@
 # PROGRESS.md — DOCTO.ID (`docto.id`)
 
-**Versi Saat Ini:** `1.0.5`
+**Versi Saat Ini:** `1.0.6`
 **Firebase Project:** `docto-id` (Blaze Plan — Hosting, Firestore, Auth, Storage)
 
 ## Active Context
-- **Status:** v1.0.5 dirilis (Keamanan, Dual-Theme Terang/Gelap, Tata Letak Desktop, Modal & Pipeline Klinis).
+- **Status:** Rilis v1.0.6 live (Web/PWA + OTA). Semua perbaikan parser AI-First, Gemini 4, GCS/TTV, lab GDA, 29 skor klinis/neurologi, dan guardrails sudah terverifikasi & ter-deploy.
 
 ## Checklist Aktif
-- [ ] Uji langsung tampilan `https://docto-id.web.app` (Mode Terang & Gelap, HP 375px & Desktop) dan siapkan `WA_BOT_API_KEY` di VM jika mengaktifkan proteksi bearer pada gateway WA.
+- [x] Seluruh perbaikan v1.0.6 terverifikasi di localhost dan dirilis ke produksi (Web/PWA + OTA).
 
 ## Known Issues & Pitfalls
 - **Firebase Storage Belum Diaktifkan di Console (`docto-id`):** Deploy `storage:rules` dilewati otomatis; file [storage.rules](storage.rules) siap dideploy begitu Storage diinisialisasi via Firebase Console. `scripts/release.js` menargetkan `--only hosting,firestore:rules`.
 
 ## Next Step Exact
-- Pantau `UpdaterAlert` dan alur harian di web/APK v1.0.5; lanjutkan pengembangan fitur berikutnya dari kondisi bersih.
+- Pantau UpdaterAlert v1.0.6 di web/APK dan sinkronkan `scripts/wa-bot/server.js` ke VM Doctobot saat diperlukan.
+
+## Rilis v1.0.6 (2026-12-15)
+- [x] **Upgrade Gemini 4 & Parser AI-First + Proteksi Nama DPJP (`src/ai.ts`, `src/utils/clinicalVision.ts`, `src/pages/Brainstorm.tsx`, `src/parser.ts`, `src/utils/patientName.ts`, `src/prompts.ts`, `scripts/wa-bot/server.js`):** Routing model ke `gemini-3.5-flash-lite` (parsing/vision) & `gemini-4-hydrogen` (analisis/chat tanpa `temperature`), mode Brainstorm AI-First dengan fallback lokal offline, blokir nama dokter/DPJP agar tidak masuk sebagai `nama_depan`, dan penurunan `regexRules` ke fallback Step 4.
+- [x] **Pemfis GCS/TTV, Konsolidasi Lab GDA/GDS & 29 Skor Klinis/Neurologi (`src/utils/pemfisParser.ts`, `src/components/ClinicalAnatomyMap.tsx`, `src/utils/penunjangNormalizer.ts`, `src/utils/activeRecordNormalizer.ts`, `src/utils/visitePemfis.ts`, `src/utils/anatomyRegions.ts`):** Perbaikan default GCS non-456 & tampilan ringkas `GCS 456` tanpa `EVM` + spasi TTV rapat, konsolidasi `GDA`/`GDS` ke seksi `Lab:`, serta pemindahan `EWS` + 28 skor neurologi/klinis (`NIHSS`, `Siriraj`, `ICH`, `Graeb`, dll.) ke `O_pemfis` dengan editor interaktif 2-arah.
+- [x] **Akurasi Guardrails & PDx (`src/utils/clinicalGuardrails.ts`, `src/utils/clinicalExtractor.ts`):** Hentikan auto-inject `HbA1c`/AI Vision `pdxSuggestions`, kenali alias `Konsul Ipd`/`Interna`/`Penyakit Dalam` untuk mencegah duplikasi saran `Sp.PD`, dan filter negasi EKG normal agar tidak memicu false-positive `Troponin I`/`Sp.JP`.
 
 ## Rilis v1.0.5 (2026-12-15)
 - [x] **Keamanan, Rules & Dependensi:** Lepas tracking Git `public/media/`, blokir `media/**` di `firebase.json` + tambah security headers, perketat `storage.rules` & `firestore.rules` (`ownerUid`), tambah CORS allowlist/rate-limit/anti-IDM fallback MIME di `scripts/wa-bot/server.js`, hapus hardcode UID di `waInboxSync.ts`, perbaiki `oxlint`, dan jalankan `npm audit fix`.

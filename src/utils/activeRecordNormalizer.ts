@@ -8,9 +8,10 @@ import {
   sortDiagnosisItems,
   sortTherapyItems,
 } from './clinicalGuardrails'
+import { normalizePenunjangText, splitStrayScoresFromPenunjang } from './penunjangNormalizer'
 import { triggerCloudSync } from '../sync'
 
-const ACTIVE_NORM_FLAG = 'doctoid_active_norm_v3'
+const ACTIVE_NORM_FLAG = 'doctoid_active_norm_v4'
 
 const PDX_NOUN_RE =
   /\b(?:ct[\s-]?scan|msct|mri|usg|ekg|ecg|xray|x-ray|rontgen|ro\s+thorax|foto\s+thorax|bga|agd|kultur|darah\s*lengkap|dl|elektrolit|se(?:\s+darah|\s+urin(?:e)?)?|hba1c|gda|gds|gdp|gd2pp|profil\s*lipid|lipid\s*profile|kolesterol|cholesterol|ldl|hdl|trigliserida|triglyceride|au|asam\s*urat|uric\s*acid|ur\/cr|ureum|kreatinin|sgot|sgpt|albumin|fh|faal\s*(?:hemostasis|ginjal|hati)|pt\/?aptt|inr|d-?dimer|tcm|genexpert|procalcitonin|laktat|tsh|ft4|ck-?mb|bnp|nt-?probnp|lp|lumbal\s*pungsi|lcs|csf|tcd|eeg|emg|echo|holter|treadmill|cag|spirometri|funduskopi|konsul|raber|alih\s*rawat)\b/i
@@ -156,28 +157,56 @@ export async function normalizeActiveRecordsOnce(): Promise<number> {
         const extracted = extractStrayDxFromP(repaired ? repaired.A : n.A || [], repaired ? repaired.P : n.P || [])
         const nextA = normalizeDiagnosisList(extracted.A)
         const nextP = normalizeTherapyList(extracted.P)
+        const splitO = splitStrayScoresFromPenunjang(n.O_pemfis || '', n.O_penunjang || '')
+        const nextPemfis = splitO.O_pemfis
+        const nextPenunjang = normalizePenunjangText(splitO.O_penunjang)
         if (
           nextS !== n.S ||
+          nextPemfis !== (n.O_pemfis || '') ||
+          nextPenunjang !== (n.O_penunjang || '') ||
           JSON.stringify(nextA) !== JSON.stringify(n.A || []) ||
           JSON.stringify(nextP) !== JSON.stringify(n.P || [])
         ) {
-          await db.progressNotes.update(n.id, { S: nextS, A: nextA, P: nextP })
+          await db.progressNotes.update(n.id, {
+            S: nextS,
+            O_pemfis: nextPemfis,
+            O_penunjang: nextPenunjang,
+            A: nextA,
+            P: nextP,
+          })
           updatedCount++
         }
       }
     }
 
     const draft = await db.brainstormDraft.get(1)
-    const draftForm = draft?.form as { A?: DiagnosisItem[]; P?: TerapiItem[]; [k: string]: unknown } | undefined
+    const draftForm = draft?.form as {
+      O_pemfis?: string
+      O_penunjang?: string
+      A?: DiagnosisItem[]
+      P?: TerapiItem[]
+      [k: string]: unknown
+    } | undefined
     if (draftForm) {
       const nextA = normalizeDiagnosisList(draftForm.A || [])
       const nextP = normalizeTherapyList(draftForm.P || [])
+      const splitDraft = splitStrayScoresFromPenunjang(draftForm.O_pemfis || '', draftForm.O_penunjang || '')
+      const nextPemfis = splitDraft.O_pemfis
+      const nextPenunjang = normalizePenunjangText(splitDraft.O_penunjang)
       if (
+        nextPemfis !== (draftForm.O_pemfis || '') ||
+        nextPenunjang !== (draftForm.O_penunjang || '') ||
         JSON.stringify(nextA) !== JSON.stringify(draftForm.A || []) ||
         JSON.stringify(nextP) !== JSON.stringify(draftForm.P || [])
       ) {
         await db.brainstormDraft.update(1, {
-          form: { ...draftForm, A: nextA, P: nextP },
+          form: {
+            ...draftForm,
+            O_pemfis: nextPemfis,
+            O_penunjang: nextPenunjang,
+            A: nextA,
+            P: nextP,
+          },
         })
         updatedCount++
       }

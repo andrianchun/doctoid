@@ -385,12 +385,15 @@ function isValidWaName(candidate) {
   if (!candidate || candidate.length < 2 || candidate.length > 40) return false
   const lower = candidate.toLowerCase().trim()
 
-  // Karakter non-nama terlarang
+  // Karakter non-nama terlarang & gelar dokter / spesialis
   if (/[:()[\]{}=<>+*#_~0-9\/\\@$%^&|;?]/.test(candidate)) return false
+  if (/\b(?:drg?|prof)\.?(?:\s|$)/i.test(lower) || /\bsp\.?\s*[a-z]{1,4}\b/i.test(lower)) return false
 
   const BAD_TERMS = [
     // Struktur & Peran
-    'igd', 'atas nama', 'atas', 'nama', 'pasien', 'konsul', 'konsulan', 'mohon', 'izin', 'ijin', 'dokter', 'dpjp', 'perawat',
+    'igd', 'atas nama', 'atas', 'nama', 'pasien', 'konsul', 'konsulan', 'konsulen', 'raber', 'yth', 'ts', 'sejawat',
+    'pengirim', 'pemeriksa', 'ttd', 'tertanda', 'mohon', 'izin', 'ijin', 'dokter', 'dr', 'drg', 'prof',
+    'sp', 'spn', 'sppd', 'spjp', 'spbs', 'span', 'sprad', 'dpjp', 'perawat',
     'jawaban', 'balasan', 'advis', 'advice', 'instruksi', 'laporan', 'melaporkan',
     'bidan', 'jaga', 'ruangan', 'bangsal', 'suhu', 'temp', 'temperature', 'tensi', 'td', 'nadi',
     'hr', 'rr', 'respirasi', 'spo2', 'gcs', 'ku', 'gda', 'gds', 'subjektif', 'objektif',
@@ -429,6 +432,23 @@ function isValidWaName(candidate) {
   return true
 }
 
+function isLikelyDoctorMentionWa(raw, candidate) {
+  if (!raw || !candidate) return false
+  const cand = candidate.trim()
+  if (cand.length < 2) return false
+  const esc = cand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+  const doctorCtxRe = new RegExp(
+    `(?:dpjp|dokter(?:\\s+(?:jaga|penanggung\\s*jawab|konsulen|spesialis|ruangan|igd))?|konsulen|raber|yth\\.?|pasien(?:\\s+milik)?|drg?\\.)[^\\n]{0,25}\\b${esc}\\b`,
+    'i'
+  )
+  if (!doctorCtxRe.test(raw)) return false
+  const patientCtxRe = new RegExp(
+    `(?:(?:tn|ny|sdr|sdri|an|by)\\.?\\s+|(?:nama(?:\\s*pasien)?|atas\\s*nama|a\\s*[/.]\\s*n)\\s*[:=–-]\\s*)\\b${esc}\\b`,
+    'i'
+  )
+  return !patientCtxRe.test(raw)
+}
+
 function extractWaPatientInfo(text) {
   if (!text || typeof text !== 'string') return { title: '', nama_depan: '', usia: '', no_rm: '', jaminan: '' }
 
@@ -449,13 +469,21 @@ function extractWaPatientInfo(text) {
     return { title: '', nama_depan: '', usia: '', no_rm: '', jaminan: '' }
   }
 
-  const lines = text.split(/\r?\n/)
+  const identityText = text
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*(?:[*_~#]*\s*)?(?:dpjp|dokter(?:\s+(?:jaga|konsulen|spesialis|penanggung\s*jawab))?|konsulen|raber|yth\.?|pengirim|pemeriksa)\b/i.test(l))
+    .join('\n')
+    .replace(/\b(?:dpjp|dokter(?:\s+(?:jaga|konsulen|spesialis|penanggung\s*jawab))?|konsulen|raber|yth\.?|pasien(?:\s+milik)?)\s*[:=–-]?\s*(?:drg?\.?\s*)?[A-Za-z][A-Za-z'.,\s]{1,40}(?=[,\n/]|$)/gi, ' ')
+    .replace(/\bdrg?\.\s+[A-Za-z][A-Za-z'.-]*(?:[ \t]+[A-Za-z'.-]+){0,3}(?:\s*,\s*Sp\.?\s*[A-Za-z]+)?/gi, ' ')
+
+  const lines = identityText.split(/\r?\n/)
 
   // 1. Cek baris bergaris miring (format standar konsul medis: "*Tn Suyanto / 69 th / BPJS*")
   for (const line of lines) {
     const rawClean = line.replace(/[*_~#]/g, '').trim()
     if (!rawClean.includes('/')) continue
     if (/(?:^|\s)\[\d{1,2}[/-]\d{1,2}/.test(line) || /https?:\/\//i.test(line)) continue
+    if (/\b(?:dpjp|dokter|drg?\.|konsulen|raber|pengirim|pemeriksa|yth\.?|sejawat)\b/i.test(rawClean)) continue
 
     // Abaikan baris terapi, advis, instruksi, dan baris bertanda bullet/dosis
     if (
@@ -542,17 +570,17 @@ function extractWaPatientInfo(text) {
 
   // 2. Cek label "atas nama", "a.n.", "a/n", "nama:", "pasien:"
   if (!nama_depan) {
-    const anMatch = text.match(/(?:(?:pasien\s+(?:igd|bangsal|ruangan|[A-Za-z0-9\s]+?)\s+)?(?:atas\s*nama|a\s*[\/.]\s*n|an\.|nama(?:\s*pasien)?|identitas)\s*[:=–-]?\s*[*_~#]*\s*)(?:(dr|dok|dokter|Tn|Ny|Sdri|Sdr|An|By)\b(?:\.|\s)\s*)?([A-Za-z][A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
+    const anMatch =
+      identityText.match(/(?:(?:pasien\s+(?:igd|bangsal|ruangan|[A-Za-z0-9\s]+?)\s+)?(?:atas\s*nama|a\s*[\/.]\s*n|an\.)\s*[:=–-]?\s*[*_~#]*\s*)(?:(Tn|Ny|Sdri|Sdr|An|By)\b(?:\.|\s)\s*)?([A-Za-z][A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i) ||
+      identityText.match(/(?:(?:nama(?:\s*pasien)?|identitas|pasien|px)\s*[:=–-]\s*[*_~#]*\s*)(?:(Tn|Ny|Sdri|Sdr|An|By)\b(?:\.|\s)\s*)?([A-Za-z][A-Za-z'.-]+(?:[ \t]+[A-Za-z'.-]+){0,3})/i)
     if (anMatch) {
       const cGelar = anMatch[1]
       let cNama = anMatch[2].trim()
       cNama = cNama.replace(/\b(?:usia|umur|th|thn|tahun|rm|no\.?\s*rm)\b.*$/i, '').trim()
-      if (isValidWaName(cNama)) {
+      if (isValidWaName(cNama) && !isLikelyDoctorMentionWa(text, cNama)) {
         if (cGelar) {
           const lowerGelar = cGelar.toLowerCase()
-          title = (lowerGelar === 'dr' || lowerGelar === 'dok' || lowerGelar === 'dokter')
-            ? 'dr.'
-            : lowerGelar.charAt(0).toUpperCase() + lowerGelar.slice(1) + (cGelar.endsWith('.') ? '' : '.')
+          title = lowerGelar.charAt(0).toUpperCase() + lowerGelar.slice(1) + (cGelar.endsWith('.') ? '' : '.')
         }
         nama_depan = cNama
       }
@@ -595,6 +623,11 @@ function extractWaPatientInfo(text) {
   if (!no_rm) {
     const rM = text.match(/(?:RM|No\.?\s*RM|Rekam\s*Medis)\s*[:\.]?\s*([0-9\-\.\/]{4,15})/i)
     if (rM) no_rm = rM[1].trim()
+  }
+
+  if (nama_depan && (!isValidWaName(nama_depan) || isLikelyDoctorMentionWa(text, nama_depan))) {
+    nama_depan = ''
+    title = ''
   }
 
   return { title, nama_depan, usia, no_rm, jaminan }

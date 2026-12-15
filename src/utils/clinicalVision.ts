@@ -54,8 +54,7 @@ function getGeminiApiKeys(): string[] {
 const VISION_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-flash-lite-latest',
-  'gemini-3.5-flash',
-  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
 ]
 
 /**
@@ -247,8 +246,8 @@ ATURAN KLINIS WAJIB:
    - Jika ada beberapa modalitas (misal CT Kepala dan Xray Thorax), pisahkan di baris baru agar jelas.
 
 5. PLANNING DIAGNOSTIK (pdx):
-   - JANGAN masukkan pemeriksaan yang gambarnya/hasilnya SUDAH ADA di lampiran ke dalam pdx! (Karena hasil pemeriksaan tersebut sudah masuk ke data penunjang).
-   - pdx HANYA untuk usulan pemeriksaan diagnostik lanjutan yang BELUM ADA di lampiran (misal: jika disarankan "Pro CT Angiografi", "Rencana Echocardiografi", "Cek Profil Lipid"). Jika tidak ada usulan baru, kosongkan: "pdx": [].
+   - JANGAN masukkan pemeriksaan yang gambarnya/hasilnya SUDAH ADA di lampiran ke dalam pdx!
+   - DILARANG mengarang atau menambahkan usulan pemeriksaan baru (seperti HbA1c, Profil Lipid, Troponin, dll.) yang tidak tertulis secara eksplisit sebagai rencana/instruksi dokter di dalam dokumen atau teks. Jika tidak ada rencana eksplisit yang tertulis, wajib kosongkan: "pdx": [].
 
 6. SCREENSHOT LAYAR SIMRS (mis. SIMRS Khanza "Riwayat S.O.A.P.I.E", Medifirst, dll.) & TANGGAL PEMERIKSAAN:
    - Jika pada lembar hasil Lab atau layar SIMRS terlihat tanggal pemeriksaan / tanggal kunjungan / tanggal MRS (mis. "04-12-2026" atau "2026-12-04"), tulis pada "exam_date" dalam format "YYYY-MM-DD" (kosongkan "" jika tidak terlihat).
@@ -431,7 +430,6 @@ function runHeuristicClassifier(
     const val = parseFloat(gdsMatch[1].replace(',', '.'))
     if (!isNaN(val) && val > 140) {
       labLines.push(`GDS: ${gdsMatch[1]} ↑`)
-      pdxSet.add('GDS')
     }
   }
 

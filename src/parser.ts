@@ -1,7 +1,8 @@
 import { db, type TerapiItem, type DiagnosisItem, type Jaminan, type RegexRule, type RegexField } from './db'
 import { getLocalDateString } from './utils/dateFormat'
-import { isValidPatientName, isGenderToken as checkGenderToken } from './utils/patientName'
-import { normalizePenunjangText } from './utils/penunjangNormalizer'
+import { isValidPatientName, isGenderToken as checkGenderToken, isLikelyDoctorMentionInRaw } from './utils/patientName'
+import { normalizePenunjangText, splitStrayScoresFromPenunjang } from './utils/penunjangNormalizer'
+import { isStandaloneClinicalScoreLine } from './utils/pemfisParser'
 import { cleanDuplicateMedicalPrefixes } from './utils/visitePemfis'
 import { resolveIcd10, resolveIcd9 } from './utils/clinicalDictionary'
 import {
@@ -450,15 +451,18 @@ export function extractDemografi(
   let jaminan: Jaminan | '' = ''
   let detectedGender: 'L' | 'P' | '' = ''
 
-  // 0. Prioritas Aturan yang Dipelajari Dokter (User-learned Rules) dulu
+  // 0. Prioritaskan urutan aturan belajar untuk fallback (Step 4), JANGAN timpa ekstraksi struktur baku di awal
   const userRules = learnedRules.filter((r) => (r as any).source === 'user')
   const otherRules = learnedRules.filter((r) => (r as any).source !== 'user')
   const prioritizedRules = [...userRules, ...otherRules]
 
-  const learnedName = applyLearnedScalar(raw, 'nama_depan', prioritizedRules)
-  if (learnedName && isValidPatientName(learnedName) && !isGenderToken(learnedName)) {
-    nama_depan = learnedName
-  }
+  // Bersihkan konteks dokter/DPJP pada teks sementara khusus untuk ekstraksi nama pasien
+  const identityRaw = raw
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*(?:[*_~#]*\s*)?(?:dpjp|dokter(?:\s+(?:jaga|konsulen|spesialis|penanggung\s*jawab))?|konsulen|raber|yth\.?|pengirim|pemeriksa)\b/i.test(l))
+    .join('\n')
+    .replace(/\b(?:dpjp|dokter(?:\s+(?:jaga|konsulen|spesialis|penanggung\s*jawab))?|konsulen|raber|yth\.?|pasien(?:\s+milik)?)\s*[:=–-]?\s*(?:drg?\.?\s*)?[A-Za-z][A-Za-z'.,\s]{1,40}(?=[,\n/]|$)/gi, ' ')
+    .replace(/\bdrg?\.\s+[A-Za-z][A-Za-z'.-]*(?:[ \t]+[A-Za-z'.-]+){0,3}(?:\s*,\s*Sp\.?\s*[A-Za-z]+)?/gi, ' ')
 
   // 1. Analisis Baris Berisi Garis Miring (Format Konsul Pasien Indonesia):
   // Menangani semua variasi:
@@ -470,12 +474,13 @@ export function extractDemografi(
   // - "L / 62 th / BPJS" (baris ini hanya gender & usia & jaminan, BUKAN nama)
   // - "62 th / L / BPJS"
   // - "By. Ny. Siti / 3 hari / P / Umum"
-  const lines = raw.split(/\r?\n/)
+  const lines = identityRaw.split(/\r?\n/)
   for (const line of lines) {
     const rawClean = line.replace(/[*_~#]/g, '').trim()
     if (!rawClean.includes('/')) continue
     // Abaikan baris url atau header chat WhatsApp ber-timestamp
     if (/(?:^|\s)\[\d{1,2}[/-]\d{1,2}/.test(line) || /https?:\/\//i.test(line)) continue
+    if (/\b(?:dpjp|dokter|drg?\.|konsulen|raber|pengirim|pemeriksa|yth\.?|sejawat)\b/i.test(rawClean)) continue
     // Abaikan baris terapi, advis, instruksi, jawaban konsul, SOAP header dengan slash (S/, O/, A/, P/ kecuali A/n), pemfis (+/+ atau -/-), dan baris bertanda bullet/dosis
     if (
       /^\s*(?:[•\-+]|\d+\.|\b(?:a(?!\s*\/\s*n\b)|p|ptx|pdx|tx|dx|s|o|th|terapi|instruksi|advis|advice|jawaban|balasan|rencana|hobe|ivfd|inj|inf|po|drip|bolus|tab|syr|pulv|lab|thorax|cor|pulmo|ct|ekg|gda|gds)\b\s*[:.\-=])/i.test(rawClean) ||
@@ -524,7 +529,7 @@ export function extractDemografi(
 
       // Angka polos tanpa unit hanya boleh diakui usia jika baris memiliki indikator identitas jelas
       const hasStrongIdentityContext =
-        /^(?:dr|Tn|Ny|Sdri|Sdr|An|By)\b/i.test(cleanLine) ||
+        /^(?:Tn|Ny|Sdri|Sdr|An|By)\b/i.test(cleanLine) ||
         /\b(?:bpjs|jkn|kis|umum|asuransi|inhealth)\b/i.test(cleanLine) ||
         /\b(?:laki-laki|perempuan|pria|wanita|\b[LP]\b)/i.test(cleanLine)
       if (hasStrongIdentityContext && !usia) {
@@ -593,20 +598,22 @@ export function extractDemografi(
   }
 
   // 2. Coba cari label nama eksplisit: "Nama: ...", "Pasien: ...", "Identitas: ...", "Px: ...", "A/n ...", "Atas Nama ..."
+  // Wajib memakai tanda pemisah (:=–-) setelah nama/pasien/px/identitas agar kalimat "izin lapor pasien dr. Andrian" tidak tertangkap
   if (!nama_depan) {
-    const labelMatch = raw.match(/(?:(?:pasien\s+(?:igd|bangsal|ruangan|[A-Za-z0-9\s]+?)\s+)?(?:atas\s*nama|a\s*[\/.]\s*n|an\.|nama(?:\s*pasien)?|identitas|pasien|px))\s*[:=–-]?\s*([A-Za-z][A-Za-z'.\s]{1,40}?)(?=\s*(?:,|\n|usia|umur|rm|\/|$))/i)
+    const labelMatch =
+      identityRaw.match(/(?:(?:pasien\s+(?:igd|bangsal|ruangan|[A-Za-z0-9\s]+?)\s+)?(?:atas\s*nama|a\s*[/.]\s*n|an\.))\s*[:=–-]?\s*([A-Za-z][A-Za-z'.\s]{1,40}?)(?=\s*(?:,|\n|usia|umur|rm|\/|$))/i) ||
+      identityRaw.match(/(?:nama(?:\s*pasien)?|identitas|pasien|px)\s*[:=–-]\s*([A-Za-z][A-Za-z'.\s]{1,40}?)(?=\s*(?:,|\n|usia|umur|rm|\/|$))/i)
     if (labelMatch) {
       const candidate = labelMatch[1].trim()
-      if (isValidPatientName(candidate) && !isGenderToken(candidate)) {
-        const titleCheck = candidate.match(/^(dr|dok|dokter|Tn|Ny|Sdri|Sdr|An|By)\.?\s*(.+)$/i)
+      const titleCheck = candidate.match(/^(Tn|Ny|Sdri|Sdr|An|By)\.?\s+(.+)$/i)
+      const pureCandidate = titleCheck ? titleCheck[2].trim() : candidate
+      if (isValidPatientName(pureCandidate) && !isGenderToken(pureCandidate) && !isLikelyDoctorMentionInRaw(raw, pureCandidate)) {
         if (titleCheck) {
           const lower = titleCheck[1].toLowerCase()
-          title = (lower === 'dr' || lower === 'dok' || lower === 'dokter')
-            ? 'dr.'
-            : lower.charAt(0).toUpperCase() + lower.slice(1) + (titleCheck[1].endsWith('.') ? '' : '.')
-          nama_depan = titleCheck[2].trim()
+          title = lower.charAt(0).toUpperCase() + lower.slice(1) + '.'
+          nama_depan = pureCandidate
         } else {
-          nama_depan = candidate
+          nama_depan = pureCandidate
         }
       }
     }
@@ -659,10 +666,10 @@ export function extractDemografi(
     }
   }
 
-  // 4. Fallback aturan regex AI jika belum ditemukan
+  // 4. Fallback aturan regex belajar jika belum ditemukan
   if (!nama_depan) {
-    const fallbackLearned = applyLearnedScalar(raw, 'nama_depan', prioritizedRules)
-    if (fallbackLearned && isValidPatientName(fallbackLearned) && !isGenderToken(fallbackLearned)) {
+    const fallbackLearned = applyLearnedScalar(identityRaw, 'nama_depan', prioritizedRules)
+    if (fallbackLearned && isValidPatientName(fallbackLearned) && !isGenderToken(fallbackLearned) && !isLikelyDoctorMentionInRaw(raw, fallbackLearned)) {
       nama_depan = fallbackLearned
     }
   }
@@ -709,8 +716,8 @@ export function extractDemografi(
   // 9. Tanggal MRS & Tanggal Onset
   const { tgl_mrs, tgl_onset } = extractDates(raw, referenceDate)
 
-  // 10. PROTEKSI MUTLAK: Nama Depan TIDAK BOLEH Gender Token, Tanda Vital, atau Karakter Non-Nama!
-  if (!isValidPatientName(nama_depan)) {
+  // 10. PROTEKSI MUTLAK: Nama Depan TIDAK BOLEH Gender Token, Tanda Vital, Nama Dokter/DPJP, atau Karakter Non-Nama!
+  if (!isValidPatientName(nama_depan) || isLikelyDoctorMentionInRaw(raw, nama_depan)) {
     if (isGenderToken(nama_depan) && !detectedGender) {
       detectedGender = parseGender(nama_depan)
     }
@@ -739,7 +746,9 @@ export function synthesizeRegexRule(
 ): { field: RegexField; pattern: string; flags: string } | null {
   if (!raw || !targetValue || !targetValue.trim()) return null
   const cleanTarget = targetValue.trim()
-  if (field === 'nama_depan' && isGenderToken(cleanTarget)) return null
+  if (field === 'nama_depan' && (isGenderToken(cleanTarget) || !isValidPatientName(cleanTarget) || isLikelyDoctorMentionInRaw(raw, cleanTarget))) {
+    return null
+  }
 
   const rawLower = raw.toLowerCase()
   const targetLower = cleanTarget.toLowerCase()
@@ -848,7 +857,12 @@ const SECTION_HEADER_PATTERNS: { regex: RegExp; section: keyof RawSections }[] =
 ]
 
 const UNHEADED_TTV_RE =
-  /^\s*(?:[*_~#]*\s*)?(?:(?:TD|Tensi|HR|Nadi|RR|SpO2|GCS|KU|Keadaan\s*Umum|Kesadaran)\s*[:=]|(?:TD|Tensi)\s+\d{2,3}\/\d{2,3}\b)/i
+  /^\s*(?:[*_~#]*\s*)?(?:(?:TD|Tensi|HR|Nadi|RR|SpO2|GCS|KU|Keadaan\s*Umum|Kesadaran)\s*[:=]|(?:TD|Tensi)\s+\d{2,3}\/\d{2,3}\b|GCS\s+(?:E\s*[:=-]?\s*[1-4]|[1-4]\s*[-/.\s]?\s*(?:[1-5xX]|ett|afasia)\s*[-/.\s]?\s*[1-6]|1[0-5]|[3-9])\b|(?:HR|Nadi|RR|Resp|SpO2|Saturasi)\s+\d{1,3}\b|(?:KU|Keadaan\s*Umum)\s+(?:baik|cukup|sedang|lemah|tampak\s+sakit|buruk|jelek|berat|kritis)\b|Kesadaran\s+(?:cm|compos\s*mentis|apatis|somnolen|stupor|sopor|soporokoma|delirium|koma)\b)/i
+
+const ANAMNESIS_TEMPORAL_RE = /\b(?:sejak|smrs|yll|riwayat|jam\s+lalu|hari\s+lalu|keluhan)\b/i
+
+const UNHEADED_PEMFIS_DETAIL_RE =
+  /^\s*(?:[*_~#]*\s*)?(?:K\/L|Kepala|Leher|Cor|Jantung|Thorax|Pulmo|Paru|Abdomen|Abd|Ekstremitas|Ext|Akral|Motorik|Kekuatan|MMT|Tonus|Pupil|PBI|RCL|RCTL|Meningeal|TRM|Kaku\s*kuduk|Babinski|Chaddock|Hoffman|Refleks|R\.?\s*Fisio|R\.?\s*Pato|N\.?\s*Cranialis|Sensorik|Otonom|Autonom|Lateralisasi)\b\s*[:=]/i
 
 const UNHEADED_LAB_RE =
   /^\s*(?:[*_~#]*\s*)?(?:Hb|Hemoglobin|Hct|Ht|Leuko(?:sit)?|WBC|Trombosit|Plt|Eritrosit|RBC|GDA|GDS|GDP|HbA1c|Ureum|Ur|Kreatinin|Cr|Ur\/Cr|SGOT|SGPT|OT\/PT|Elektrolit|Na|K|Cl|Na\/K\/Cl|Albumin|CRP|PCT|Troponin|D-?dimer|BGA|AGD|pH|pCO2|pO2|HCO3)\s*[:=]/i
@@ -957,6 +971,13 @@ function sectionize(raw: string): RawSections {
     // Cek apakah baris ini adalah Suhu (Temperatur) di tanda vital, bukan seksi S
     const isTemp = IS_TEMPERATURE_LINE.test(line)
 
+    // Skor klinis & neurologi (EWS, NIHSS, Siriraj/SSS, ICH Score, Graeb, dll.) masuk O_pemfis, bukan penunjang
+    if (!isTemp && isStandaloneClinicalScoreLine(line) && current !== 'P' && current !== 'A') {
+      if (!current || current === 'S' || current === 'O_penunjang') current = 'O_pemfis'
+      sections.O_pemfis.push(line)
+      continue
+    }
+
     // Cek apakah baris ini adalah header seksi SOAP
     let matchedSection: keyof RawSections | null = null
     let inlineContent = ''
@@ -996,7 +1017,14 @@ function sectionize(raw: string): RawSections {
         }
       }
 
-      current = matchedSection
+      const isSingleInlineLabParam =
+        matchedSection === 'O_penunjang' &&
+        Boolean(inlineContent) &&
+        /^(?:GDA|GDS|GDP|GD2PP|GD\s*stick|GD\s*stik|Gula\s*Darah.*|HbA1c)$/i.test(headerLabel)
+
+      if (!isSingleInlineLabParam) {
+        current = matchedSection
+      }
       if (current === 'P') {
         hasEncounteredPlanning = true
         // Jika header berupa sub-header khusus (misal "PDx:" atau "PTx:"), masukkan barisnya
@@ -1014,12 +1042,18 @@ function sectionize(raw: string): RawSections {
           sections.O_penunjang.push(cleanPenunjang)
         }
       } else if (inlineContent && !/^[*_~#:\s\-–—/]+$/.test(inlineContent)) {
-        sections[current].push(inlineContent)
+        sections[current!].push(inlineContent)
       }
     } else {
-      // Jika baris temperatur atau TTV muncul sebelum ada header O:, arahkan ke O_pemfis
-      if (isTemp || (UNHEADED_TTV_RE.test(line) && current !== 'P' && current !== 'A')) {
-        if (!current) current = 'O_pemfis'
+      // Jika baris temperatur atau TTV muncul sebelum ada header O: (atau di akhir S), arahkan ke O_pemfis
+      if (isTemp || (UNHEADED_TTV_RE.test(line) && !ANAMNESIS_TEMPORAL_RE.test(line) && current !== 'P' && current !== 'A')) {
+        if (!current || current === 'S') current = 'O_pemfis'
+        sections.O_pemfis.push(line)
+        continue
+      }
+
+      if (UNHEADED_PEMFIS_DETAIL_RE.test(line) && current !== 'P' && current !== 'A') {
+        current = 'O_pemfis'
         sections.O_pemfis.push(line)
         continue
       }
@@ -1032,7 +1066,10 @@ function sectionize(raw: string): RawSections {
         ) || (current === 'O_pemfis' && UNHEADED_LAB_RE.test(line))
 
       if (isPenunjangLine && current !== 'P' && current !== 'A') {
-        current = 'O_penunjang'
+        const isSingleLabOnly = /^(?:GDA|GDS|GDP|GD2PP|GD\s*stick|GD\s*stik|Gula\s*Darah|HbA1c)\b/i.test(line) || UNHEADED_LAB_RE.test(line)
+        if (!isSingleLabOnly) {
+          current = 'O_penunjang'
+        }
         const cleanPenunjang = line.replace(/^\s*(?:[*_~#]*\s*)?(?:Yth[.,\s]+(?:dr\.?\s*)?TS[.,\s]+)/i, '').trim()
         sections.O_penunjang.push(cleanPenunjang)
       } else if (current) {
@@ -1307,10 +1344,12 @@ export interface LocalParseResult {
 
 function parseSingleBlock(raw: string, today: string) {
   const sec = sectionize(raw)
+  const rawPemfis = cleanDuplicateMedicalPrefixes(sec.O_pemfis.join('\n').trim())
+  const split = splitStrayScoresFromPenunjang(rawPemfis, sec.O_penunjang.join('\n').trim())
   return {
     S: sec.S.join('\n').trim(),
-    O_pemfis: cleanDuplicateMedicalPrefixes(sec.O_pemfis.join('\n').trim()),
-    O_penunjang: normalizePenunjangText(sec.O_penunjang.join('\n').trim()),
+    O_pemfis: split.O_pemfis,
+    O_penunjang: normalizePenunjangText(split.O_penunjang),
     A: parseDiagnosisLines(sec.A),
     P: parsePlanningLines(sec.P, today),
   }

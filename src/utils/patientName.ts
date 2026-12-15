@@ -46,8 +46,9 @@ export const INVALID_NAME_TERMS = [
   'thorax', 'cor', 'paru', 'pulmo', 'jantung', 'infark', 'cva', 'stroke', 'uap', 'kardio',
   'drip', 'inj', 'injeksi', 'infus', 'ivfd', 'po', 'iv', 'im', 'sc', 'hobe',
   'ranitidine', 'metochlopramide', 'nicardipin', 'citicholine', 'aspilet', 'simvastatin',
-  // Peran Medis
-  'dokter', 'dr', 'perawat', 'bidan', 'dpjp', 'pemeriksa', 'ts', 'jaga',
+  // Peran Medis & Gelar Dokter
+  'dokter', 'dr', 'drg', 'prof', 'sp', 'spn', 'sppd', 'spjp', 'spbs', 'span', 'sprad',
+  'perawat', 'bidan', 'dpjp', 'pemeriksa', 'konsulen', 'raber', 'ts', 'jaga', 'yth', 'sejawat', 'pengirim', 'ttd', 'tertanda',
   // Ruangan & Form
   'ruangan', 'bangsal', 'kamar', 'bed', 'kelas', 'igd', 'poli', 'rawat',
   'tanggal', 'tgl', 'jam', 'waktu', 'pagi', 'siang', 'sore', 'malam',
@@ -69,6 +70,9 @@ export function isValidPatientName(candidate?: string): boolean {
   // Tolak jika mengandung karakter non-nama (seperti :, (), [], {}, =, <, >, +, *, angka, dsb) atau diawali/diakhiri tanda hubung
   if (/[:()[\]{}=<>+*#_~0-9\/\\@$%^&|;?]/.test(clean) || /^[-.]|[-]$/.test(clean)) return false
 
+  // Tolak jika mengandung gelar dokter / spesialisasi medis (mis. "dr. Andrian", "Andrian, Sp.N")
+  if (/\b(?:drg?|prof)\.?(?:\s|$)/i.test(clean) || /\bsp\.?\s*[a-z]{1,4}\b/i.test(clean)) return false
+
   // Tolak jika merupakan token jenis kelamin murni
   if (isGenderToken(clean)) return false
 
@@ -85,8 +89,8 @@ export function isValidPatientName(candidate?: string): boolean {
     'suhu', 'temp', 'temperature', 'tensi', 'nadi', 'pulse', 'respirasi',
     'vital', 'spo2', 'gcs', 'gda', 'gds', 'gdp', 'pemfis', 'subjektif',
     'objektif', 'assessment', 'planning', 'diagnosa', 'diagnosis', 'terapi',
-    'laboratorium', 'radiologi', 'dpjp', 'pasien', 'identitas', 'catatan',
-    'igd', 'atas', 'nama', 'konsul', 'konsulan', 'mohon', 'izin', 'ijin',
+    'laboratorium', 'radiologi', 'dpjp', 'pasien', 'identitas', 'catatan', 'dr', 'drg', 'prof', 'sp', 'spn', 'sppd', 'spjp', 'spbs', 'span', 'sprad',
+    'igd', 'atas', 'nama', 'konsul', 'konsulan', 'konsulen', 'raber', 'yth', 'sejawat', 'pengirim', 'ttd', 'tertanda', 'mohon', 'izin', 'ijin',
     'jawaban', 'balasan', 'advis', 'advice', 'instruksi', 'dokter', 'perawat', 'bidan',
     'laporan', 'melaporkan', 'rujukan', 'resume',
     'edema', 'oedem', 'ronkhi', 'rhonki', 'wheezing', 'murmur', 'gallop', 'ikterus',
@@ -103,6 +107,23 @@ export function isValidPatientName(candidate?: string): boolean {
   if (!/[a-zA-Z]/.test(clean)) return false
 
   return true
+}
+
+export function isLikelyDoctorMentionInRaw(raw: string, candidate: string): boolean {
+  if (!raw || !candidate) return false
+  const cand = candidate.trim()
+  if (cand.length < 2) return false
+  const esc = cand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+  const doctorCtxRe = new RegExp(
+    `(?:dpjp|dokter(?:\\s+(?:jaga|penanggung\\s*jawab|konsulen|spesialis|ruangan|igd))?|konsulen|raber|yth\\.?|pasien(?:\\s+milik)?|drg?\\.)[^\\n]{0,25}\\b${esc}\\b`,
+    'i'
+  )
+  if (!doctorCtxRe.test(raw)) return false
+  const patientCtxRe = new RegExp(
+    `(?:(?:tn|ny|sdr|sdri|an|by)\\.?\\s+|(?:nama(?:\\s*pasien)?|atas\\s*nama|a\\s*[/.]\\s*n)\\s*[:=–-]\\s*)\\b${esc}\\b`,
+    'i'
+  )
+  return !patientCtxRe.test(raw)
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { ProgressNote, ClinicalMetrics } from '../db'
 import { normalizePenunjangText } from './penunjangNormalizer'
+import { parseGcsTokens, extractClinicalScoresFromText } from './pemfisParser'
 
 /**
  * Pembersih dan ekstraktor temuan klinis positif (pertinent positives)
@@ -685,38 +686,9 @@ export function extractObjectivePositives(rawPemfis?: string, rawPenunjang?: str
   }
 
   // 1. GCS (Glasgow Coma Scale) & Penurunan Kesadaran
-  // Format EVM: GCS E1V1M1, E2V2M4, dll.
-  const evmMatch = text.match(/\b(?:GCS\s*[:-]?\s*)?E([1-4])\s*V([1-5X]|ett|afasia)?\s*M([1-6])\b/i)
-  if (evmMatch) {
-    const e = parseInt(evmMatch[1], 10)
-    const vStr = evmMatch[2] || '1'
-    const v = parseInt(vStr, 10) || 1
-    const m = parseInt(evmMatch[3], 10)
-    const total = e + v + m
-    if (total < 15) {
-      add(`GCS ${total} (E${evmMatch[1]}V${vStr}M${evmMatch[3]})`, 1)
-    }
-  } else {
-    // Format 3 digit: GCS : 111, GCS 111, GCS 235, GCS 1-1-1, GCS 1/1/1
-    const threeDigitMatch = text.match(/\bGCS\s*[:-]?\s*([1-4])\s*[-/]?\s*([1-5])\s*[-/]?\s*([1-6])\b/i)
-    if (threeDigitMatch) {
-      const e = parseInt(threeDigitMatch[1], 10)
-      const v = parseInt(threeDigitMatch[2], 10)
-      const m = parseInt(threeDigitMatch[3], 10)
-      const total = e + v + m
-      if (total < 15) {
-        add(`GCS ${total} (${e}${v}${m})`, 1)
-      }
-    } else {
-      // Format total score: GCS : 3, GCS 8, GCS 10
-      const totalMatch = text.match(/\bGCS\s*[:-]?\s*(\d{1,2})\b/i)
-      if (totalMatch) {
-        const total = parseInt(totalMatch[1], 10)
-        if (total >= 3 && total < 15) {
-          add(`GCS ${total}`, 1)
-        }
-      }
-    }
+  const gcsHighlight = parseGcsTokens(text, false)
+  if (gcsHighlight && (gcsHighlight.total < 15 || typeof gcsHighlight.v !== 'number')) {
+    add(`GCS ${gcsHighlight.e}${gcsHighlight.v}${gcsHighlight.m}`, 1)
   }
 
   // Penurunan kesadaran / status mental
@@ -754,13 +726,16 @@ export function extractObjectivePositives(rawPemfis?: string, rawPenunjang?: str
     add(`Lateralisasi ${side}`, 4)
   }
 
-  // NIHSS (Stroke Scale Score)
-  const nihssMatch = text.match(/\bNIHSS\s*[:-]?\s*(\d{1,2})\b/i)
-  if (nihssMatch) {
-    const score = parseInt(nihssMatch[1], 10)
-    if (score > 0) {
-      add(`NIHSS ${score}`, 5)
-    }
+  // Skor Klinis & Neurologi (NIHSS, Siriraj, ICH Score, Graeb, Hunt & Hess, Fisher, WFNS, ASPECTS, ABCD2, mRS, EWS, dll.)
+  const scoreHighlights = extractClinicalScoresFromText(text)
+  for (const sc of scoreHighlights) {
+    const numMatch = sc.value.match(/^([+-]?\d+(?:[.,]\d+)?)/)
+    const num = numMatch ? parseFloat(numMatch[1].replace(',', '.')) : NaN
+    if (sc.key === 'NIHSS' && !(num > 0)) continue
+    if (sc.key === 'mRS' && !(num >= 2)) continue
+    if (sc.key === 'EWS' && !(num >= 5)) continue
+    if ((sc.key === 'qSOFA' || sc.key === 'SOFA') && !(num >= 2)) continue
+    add(`${sc.key} ${sc.value}`, 5)
   }
 
   // 3. Status Neurologis: Defisit Motorik, Paresis, Plegia
@@ -1009,49 +984,14 @@ export function extractClinicalMetrics(
   const combinedO = `${rawPemfis}\n${rawPenunjang}`.trim()
 
   // 1. Ekstraksi GCS
-  // Format EVM: GCS E4V5M6, E1V1M1, E1VettM1, dst.
-  const evmMatch = combinedO.match(/\b(?:GCS\s*[:-]?\s*)?E([1-4])\s*V([1-5X]|ett|afasia)?\s*M([1-6])\b/i)
-  if (evmMatch) {
-    const e = parseInt(evmMatch[1], 10)
-    const vRaw = evmMatch[2] || '1'
-    const vNum = parseInt(vRaw, 10)
-    const v = isNaN(vNum) ? vRaw.toLowerCase() : vNum
-    const m = parseInt(evmMatch[3], 10)
-    const total = e + (typeof v === 'number' ? v : 1) + m
+  const gcsMetric = parseGcsTokens(combinedO, false)
+  if (gcsMetric) {
     result.gcs = {
-      e,
-      v,
-      m,
-      total,
-      raw: `E${evmMatch[1]}V${vRaw}M${evmMatch[3]}`,
-    }
-  } else {
-    // Format 3 Digit: GCS 456, GCS: 111, GCS 315, GCS 1-1-1, GCS 1/1/1
-    const threeDigitMatch = combinedO.match(/\bGCS\s*[:-]?\s*([1-4])\s*[-/]?\s*([1-5])\s*[-/]?\s*([1-6])\b/i)
-      || combinedO.match(/\b(?:kesadaran|sensorium)\s*[:-]?\s*(?:compos mentis|somnolen|apatis|sopor|koma)?\s*\(?([1-4])([1-5])([1-6])\)?/i)
-    if (threeDigitMatch) {
-      const e = parseInt(threeDigitMatch[1], 10)
-      const v = parseInt(threeDigitMatch[2], 10)
-      const m = parseInt(threeDigitMatch[3], 10)
-      result.gcs = {
-        e,
-        v,
-        m,
-        total: e + v + m,
-        raw: `${e}${v}${m}`,
-      }
-    } else {
-      // Format total score: GCS 15, GCS: 8
-      const totalMatch = combinedO.match(/\bGCS\s*[:-]?\s*(\d{1,2})\b/i)
-      if (totalMatch) {
-        const total = parseInt(totalMatch[1], 10)
-        if (total >= 3 && total <= 15) {
-          result.gcs = {
-            total,
-            raw: `GCS ${total}`,
-          }
-        }
-      }
+      e: gcsMetric.e,
+      v: gcsMetric.v,
+      m: gcsMetric.m,
+      total: gcsMetric.total,
+      raw: `${gcsMetric.e}${gcsMetric.v}${gcsMetric.m}`,
     }
   }
 

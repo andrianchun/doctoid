@@ -1,3 +1,5 @@
+import { parseGcsTokens, extractClinicalScoresFromText, isStandaloneClinicalScoreLine } from './pemfisParser'
+
 export const THORAX_ZONES = [
   'Apex Kanan',
   'Apex Kiri',
@@ -63,6 +65,7 @@ export interface VisitePemfisState {
   ekstremitas_custom: string
 
   // Status Neurologis Standar 9 Poin
+  skor?: string
   ms: string // Meningeal Sign (Kaku kuduk, Brudzinski, Kernig)
   n_cranialis: string // N. I - XII (Pupil, N.II-III, N.VII, N.XII, dsb.)
   rfisio: string // Refleks Fisiologis (BPR, TPR, KPR, APR)
@@ -272,34 +275,19 @@ export function parsePemfisFromString(rawInput: string): VisitePemfisState {
   }
 
   // 2. GCS
-  const evmMatch = raw.match(/\b(?:GCS\s*[:-]?\s*)?E([1-4])\s*V([1-5X]|ett|afasia)?\s*M([1-6])\b/i)
-  if (evmMatch) {
-    state.gcs_e = evmMatch[1]
-    state.gcs_v = evmMatch[2] || '5'
-    state.gcs_m = evmMatch[3]
+  const gcsParsed = parseGcsTokens(raw)
+  if (gcsParsed) {
+    state.gcs_e = String(gcsParsed.e)
+    state.gcs_v = String(gcsParsed.v)
+    state.gcs_m = String(gcsParsed.m)
     if (!state.activeKeys.includes('gcs')) state.activeKeys.push('gcs')
-  } else {
-    const digitMatch = raw.match(/\bGCS\s*[:-]?\s*([1-4])\s*[-/]?\s*([1-5])\s*[-/]?\s*([1-6])\b/i)
-    if (digitMatch) {
-      state.gcs_e = digitMatch[1]
-      state.gcs_v = digitMatch[2]
-      state.gcs_m = digitMatch[3]
-      if (!state.activeKeys.includes('gcs')) state.activeKeys.push('gcs')
-    } else {
-      const gcsTotalMatch = raw.match(/\bGCS\s*[:-]?\s*(1[0-5]|[3-9])\b/i)
-      if (gcsTotalMatch) {
-        const tot = parseInt(gcsTotalMatch[1], 10)
-        if (tot === 15) {
-          state.gcs_e = '4'
-          state.gcs_v = '5'
-          state.gcs_m = '6'
-        }
-        if (!state.activeKeys.includes('gcs')) state.activeKeys.push('gcs')
-      }
-    }
   }
 
-  // 3. TD (Tekanan Darah)
+  // 2b. Skor Klinis & Neurologi
+  const parsedScores = extractClinicalScoresFromText(raw)
+  if (parsedScores.length > 0) {
+    state.skor = parsedScores.map((sc) => `${sc.key} ${sc.value}`).join(' | ')
+  }
   const tdMatch =
     raw.match(/\b(?:TD|BP|Tens[ie])\s*[:-]?\s*(\d{2,3})\s*[/x]\s*(\d{2,3})\b/i) ||
     raw.match(/\b(\d{2,3})\s*[/x]\s*(\d{2,3})\s*mmHg\b/i)
@@ -584,6 +572,11 @@ export function parsePemfisFromString(rawInput: string): VisitePemfisState {
       continue
     }
 
+    // Filter Skor Klinis & Neurologi agar tidak salah masuk ke Status Lokalis
+    if (isStandaloneClinicalScoreLine(line) || /^Skor(?:\s*(?:Klinis|Neurologis|Neuro))?\s*:/i.test(line)) {
+      continue
+    }
+
     // Filter Status Neurologis
     if (
       /^(?:MS|TRM|Meningeal|Kaku\s*kuduk|Kaku\s*leher|Kernig|Brudzinski)\b/i.test(line) ||
@@ -692,11 +685,16 @@ export function formatPemfisToString(state: VisitePemfisState): string {
 
   // 3. Status Neurologis (9 Poin Standar)
   const neuroLines: string[] = []
+  if (state.skor?.trim()) {
+    neuroLines.push(`Skor: ${state.skor.trim()}`)
+  }
   if (state.activeKeys.includes('gcs') && state.gcs_e && state.gcs_v && state.gcs_m) {
     const e = parseInt(state.gcs_e, 10) || 4
-    const v = parseInt(state.gcs_v, 10) || 5
+    const vRaw = state.gcs_v.trim()
+    const vNum = parseInt(vRaw, 10)
+    const v = Number.isNaN(vNum) ? vRaw.toLowerCase() : vNum
     const m = parseInt(state.gcs_m, 10) || 6
-    neuroLines.push(`GCS: E${e}V${v}M${m} (${e + v + m})`)
+    neuroLines.push(`GCS: ${e}${v}${m}`)
   }
   const msVal = (state.ms || state.meningeal || '').replace(/^(?:(?:MS|TRM|Meningeal(?:\s*Sign)?|Kaku\s*kuduk|Kaku\s*leher)\s*[:-]?\s*)+/gi, '').trim()
   if ((state.activeKeys.includes('ms') || state.activeKeys.includes('meningeal')) && msVal) {

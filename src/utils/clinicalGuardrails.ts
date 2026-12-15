@@ -1,6 +1,7 @@
 import type { DiagnosisItem, KategoriTerapi, TerapiItem } from '../db'
 import { getDoctorSpecialty } from '../auth'
 import { resolveIcd10, STANDARD_PROCEDURES, lookupDrugFornasInfo } from './clinicalDictionary'
+import { parseGcsTokens } from './pemfisParser'
 
 export interface ClinicalNotice {
   id: string
@@ -414,12 +415,10 @@ export function evaluateClinicalGuardrails(params: {
     })
   }
 
+  const gcsParsed = parseGcsTokens(clinicalText, false)
   const hasDysphagiaOrLowGcs =
     /\b(?:disfagia|sulit\s*menelan|tersedak|sopor|koma|somnolen)\b/i.test(clinicalText) ||
-    (() => {
-      const gcs = clinicalText.match(/\bgcs\s*[:=]?\s*(\d{1,2})\b/i)
-      return gcs ? parseInt(gcs[1], 10) <= 12 : false
-    })()
+    (gcsParsed ? gcsParsed.total <= 12 : false)
   const hasOralDrug = activeP.some((p) => p.kategori === 'Farmakologi' && /\bpo\b/i.test(`${p.nama_item} ${p.dosis_keterangan}`))
   const hasNgtOrPuasa = /\b(?:ngt|puasa|npo)\b/i.test(allPText)
   if (hasDysphagiaOrLowGcs && hasOralDrug && !hasNgtOrPuasa) {
@@ -881,8 +880,25 @@ export function evaluateClinicalGuardrails(params: {
   }
 
   const hrVal = extractMaxNumber(`${O_pemfis}\n${S}`, /\b(?:hr|nadi)\s*[:=]?\s*(\d{2,3})\b/i)
+  const positiveCardiacText = clinicalText
+    .replace(
+      /\b(?:tidak\s+(?:ada|tampak|didapatkan|ditemukan)|tak\s+tampak|tanpa|bebas|no|without|disangkal)\s+(?:tanda(?:2|-tanda)?\s+|gambaran\s+|perubahan\s+|kelainan\s+)?(?:nyeri\s*dada|chest\s*pain|angina(?:\s*pektoris)?|(?:perubahan\s+)?st[\s-]*t(?:\s*changes?)?|st\s*(?:elevasi|elevation|depresi|depression)|t\s*invert(?:ed|si)|iskemi[ak](?:\s*miokard)?|aritmia|pvc|ves|af|atrial\s*fibrilasi)(?:\s*[/,&]\s*(?:pvc|ves|af|svt|vt|vf|aritmia|iskemi[ak]|st[\s-]*t(?:\s*changes?)?))*/gi,
+      ''
+    )
+    .replace(
+      /\b(?:nyeri\s*dada|chest\s*pain|angina(?:\s*pektoris)?|(?:perubahan\s+)?st[\s-]*t(?:\s*changes?)?|st\s*(?:elevasi|elevation|depresi|depression)|t\s*invert(?:ed|si)|iskemi[ak](?:\s*miokard)?|aritmia|pvc|ves|af|atrial\s*fibrilasi|troponin(?:\s*[it])?)\s*(?:[:=]\s*)?(?:\(\s*-\s*\)|-(?!\w)|(?:negatif|normal|dbn|dalam\s*batas\s*normal|isoelektrik|tidak\s*ada(?:\s*perubahan)?|tak\s*tampak|disangkal)\b)/gi,
+      ''
+    )
+
+  const ACUTE_ISCHEMIA_RE =
+    /\b(?:acs|ska|sindrom\s*koroner\s*akut|stemi|nstemi|uap|unstable\s*angina|angina(?:\s*pektoris)?|iskemi[ak]\s+(?:miokard|jantung|anterior|anteroseptal|anterolateral|inferior|lateral|posterior|subendokard(?:ial)?)|infark\s*miokard(?:\s*akut)?|st\s*(?:elevasi|elevation|depresi|depression)|elevasi\s*(?:segmen\s*)?st|depresi\s*(?:segmen\s*)?st|t\s*(?:inverted|inversi|hiperakut)|inversi\s*(?:gelombang\s*)?t|(?:perubahan\s+)?st[\s-]*t\s*(?:changes?\s*)?\(\s*\+\s*\)|perubahan\s+st[\s-]*t\s+(?:iskemi[ak]|patologis|abnormal))\b/i
+  const CHEST_PAIN_RE = /\b(?:nyeri\s*dada|chest\s*pain)\b/i
+  const PATHOLOGIC_ARRHYTHMIA_RE = /\b(?:vf|vt|svt|atrial\s*fibrilasi|atrial\s*fibrillation|af\s*rvr|\baf\b|aritmia)\b/i
+
   const hasCardiacCue =
-    /\b(?:nyeri\s*dada|angina|acs|stemi|nstemi|aritmia|af\b|atrial\s*fibrilasi|st-t|iskemik)\b/i.test(clinicalText) ||
+    ACUTE_ISCHEMIA_RE.test(positiveCardiacText) ||
+    CHEST_PAIN_RE.test(positiveCardiacText) ||
+    PATHOLOGIC_ARRHYTHMIA_RE.test(positiveCardiacText) ||
     (hrVal !== null && (hrVal > 110 || hrVal < 50))
   if (hasCardiacCue && !/\b(?:ekg|ecg)\b/i.test(penunjangAndP)) {
     notices.push({
@@ -895,7 +911,7 @@ export function evaluateClinicalGuardrails(params: {
     })
   }
 
-  if (/\b(?:nyeri\s*dada|st-t|acs|stemi|nstemi|iskemik\s*miokard)\b/i.test(clinicalText) && !/\btroponin\b/i.test(penunjangAndP)) {
+  if ((ACUTE_ISCHEMIA_RE.test(positiveCardiacText) || CHEST_PAIN_RE.test(positiveCardiacText)) && !/\btroponin\b/i.test(penunjangAndP)) {
     notices.push({
       id: 'pdx-troponin',
       severity: 'info',
@@ -907,12 +923,19 @@ export function evaluateClinicalGuardrails(params: {
   }
 
   // 4. Saran Konsul / Rujuk Berbasis Kompetensi
-  const isCardioSpec = /jantung|kardio|sp\.?jp/i.test(specialty)
-  const isPdSpec = /penyakit\s*dalam|interna|sp\.?pd/i.test(specialty)
-  const isBsSpec = /bedah\s*saraf|sp\.?bs/i.test(specialty)
-  const isAnesSpec = /anestesi|icu|sp\.?an/i.test(specialty)
+  const isCardioSpec = /jantung|kardio|sp\.?\s*jp/i.test(specialty)
+  const isPdSpec = /\b(?:ipd|interna|internis|penyakit\s*dalam|sp\.?\s*pd)\b/i.test(specialty)
+  const isBsSpec = /bedah\s*saraf|sp\.?\s*bs/i.test(specialty)
+  const isAnesSpec = /anestesi|icu|sp\.?\s*an/i.test(specialty)
 
-  if (!isCardioSpec && /\b(?:st-t|stemi|nstemi|acs|troponin|vf|vt|svt|atrial\s*fibrilasi|af\s*rvr)\b/i.test(clinicalText) && !/\bsp\.?jp\b/i.test(allPText)) {
+  const hasTropPositive = /\btroponin(?:\s*[it])?\s*[:=]?\s*(?:positif|\(\s*\+\s*\)|\d+(?:[.,]\d+)?\s*↑)/i.test(positiveCardiacText)
+  if (
+    !isCardioSpec &&
+    (ACUTE_ISCHEMIA_RE.test(positiveCardiacText) ||
+      /\b(?:vf|vt|svt|atrial\s*fibrilasi|atrial\s*fibrillation|af\s*rvr|\baf\b)\b/i.test(positiveCardiacText) ||
+      hasTropPositive) &&
+    !/\b(?:sp\.?\s*jp|kardio(?:logi)?|(?:konsul|raber)\s+jantung)\b/i.test(allPText)
+  ) {
     notices.push({
       id: 'konsul-spjp',
       severity: 'info',
@@ -923,7 +946,11 @@ export function evaluateClinicalGuardrails(params: {
     })
   }
 
-  if (!isPdSpec && ((gda !== null && gda >= 300) || /\b(?:kad|honk|sepsis|aki|ckd)\b/i.test(dxText)) && !/\bsp\.?pd\b/i.test(allPText)) {
+  if (
+    !isPdSpec &&
+    ((gda !== null && gda >= 300) || /\b(?:kad|honk|sepsis|aki|ckd)\b/i.test(dxText)) &&
+    !/\b(?:sp\.?\s*pd|ipd|interna|internis|penyakit\s*dalam)\b/i.test(allPText)
+  ) {
     notices.push({
       id: 'konsul-sppd',
       severity: 'info',
@@ -934,7 +961,11 @@ export function evaluateClinicalGuardrails(params: {
     })
   }
 
-  if (!isBsSpec && /\b(?:edh|sdh|hidrosefalus|midline\s*shift|herniasi)\b/i.test(clinicalText) && !/\bsp\.?bs\b/i.test(allPText)) {
+  if (
+    !isBsSpec &&
+    /\b(?:edh|sdh|hidrosefalus|midline\s*shift|herniasi)\b/i.test(clinicalText) &&
+    !/\b(?:sp\.?\s*bs|bedah\s*saraf|neurosurg(?:ery)?|(?:konsul|raber)\s+bs)\b/i.test(allPText)
+  ) {
     notices.push({
       id: 'konsul-spbs',
       severity: 'info',
@@ -946,7 +977,11 @@ export function evaluateClinicalGuardrails(params: {
   }
 
   const spo2 = extractMaxNumber(`${O_pemfis}\n${S}`, /\bspo2\s*[:=]?\s*(\d{2,3})\b/i)
-  if (!isAnesSpec && ((spo2 !== null && spo2 < 90) || /\b(?:gagal\s*napas|syok|intubasi)\b/i.test(clinicalText)) && !/\b(?:icu|sp\.?an)\b/i.test(allPText)) {
+  if (
+    !isAnesSpec &&
+    ((spo2 !== null && spo2 < 90) || /\b(?:gagal\s*napas|syok|intubasi)\b/i.test(clinicalText)) &&
+    !/\b(?:icu|hcu|iccu|sp\.?\s*an|anestesi)\b/i.test(allPText)
+  ) {
     notices.push({
       id: 'konsul-icu',
       severity: 'critical',
